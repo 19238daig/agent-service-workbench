@@ -10,7 +10,7 @@ from pathlib import Path
 from smart_cs.settings import PROJECT_ROOT
 
 VERSION = 'synthetic-after-sales-v1'
-DATA_ROOT = PROJECT_ROOT / 'data' / VERSION
+DATA_ROOT = PROJECT_ROOT / 'data' / 'fixtures-synthetic-after-sales-v1'
 DISCLAIMER = '仅适用于本项目虚构演示店铺，不代表真实平台政策或法律规定。'
 
 # Each item is a separately authored scenario group; its paraphrases never cross splits.

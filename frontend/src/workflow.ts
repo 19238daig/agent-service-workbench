@@ -30,6 +30,7 @@ export type WorkflowEvent = Partial<Step> & {
 };
 
 export const defaultNodes: WorkflowNode[] = [
+  { id: 'memory_recall', label: '主动记忆 Agent', model: '', description: '按需核验历史证据与实时工单' },
   { id: 'intent_router', label: '意图路由 Agent', role: 'intent_router', model: '', description: '识别需求与实体，提出路由建议' },
   { id: 'supervisor_route', label: 'Supervisor 分派', model: '', description: '按意图与置信度选择分支' },
   { id: 'knowledge_rag', label: '知识检索 Agent', role: 'knowledge_rag', model: '', description: '检索、重排并生成有依据的答复' },
@@ -38,7 +39,7 @@ export const defaultNodes: WorkflowNode[] = [
   { id: 'synthesize', label: 'Supervisor 汇总', model: '', description: '返回审查后的最终答复' },
 ];
 
-export const routeNames: Record<string, string> = { knowledge_rag: '知识检索', ticket_handler: '工单处理', compliance_checker: '合规咨询', clarification: '先澄清需求' };
+export const routeNames: Record<string, string> = { agentic_memory: '主动记忆', knowledge_rag: '知识检索', ticket_handler: '工单处理', compliance_checker: '合规咨询', clarification: '先澄清需求' };
 const categories: Record<string, string> = { consultation: '业务咨询', complaint: '投诉', transaction: '业务办理', account: '账户服务', compliance: '安全与合规', unknown: '暂未明确' };
 export const seconds = (ms?: number) => ms === undefined ? '' : `${(ms / 1000).toFixed(ms < 1000 ? 2 : 1)} 秒`;
 
@@ -46,6 +47,16 @@ export function facts(step?: Step): string[] {
   const s = step?.summary;
   if (!s) return [];
   switch (step?.node) {
+    case 'memory_recall': {
+      const labels: Record<string, string> = {
+        live_ticket_verified: '已核验实时工单', no_pending_ticket: '近期无待跟进工单',
+        preference_found: '已读取生效偏好', preference_saved: '已保存偏好',
+        evidence_unavailable: '记忆暂不可用', clarification_required: '请核对输入',
+        no_evidence: '未找到匹配记忆', skill_requires_validation: '技能需要复核', history_found: '已核验近期摘要',
+      };
+      const count = Array.isArray(s.source_event_ids) ? s.source_event_ids.length : 0;
+      return [labels[String(s.stop_reason)] || '已检查生效偏好', ...(count ? [`核验了 ${count} 条记忆来源`] : [])];
+    }
     case 'intent_router': return [categories[String(s.primary)] || String(s.primary || '暂未明确'),
       ...(typeof s.confidence === 'number' ? [`模型置信度 ${Math.round(s.confidence * 100)}%`] : [])];
     case 'supervisor_route': return [routeNames[String(s.route)] || '路由未确定', ...(s.clarification ? ['意图不明确，先补充信息'] : [])];

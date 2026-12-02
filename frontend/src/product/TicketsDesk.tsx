@@ -16,18 +16,26 @@ const ticketStatusIcons = {
   resolved: CircleCheck,
   closed: CircleMinus,
 };
-const ticketStatuses = Object.keys(ticketStatusIcons);
+const defaultTicketStatuses = Object.keys(ticketStatusIcons);
 
-function TicketStatus({ status }: { status: string }) {
+type StatusLabel = (code: string) => string;
+type DeskSemanticCatalog = {
+  enabled: boolean;
+  ticket_statuses: { code: string; label: string }[];
+  operations: { name: string; label: string }[];
+};
+
+function TicketStatus({ status, statusLabel }: { status: string; statusLabel: StatusLabel }) {
   const knownStatus = Object.hasOwn(ticketStatusIcons, status) ? status as keyof typeof ticketStatusIcons : undefined;
   const Icon = knownStatus ? ticketStatusIcons[knownStatus] : CircleHelp;
   return <span className="ticket-status" data-status={knownStatus}>
-    <Icon size={14} aria-hidden="true" />{label(status)}
+    <Icon size={14} aria-hidden="true" />{statusLabel(status)}
   </span>;
 }
 
-function TicketDetail({ id, onDraft, onChanged, onSelfService, onBack }: {
+function TicketDetail({ id, statusLabel, onDraft, onChanged, onSelfService, onBack }: {
   id: string;
+  statusLabel: StatusLabel;
   onDraft: (text: string) => void;
   onChanged: () => void;
   onSelfService?: (ticket: Ticket) => void;
@@ -82,7 +90,7 @@ function TicketDetail({ id, onDraft, onChanged, onSelfService, onBack }: {
     if (!ticket || !activeTarget || !transitionReason.trim()) return;
     setNotice('');
     if (ticket.source === 'approved_action') {
-      onDraft(`我要办理已有服务工单的状态变更：工单号 ${id}，目标状态 ${activeTarget}（${label(activeTarget)}），当前版本 ${ticket.version}，处理原因：${transitionReason.trim()}。请为这项办理请求生成待本人确认和独立审批的草稿。`);
+      onDraft(`我要办理已有服务工单的状态变更：工单号 ${id}，目标状态 ${activeTarget}（${statusLabel(activeTarget)}），当前版本 ${ticket.version}，处理原因：${transitionReason.trim()}。请为这项办理请求生成待本人确认和独立审批的草稿。`);
       return;
     }
     await command.run(async () => {
@@ -113,7 +121,7 @@ function TicketDetail({ id, onDraft, onChanged, onSelfService, onBack }: {
     {notice && <p className="desk-success" role="status">{notice}</p>}
     {command.error && <p className="desk-error" role="alert">{command.error}</p>}
     {ticket && <>
-      <div className="desk-line"><code>{ticket.ticket_id}</code><TicketStatus status={ticket.status} /></div>
+      <div className="desk-line"><code>{ticket.ticket_id}</code><TicketStatus status={ticket.status} statusLabel={statusLabel} /></div>
       <h3 className="ticket-summary">{ticket.summary}</h3>
       <p className="desk-body">{ticket.details || '未补充描述'}</p>
       <dl className="desk-facts">
@@ -148,7 +156,7 @@ function TicketDetail({ id, onDraft, onChanged, onSelfService, onBack }: {
         <label className="desk-field">目标状态
           <select required value={activeTarget} onChange={e => setTarget(e.target.value)} disabled={command.busy}>
             <option value="">选择下一状态</option>
-            {ticket.allowed_transitions.map(status => <option key={status} value={status}>{label(status)}</option>)}
+            {ticket.allowed_transitions.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}
           </select>
         </label>
         <label className="desk-field">处理原因
@@ -165,7 +173,7 @@ function TicketDetail({ id, onDraft, onChanged, onSelfService, onBack }: {
         {events.loading && !events.data && <p role="status">正在读取处理记录…</p>}
         {events.data?.events.length === 0 && <p className="desk-hint">暂无处理记录。</p>}
         <ol className="desk-timeline">{events.data?.events.map(event => <li key={event.id}>
-          <div className="desk-line"><TicketStatus status={event.to_status} /><time dateTime={event.created_at}>{date(event.created_at)}</time></div>
+          <div className="desk-line"><TicketStatus status={event.to_status} statusLabel={statusLabel} /><time dateTime={event.created_at}>{date(event.created_at)}</time></div>
           <p>{event.note || '已记录状态变化'}</p>
           <small>{{ customer: '用户', support: '客服', admin: '管理员' }[event.actor_role || ''] || '历史记录'}{event.ticket_version ? ` · 版本 ${event.ticket_version}` : ''}</small>
         </li>)}</ol>
@@ -203,6 +211,15 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
   const approvals = useResource<{ items: ActionRequest[] }>(
     support ? `/api/staff/action-requests?limit=${PAGE_SIZE}&offset=${offset}` : '/api/action-requests?limit=20', 5000,
   );
+  const catalog = useResource<DeskSemanticCatalog>('/api/semantic/catalog');
+  const definitions = catalog.data?.enabled ? catalog.data : undefined;
+  const ticketStatuses = definitions?.ticket_statuses.map(status => status.code) ?? defaultTicketStatuses;
+  const statusLabel: StatusLabel = code =>
+    definitions?.ticket_statuses.find(status => status.code === code)?.label ?? label(code);
+  function operationLabel(code: string) {
+    return definitions?.operations.find(operation => operation.name === code)?.label ?? label(code);
+  }
+
   const pending = approvals.data?.items.filter(item => ['awaiting_user', 'awaiting_staff', 'approved', 'ready'].includes(item.status)) || [];
 
   useEffect(() => {
@@ -252,7 +269,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
         {!support && !!pending.length && <section className="desk-pending" aria-label="待确认的申请">
           <h2>待确认 / 待审批</h2>
           {pending.map(item => <button key={item.action_id} onClick={() => setActionId(item.action_id)}>
-            <span>{String(item.parameters.summary || label(item.tool))}</span><span className="desk-status">{label(item.status)}</span>
+            <span>{String(item.parameters.summary || operationLabel(item.tool))}</span><span className="desk-status">{label(item.status)}</span>
           </button>)}
           {actionId && <ActionCard key={actionId} actionId={actionId} onContinue={onContinue} onChange={refresh} />}
         </section>}
@@ -264,7 +281,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
           {approvals.error && <p className="desk-error" role="alert">{approvals.error}</p>}
           {!pending.length && !approvals.loading && <p className="desk-empty">暂无待审批申请。</p>}
           <div className="desk-list">{pending.map(item => <button key={item.action_id} className={actionId === item.action_id ? 'selected' : ''} onClick={() => setActionId(item.action_id)}>
-            <strong>{label(item.tool)}</strong><span>{String(item.parameters.summary || item.parameters.ticket_id || '查看申请内容')}</span><small>有效期至 {date(item.expires_at)}</small>
+            <strong>{operationLabel(item.tool)}</strong><span>{String(item.parameters.summary || item.parameters.ticket_id || '查看申请内容')}</span><small>有效期至 {date(item.expires_at)}</small>
           </button>)}</div>
           <div className="desk-pages">
             <button disabled={!offset} onClick={() => setOffset(n => Math.max(0, n - PAGE_SIZE))}>上一页</button>
@@ -276,7 +293,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
         {!mobileDetail && <div className="ticket-toolbar">
           <div className="ticket-filters" role="group" aria-label="筛选工单状态">
             <button type="button" aria-pressed={!filter} onClick={() => changeFilter('')}>全部</button>
-            {ticketStatuses.map(status => <button key={status} type="button" aria-pressed={filter === status} onClick={() => changeFilter(status)}>{label(status)}</button>)}
+            {ticketStatuses.map(status => <button key={status} type="button" aria-pressed={filter === status} onClick={() => changeFilter(status)}>{statusLabel(status)}</button>)}
           </div>
           <span role="status">{tickets.data ? `共 ${tickets.data.total} 张工单` : tickets.loading ? '正在读取工单…' : ''}</span>
         </div>}
@@ -288,7 +305,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
               <button type="button" className="desk-secondary" onClick={tickets.refresh}>重试读取工单</button>
             </div>}
             {tickets.data?.tickets.length === 0 && !tickets.error && <div className="ticket-empty">
-              <p>{filter ? `暂无「${label(filter)}」的工单。` : '暂无工单。'}</p>
+              <p>{filter ? `暂无「${statusLabel(filter)}」的工单。` : '暂无工单。'}</p>
               {filter && <button type="button" className="desk-secondary" onClick={() => changeFilter('')}>查看全部工单</button>}
             </div>}
             <div className="desk-list ticket-list">{tickets.data?.tickets.map(ticket => {
@@ -296,7 +313,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
               return <button key={ticket.ticket_id} type="button" ref={current ? selectedRow : undefined}
                 aria-current={current || undefined} className={current ? 'selected' : ''}
                 onClick={() => { setSelected(ticket.ticket_id); setDetailOpen(true); }}>
-                <div className="desk-line"><code>{ticket.ticket_id}</code><TicketStatus status={ticket.status} /></div>
+                <div className="desk-line"><code>{ticket.ticket_id}</code><TicketStatus status={ticket.status} statusLabel={statusLabel} /></div>
                 <strong>{ticket.summary}</strong>
                 <small>{label(ticket.type)} · <time dateTime={ticket.updated_at}>{date(ticket.updated_at)}</time></small>
               </button>;
@@ -307,7 +324,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
             </div>}
           </section>}
           {selected && (!mobile || mobileDetail)
-            ? <TicketDetail key={selected} id={selected} onDraft={onDraft} onChanged={tickets.refresh} onSelfService={onSelfService} onBack={mobileDetail ? backToList : undefined} />
+            ? <TicketDetail key={selected} id={selected} statusLabel={statusLabel} onDraft={onDraft} onChanged={tickets.refresh} onSelfService={onSelfService} onBack={mobileDetail ? backToList : undefined} />
             : !mobile && <div className="desk-empty desk-card">选择一张工单查看详情和处理记录。</div>}
         </div>
       </>}

@@ -1,8 +1,8 @@
 """Business facts, knowledge assets and labelled data have separate tables."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, text, JSON, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, text, JSON, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric, String, Text, UniqueConstraint
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -13,6 +13,53 @@ def utcnow():
 
 class Base(DeclarativeBase):
     pass
+
+
+class MemoryEvent(Base):
+    __tablename__ = 'memory_events'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id'))
+    event_key: Mapped[str] = mapped_column(String(128))
+    kind: Mapped[str] = mapped_column(String(32))
+    fact_key: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    source_ref: Mapped[str] = mapped_column(String(128))
+    supersedes_event_id: Mapped[str | None] = mapped_column(ForeignKey('memory_events.id'), nullable=True)
+    valid_from: Mapped[date | None] = mapped_column(Date(), nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    payload: Mapped[dict] = mapped_column(JSON)
+    __table_args__ = (
+        UniqueConstraint('user_id', 'event_key', name='uq_memory_event_owner_key'),
+        Index('ix_memory_events_owner_recorded', 'user_id', 'recorded_at'),
+    )
+
+
+class MemoryProfileVersion(Base):
+    __tablename__ = 'memory_profile_versions'
+    event_id: Mapped[str] = mapped_column(ForeignKey('memory_events.id', ondelete='CASCADE'), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id'))
+    field: Mapped[str] = mapped_column(String(40))
+    version: Mapped[int] = mapped_column(Integer)
+    value: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    valid_from: Mapped[date] = mapped_column(Date())
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint('user_id', 'field', 'version', name='uq_memory_profile_version'),
+        Index('ix_memory_profile_effective', 'user_id', 'field', 'valid_from', 'version'),
+    )
+
+
+class MemorySummary(Base):
+    __tablename__ = 'memory_summaries'
+    event_id: Mapped[str] = mapped_column(ForeignKey('memory_events.id', ondelete='CASCADE'), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id'))
+    session_id: Mapped[str] = mapped_column(ForeignKey('chat_sessions.id'))
+    topic: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(32))
+    ticket_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        Index('ix_memory_summaries_owner_topic', 'user_id', 'topic', 'recorded_at'),
+    )
 
 
 class User(Base):

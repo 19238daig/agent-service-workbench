@@ -10,7 +10,7 @@ from smart_cs.evaluation.schema import CASE_ADAPTER,RagCase
 from smart_cs.evaluation.cases import candidates
 
 RELEASE='agent-eval-v1'
-ROOT=PROJECT_ROOT/'data'/RELEASE
+ROOT=PROJECT_ROOT/'data/evaluation-agent-candidates-v1'
 CORPUS=PROJECT_ROOT/'data/public-after-sales-v2'
 
 def sha(data):return hashlib.sha256(data).hexdigest()

@@ -18,9 +18,13 @@ def main(argv=None):
     parser.add_argument('--index-id');parser.add_argument('--expected-active')
     parser.add_argument('--query');parser.add_argument('--top-k',type=int,default=5)
     parser.add_argument('--sources',help='Legacy argument: import source files with ingestion.cli instead')
+    parser.add_argument('--public-corpus',help='Frozen public release directory name under data/ (index only)')
+    parser.add_argument('--retain-indexed-nonpublic',action='store_true',help='Keep only previously indexed nonpublic documents during a public corpus cutover')
     parser.add_argument('--report',help='JSON path beneath .local/retrieval/')
     args=parser.parse_args(argv)
     if args.sources:parser.error('Use ingestion.cli to import native files; index uses published database chunks')
+    if args.public_corpus and args.action!='index':parser.error('--public-corpus requires index')
+    if args.retain_indexed_nonpublic and not args.public_corpus:parser.error('--retain-indexed-nonpublic requires --public-corpus')
     report_path=(PROJECT_ROOT/args.report).resolve() if args.report else None
     if report_path and not report_path.is_relative_to(PROJECT_ROOT/'.local/retrieval'):parser.error('Report must be beneath .local/retrieval/')
     try:
@@ -33,7 +37,8 @@ def main(argv=None):
                 if db is None:raise ApplicationError('DATABASE_REQUIRED','请先配置根目录数据库。',503)
                 try:
                     from smart_cs.retrieval.indexes import DenseIndexBuilder
-                    if args.action=='index':return await DenseIndexBuilder(db).build(activate=args.activate)
+                    if args.action=='index':return await DenseIndexBuilder(db).build(activate=args.activate,public_corpus=args.public_corpus,
+                        retain_indexed_nonpublic=args.retain_indexed_nonpublic)
                     if args.action=='activate':
                         if not args.index_id:raise ApplicationError('INDEX_ID_REQUIRED','请指定 --index-id。',400)
                         return await DenseIndexBuilder(db).activate(args.index_id,expected_active=args.expected_active)
@@ -41,7 +46,8 @@ def main(argv=None):
                         async with db.sessions() as session:
                             rows=(await session.scalars(select(RetrievalIndex).order_by(RetrievalIndex.created_at.desc()))).all()
                             return {'indexes':[{'index_id':r.id,'active':r.active,'embedding':r.model_identity.get('embedding'),
-                                'protocol':r.configuration.get('protocol','legacy'),'chunks':r.configuration.get('chunks')} for r in rows]}
+                                'protocol':r.configuration.get('protocol','legacy'),'chunks':r.configuration.get('chunks'),
+                                'corpus':r.configuration.get('corpus')} for r in rows]}
                     if args.action=='search':
                         from smart_cs.retrieval.dense import DenseRetriever
                         return await DenseRetriever(db).search(args.query or '',args.top_k)

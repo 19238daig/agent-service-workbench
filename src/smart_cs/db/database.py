@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from smart_cs.db.models import Base, DatasetRelease, DatasetSample, KnowledgeChunk, KnowledgeDocument, Order, Ticket, TicketEvent, User, ChatSession, ChatMessage, ExecutionRun, ModelCallRecord, RetrievalIndex, KnowledgeEmbedding
 from smart_cs.db.models import AuthCredential, AuthSession, AuthLoginAttempt, ChatTurn, KnowledgeIngestion, RetrievalIndexDocument
 from smart_cs.db.models import ActionRequest,Approval,ActionExecution,BackgroundJob,BackgroundJobEvent,RunControl,RunEvent,KnowledgeAdminEvent
+from smart_cs.db.models import MemoryEvent, MemoryProfileVersion, MemorySummary
 
 
 class Database:
@@ -40,7 +41,7 @@ class Database:
         await self.engine.dispose()
 
     async def summary(self):
-        tables = [User, Order, Ticket, TicketEvent, ChatSession, ChatMessage, ChatTurn, KnowledgeDocument, KnowledgeChunk, KnowledgeIngestion, DatasetRelease, DatasetSample,RetrievalIndex,RetrievalIndexDocument,KnowledgeEmbedding,ExecutionRun,ModelCallRecord,AuthCredential,AuthSession,AuthLoginAttempt,ActionRequest,Approval,ActionExecution,BackgroundJob,BackgroundJobEvent,RunControl,RunEvent,KnowledgeAdminEvent]
+        tables = [User, Order, Ticket, TicketEvent, ChatSession, ChatMessage, ChatTurn, KnowledgeDocument, KnowledgeChunk, KnowledgeIngestion, DatasetRelease, DatasetSample,RetrievalIndex,RetrievalIndexDocument,KnowledgeEmbedding,ExecutionRun,ModelCallRecord,AuthCredential,AuthSession,AuthLoginAttempt,ActionRequest,Approval,ActionExecution,BackgroundJob,BackgroundJobEvent,RunControl,RunEvent,KnowledgeAdminEvent,MemoryEvent,MemoryProfileVersion,MemorySummary]
         async with self.engine.connect() as connection:
             available=await connection.run_sync(lambda conn:set(inspect(conn).get_table_names(schema=self.schema)))
         async with self.sessions() as session:

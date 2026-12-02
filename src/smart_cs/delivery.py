@@ -71,6 +71,9 @@ def main():
             uvicorn.run('smart_cs.api.main:app',host=os.getenv('HOST','0.0.0.0'),port=int(os.getenv('PORT','8000')),loop='smart_cs.persistence.loop:loop_factory')
             return 0
         if args.action=='restore-files':restore_files(args.archive,args.manifest);return 0
+        if args.seed and os.getenv('APP_MODE', 'local_demo') != 'local_demo':
+            print('Demo data can only be seeded in local_demo mode.')
+            return 1
         migrate()
         if args.seed:asyncio.run(prepare_database())
         else:asyncio.run(checkpoints())

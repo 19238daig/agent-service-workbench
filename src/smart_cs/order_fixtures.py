@@ -15,7 +15,7 @@ from smart_cs.db.models import Order,AuthCredential
 from smart_cs.schemas.orders import OrderFacts,Decision,Money
 from smart_cs.services.orders import POLICY_VERSION,evaluate_refund
 
-FIXTURE_ROOT=PROJECT_ROOT/'data/order-fixtures-v1'
+FIXTURE_ROOT=PROJECT_ROOT/'data/fixtures-demo-orders-v1'
 
 
 class Scenario(BaseModel):

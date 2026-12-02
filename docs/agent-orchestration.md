@@ -4,6 +4,7 @@
 
 ```mermaid
 flowchart TD
+    memory_recall["主动记忆节点<br/>memory_recall"]
     task_initialize["Supervisor 任务计划<br/>task_initialize"]
     task_dispatch["Supervisor 调度<br/>task_dispatch"]
     task_collect["Supervisor 收集结果<br/>task_collect"]
@@ -19,6 +20,8 @@ flowchart TD
     execute_action["事务执行<br/>execute_action"]
     execution_review["合规 Agent · 结果审查<br/>execution_review"]
     execution_synthesize["办理结果汇总<br/>execution_synthesize"]
+    memory_recall -->|常规请求| intent_router
+    memory_recall -->|已核验的记忆或工单结果| compliance_check
     action_review --> compliance_check
     approval_gate --> execute_action
     compliance_check --> task_after_review
@@ -51,3 +54,5 @@ flowchart TD
     class action_review,compliance_check,execution_review compliance
 
 ```
+
+PostgreSQL 工作台从 `memory_recall` 开始。只读跟进可直接进入合规审查，业务办理始终经过确认、审批和事务校验。[记忆与回放](agent-memory.md)

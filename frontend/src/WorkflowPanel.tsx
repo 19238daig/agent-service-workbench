@@ -6,7 +6,7 @@ const icons = { intent_router: GitBranch, knowledge_rag: BookOpen, ticket_handle
 
 export function WorkflowOverview({ onOpen }: { onOpen: () => void }) {
   return <button className="workflow-overview" onClick={onOpen} aria-label="查看四个 Agent 的协作流程">
-    <span className="overview-heading"><GitBranch size={15} />四 Agent 协作<small>查看流程</small></span>
+    <span className="overview-heading"><GitBranch size={15} />Agent 协作<small>查看流程</small></span>
     <span className="overview-path"><span>意图路由</span><span aria-hidden="true">→</span><span className="overview-branches"><span>知识检索</span><span>工单处理</span></span><span aria-hidden="true">→</span><span>合规审查</span></span>
     <span className="overview-footnote">Supervisor 按需求分派，审查后统一回复</span>
   </button>;
@@ -20,6 +20,8 @@ export default function WorkflowPanel({ profile, trace, taskPlan, action, execut
   const activeStep = trace?.steps.find(s => s.status === 'running');
   const ended = trace && trace.status !== 'running';
   const stepByNode = (id: string) => trace?.steps.filter(s => s.node === id).at(-1);
+  const memoryStep = stepByNode('memory_recall');
+  const memoryOnly = memoryStep?.summary?.handled === true;
   function nodeCard(id: keyof typeof icons, branch = false) {
     const node = nodes.find(n => n.id === id) || defaultNodes.find(n => n.id === id)!;
     const step = stepByNode(id);
@@ -42,17 +44,20 @@ export default function WorkflowPanel({ profile, trace, taskPlan, action, execut
       {step?.summary && <p>{facts(step).join('，')}</p>}</div>;
   }
   return <section className="workflow-panel" aria-label="Agent 协作过程">
-    <header className="workflow-header"><div><span className="workflow-eyebrow"><GitBranch size={14} />执行工作流</span><h2>四 Agent 协作</h2></div>{onClose && <button className="icon-button" onClick={onClose} aria-label="关闭协作过程"><X size={19} /></button>}</header>
+    <header className="workflow-header"><div className="workflow-title"><span aria-hidden="true"><GitBranch size={19} /></span><h2>Agent 协作</h2></div>{onClose && <button className="icon-button" onClick={onClose} aria-label="关闭协作过程"><X size={19} /></button>}</header>
     <div className="workflow-context"><span className={`trace-indicator trace-${trace?.status || 'idle'}`} />{trace ? trace.status === 'running' ? (activeStep ? `${nodes.find(n => n.id === activeStep.node)?.label || '节点'}执行中` : '已发送，等待执行事件') : trace.status === 'error' ? '执行中断，可重试' : '本轮执行完成' : historical ? '此历史回复没有执行记录' : '发送问题，查看实际执行路径'}{trace?.duration_ms !== undefined && <strong>{seconds(trace.duration_ms)}</strong>}</div>
     {title && <p className="workflow-question" title={title}>{title}</p>}
     <div className="workflow-canvas">
       <div className="workflow-entry">用户消息</div><div className="flow-connector"><ChevronDown size={14} /></div>
+      {(memoryStep || nodes.some(node => node.id === 'memory_recall')) && supervisor('memory_recall', '主动记忆 Agent')}
+      {!memoryOnly && <>
       {nodeCard('intent_router')}
       <div className="flow-connector"><ChevronDown size={14} /></div>
       {supervisor('supervisor_route', 'Supervisor 分派')}
       <div className="branch-caption">{route ? `本轮路由：${routeNames[route] || route}` : '根据意图选择处理分支'}</div>
       <div className="workflow-branches">{nodeCard('knowledge_rag', true)}{nodeCard('ticket_handler', true)}</div>
       {!!route && ['clarification', 'compliance_checker'].includes(route) && <p className="bypass-note">{route === 'clarification' ? '澄清回复' : '安全咨询'}直接进入合规审查</p>}
+      </>}
       <div className="flow-connector"><ChevronDown size={14} /></div>
       {nodeCard('compliance_check')}
       <div className="flow-connector"><ChevronDown size={14} /></div>

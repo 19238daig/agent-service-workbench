@@ -8,7 +8,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from sqlalchemy import select,func
-from smart_cs.evaluation.v2_assets import ROOT,rows,validate,review_status,register,sha,encoded,split_groups
+from smart_cs.evaluation.v2_assets import LEGACY_DATA_DIRS,ROOT,rows,validate,review_status,register,sha,encoded,split_groups
 from smart_cs.evaluation.v2_schema import IntentV2,RagV2
 from smart_cs.evaluation.v2_runner import valid_intent_format,intent_score,cached,write
 from smart_cs.evaluation.v2_metrics import classification,summarize
@@ -24,8 +24,10 @@ class EvaluationV2Tests(unittest.TestCase):
 
     def test_legacy_assets_remain_bound_and_not_rewritten(self):
         manifest=json.loads((ROOT/'manifest.json').read_text(encoding='utf-8'))
-        from smart_cs.settings import PROJECT_ROOT
-        for relative,digest in manifest['legacy_manifests'].items():self.assertEqual(sha((PROJECT_ROOT/relative).read_bytes()),digest)
+        stored = {path.replace('\\','/'): digest for path,digest in manifest['legacy_manifests'].items()}
+        actual = {f'data/{release}/manifest.json': sha((path/'manifest.json').read_bytes())
+                  for release,path in LEGACY_DATA_DIRS.items()}
+        self.assertEqual(stored,actual)
 
     def test_document_holdout_never_occurs_in_development(self):
         cases=[r for r in rows() if isinstance(r,RagV2) and any(ref.source=='zammad_ticket_actions.html' for group in r.evidence for ref in group.alternatives)]

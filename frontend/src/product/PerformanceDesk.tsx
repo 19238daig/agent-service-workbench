@@ -1,4 +1,4 @@
-import { Activity, RefreshCw } from 'lucide-react';
+import { Activity, ChevronRight, RefreshCw } from 'lucide-react';
 import { useResource } from './api';
 
 type Latency = { samples: number; p50: number | null; p95: number | null };
@@ -13,7 +13,7 @@ export default function PerformanceDesk({ blocked = false }: { blocked?: boolean
   const source = useResource<Report>('/api/admin/performance'); const data = source.data;
   const maximum = Math.max(1, ...(data?.nodes.map(n => n.latency_ms.p95 || 0) || []));
   return <main className="desk-main performance-main" id="product-main" inert={blocked || undefined}>
-    <header className="topbar"><span>工作区 <span aria-hidden="true">›</span> 运行观测</span><span className="environment-badge">管理员</span></header>
+    <header className="topbar"><div className="page-location"><Activity size={15} aria-hidden="true" /><span>管理控制台</span><ChevronRight size={14} aria-hidden="true" /><strong>运行观测</strong></div><span className="environment-badge">管理员</span></header>
     <div className="desk-page performance-page">
       <div className="desk-page-heading"><div><span className="desk-eyebrow"><Activity size={16} aria-hidden="true" />模型运行</span><h1>运行观测</h1><p>最近200轮的实际记录。旧记录缺少的指标显示为未记录。</p></div><button className="desk-secondary" onClick={source.refresh} disabled={source.loading}><RefreshCw size={16} aria-hidden="true" />刷新记录</button></div>
       {source.error && <p className="desk-error" role="alert">{source.error}</p>}{source.loading && !data && <p role="status">正在读取运行记录…</p>}

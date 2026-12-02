@@ -99,7 +99,11 @@ def affirmative(pattern,text):
 
 
 class ComplianceReviewService:
-    def __init__(self,llm,actions=None,execution_service=None):self.llm=llm;self.actions=actions;self.execution_service=execution_service
+    def __init__(self,llm,actions=None,execution_service=None,*,action_model_factory=None):
+        self.llm=llm
+        self.actions=actions
+        self.execution_service=execution_service
+        self.action_model_factory=action_model_factory
 
     async def refresh(self,identity,plan):
         if self.actions is None:raise ApplicationError('ACTION_VALIDATOR_UNAVAILABLE','动作校验不可用。',503)
@@ -112,7 +116,8 @@ class ComplianceReviewService:
 
     @trace_agent_call('compliance_action_model')
     async def action_model(self,plan):
-        response=await invoke_model(self.llm,[SystemMessage(content=ACTION_PROMPT+'\nJSON Schema:\n'+json.dumps(ActionVerdict.model_json_schema())),
+        model=self.action_model_factory() if self.action_model_factory is not None else self.llm
+        response=await invoke_model(model,[SystemMessage(content=ACTION_PROMPT+'\nJSON Schema:\n'+json.dumps(ActionVerdict.model_json_schema())),
             HumanMessage(content=json.dumps({'validated_plan':plan.model_dump(mode='json'),'actual_execution_enabled':False},ensure_ascii=False))])
         return decode(response.content,ActionVerdict)
 
@@ -176,6 +181,7 @@ class ComplianceReviewService:
         from smart_cs.schemas.tasks import public_plan
         context={'task_plan':public_plan(state.get('task_plan')),'write_execution_enabled':bool(committed),'committed_execution':committed,'action_review':state.get('action_review',{}),
             'action_plan':state.get('action_plan',{}),'ticket_facts':state.get('ticket_evidence',{}),
+            'memory_trace':state.get('memory_trace',{}),
             'knowledge_scope':{k:state.get('knowledge_evidence',{}).get(k) for k in ['status','reason_code','protocol']}}
         try:verdict=await self.content_model(text,context)
         except (ValueError,TypeError,ValidationError):return record('content','block','high',['INVALID_REVIEW'],binding=binding,text=text,reviewer='fail_closed')

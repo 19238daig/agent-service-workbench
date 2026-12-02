@@ -15,6 +15,51 @@ async function setup(page: Page) {
   await page.route('**/api/workflow', r => r.fulfill({ status: 404 }));
 }
 
+test('an unaccepted run keeps its useful error and retries the same request', async ({ page }) => {
+  await setup(page);
+  const keys: string[] = [];
+  await page.route('**/api/runs', r => {
+    keys.push(r.request().postDataJSON().client_request_id);
+    return keys.length === 1
+      ? r.fulfill({ status: 503, json: { error: { code: 'RUN_EXECUTOR_UNAVAILABLE', message: '客服处理暂时不可用，请稍后重试。' } } })
+      : r.fulfill({ status: 202, json: { run_id: runId, session_id: sessionId, status: 'queued' } });
+  });
+  await page.route('**/api/runs/by-request/*', r => r.fulfill({ status: 404 }));
+  await page.route('**/api/runs/*/events', r => r.fulfill({ contentType: 'text/event-stream', body: frame(4, result) }));
+  await page.route('**/api/history/**', r => r.fulfill({ json: { messages: [{ role: 'user', content: 'saved' }] } }));
+  await page.goto('/');
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: '输入消息' }).fill('重试时保留同一条消息');
+  const lookup = page.waitForResponse(r => r.url().includes('/api/runs/by-request/'));
+  await page.getByRole('button', { name: '发送消息' }).click();
+  expect((await lookup).status()).toBe(404);
+  await expect(page.getByRole('alert')).toContainText('客服处理暂时不可用');
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(page.getByText(result.response, { exact: true })).toBeVisible();
+  await expect(page.getByRole('article', { name: '你的消息' })).toHaveCount(1);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBe(keys[1]);
+});
+
+test('server history retains the failed runs error beside the saved user turn', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/runs', r => r.fulfill({ status: 202, json: { run_id: runId, session_id: sessionId, status: 'queued' } }));
+  await page.route('**/api/runs/*/events', r => r.fulfill({ contentType: 'text/event-stream',
+    body: frame(2, { type: 'error', code: 'MODEL_UNAVAILABLE', message: '上游模型服务暂时不可用。' }) }));
+  await page.route('**/api/history/**', r => r.fulfill({ json: { persistence: 'postgresql', can_resume: true,
+    last_run_id: runId, run_status: 'failed', messages: [{ id: 'saved-user-turn', role: 'user', content: '检查模型不可用' }] } }));
+  await page.goto('/');
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: '输入消息' }).fill('检查模型不可用');
+  await page.getByRole('button', { name: '发送消息' }).click();
+  await expect(page.getByRole('button', { name: '恢复上轮处理', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('上游模型服务暂时不可用');
+  await page.reload();
+  await expect(page.getByRole('button', { name: '恢复上轮处理', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('上游模型服务暂时不可用');
+  await expect(page.getByRole('article', { name: '你的消息' })).toHaveCount(1);
+});
+
 test('a broken SSE connection resumes with Last-Event-ID without another POST', async ({ page }) => {
   await setup(page);let posts = 0;let reads = 0;const cursors: string[] = [];
   const server = createServer((request, response) => {

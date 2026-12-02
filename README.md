@@ -2,6 +2,8 @@
 
 售后协作台是一个面向电商的多 Agent 客服系统。顾客可以在工作台查资料、跟进订单和工单，也能提交售后申请。
 
+[本地启动](#本地启动) · [Agent 编排](#四个-agent-与记忆节点的编排图) · [记忆与语义层](#四层记忆与业务语义) · [验证与部署](#验证与部署)
+
 ## 项目背景
 
 包装里少了一本说明书，顾客通常只需要拿到对应型号的文件。配送规则和退款进度也经常有人问。遇到商品破损、赔偿或退款申请，客服还需要核对订单、确认顾客的诉求，并视情况交给独立人员审批。聊天记录和工单分开时，接手的客服往往要把这些问题再问一遍。
@@ -15,18 +17,21 @@
 | 找商品说明书 | 「包装里缺少说明书，帮我找型号 DEMO-X1 的说明书。」 | 按完整型号找已发布的公开文件。顾客下载并确认解决后，系统会更新符合条件的原工单。没有关联工单时，系统新建一张已解决的工单。 |
 | 查询售后政策 | 「这个商品收到后，哪些情况可以申请退货？」 | 从已启用的知识库查找相关资料，回答时附上来源。依据不足时，系统会请顾客补充信息，或回复暂时无法确认。 |
 | 查订单或工单 | 「请查询我这张工单的处理进度。」 | 先核对账号归属，再查数据库里的当前状态。缺少必要的编号时，请顾客补充。 |
+| 接续上一轮售后 | 「请帮我跟进上次的工单。」 | 用本人近期跨会话摘要定位工单，重新核验状态。缺少历史线索时查询该账号的近期工单。 |
 | 提交退款申请 | 「请帮我为这笔订单提交退款申请。」 | 核对订单并生成申请草稿。顾客确认且必要审批通过后，系统记录办理结果。 |
 | 商品破损或需要赔偿 | 「收到的包裹破损了，请转人工客服。」 | 顾客确认转交后，工单会附上问题摘要、已核实的订单信息和待核实事项。 |
 
 顾客在「客服对话」提问，在「我的工单」查看进度，也可以直接打开「售后自助处理」。客服从工作台接手工单，管理员按权限发布资料、管理版本。
 
-## 四个 Agent 的编排图
+## 四个 Agent 与记忆节点的编排图
 
-意图路由 Agent 先判断顾客要处理什么，Supervisor 再用 LangGraph 调度相应分支。一条消息有多个诉求时，Supervisor 可以按依赖顺序安排任务。比如先查退货政策，再核对订单并准备工单草稿。
+在 PostgreSQL 部署中，LangGraph 先进入记忆节点，读取当前账号生效的档案，并判断是否需要跨会话查证。能直接完成记忆查询时，结果送交合规审查。常规问题由意图路由 Agent 判定任务，Supervisor 按依赖分派。例如先查退货政策，再核对订单并生成工单草稿。
 
 ```mermaid
 flowchart TD
-    CHAT["客服对话"] --> INTENT["意图路由 Agent"]
+    CHAT["客服对话"] --> MEMORY["主动记忆节点"]
+    MEMORY -->|常规请求| INTENT["意图路由 Agent"]
+    MEMORY -->|已核验的记忆或工单结果| COMPLIANCE
     INTENT --> ROUTE["Supervisor 分派"]
     ROUTE -->|政策、商品资料| KNOWLEDGE["知识检索 Agent"]
     ROUTE -->|订单、工单、业务办理| TICKET["工单处理 Agent"]
@@ -37,6 +42,23 @@ flowchart TD
 ```
 
 聊天页会列出本轮实际执行的节点。需要办理业务时，服务端在顾客确认和必要审批完成后执行动作，再由合规审查 Agent 复核办理结果。完整的节点和任务分支见[详细编排图](docs/agent-orchestration.md)。
+
+## 四层记忆与业务语义
+
+| 记忆层 | 保存或读取什么 |
+| --- | --- |
+| 会话元数据 | 本轮会话标识和按时区计算的日期，用于解释「今天」。 |
+| 结构化档案 | 用户明确确认的回复风格和主动跟进设置。每次变更有来源、版本、生效日期和记录时间。 |
+| 近期摘要 | 近 30 天的结构化工单和政策记录。主动查询默认最多取 3 条，附对应的事件来源。 |
+| 滑动窗口 | 模型使用当前消息与最多 6 条前序消息，前序总预算为 4096 个 UTF-8 字节。 |
+
+记忆事件追加到 `memory_events`。`memory_profile_versions` 和 `memory_summaries` 可由账本重建。通过 `GET /api/memory/profile` 的 `valid_on` 查询某天生效的偏好，再加 `known_at` 可以回看系统在指定时刻掌握的版本。现有会话保存聊天原文。账本按账号隔离，摘要从启用迁移后开始积累。
+
+主动工单跟进是一个只读技能。用户开启后，新对话中的问候可以触发查询。记忆节点先从历史记录寻找同一账号的工单线索，再用工具核验当前状态。单轮最多两次只读调用，节点总时限为 5 秒。
+
+在工作台发送 `请记住：主动提醒我跟进工单`，再新建对话发送 `你好`。点「查看本轮协作」，可以看到主动记忆节点及其核验结果。发送 `请记住：只在我询问时提醒跟进工单`，可改回按需查询。日期偏好的写入、更正和接口示例见[记忆设计](docs/agent-memory.md)。
+
+语义层统一订单、工单、退款资格等操作定义与状态标签。意图候选先经过参数校验，业务服务按当前用户权限查询或生成草稿。界面可用 `GET /api/semantic/catalog` 读取工单状态定义，办理动作交由事务与审批服务执行。[语义目录与契约](src/smart_cs/semantic/)
 
 ## 客服系统的处理流程
 
@@ -80,7 +102,12 @@ React 前端把请求提交给 FastAPI，后端通过 SSE 把聊天进度推送�
 
 ## 本地启动
 
-先安装 Python 3.12、Node.js 24 和 Docker Compose。在项目根目录创建 `.venv`，并准备 `.env`。命令会保留已有的 `.env`。
+以下命令以 Windows PowerShell 为例。先安装 Git、Python 3.12、Node.js 24 和 Docker Compose，再克隆项目并进入仓库目录。
+
+```powershell
+git clone https://github.com/19238daig/agent-service-workbench.git
+Set-Location agent-service-workbench
+```
 
 ```powershell
 python -m venv .venv
@@ -105,6 +132,12 @@ Pop-Location
 
 按初始化脚本的提示在本机查看账号凭据，然后打开[客服工作台](http://127.0.0.1:8000/)登录。调试接口时可查看[FastAPI 接口文档](http://127.0.0.1:8000/docs)。
 
+| 入口 | 用途 |
+| --- | --- |
+| `http://127.0.0.1:8000/` | 本地运行的 FastAPI 和已构建的前端。 |
+| `http://127.0.0.1:18000/` | Docker Compose 默认在部署主机回环地址发布的工作台。远程部署可通过 SSH 转发访问。 |
+| `GET /health` | 检查进程及聊天配置。通过登录并发送消息验收上游模型。 |
+
 ### 演示说明书自助
 
 服务启动后，再打开一个 PowerShell 窗口，进入项目根目录。以下命令会把一份虚构型号的说明书录入本地演示用的 PostgreSQL。
@@ -125,6 +158,8 @@ Pop-Location
 | --- | --- |
 | `frontend/src/` | 客服对话、售后自助及各角色的工作台 |
 | `src/smart_cs/agents/` 与 `src/smart_cs/api/` | Agent 编排与 FastAPI 接口 |
+| `src/smart_cs/memory/` 与 `src/smart_cs/semantic/` | 记忆读写、主动跟进与业务语义契约 |
+| `src/smart_cs/durable/` 与 `src/smart_cs/persistence/` | 持久化执行、SSE 事件和会话记录 |
 | `src/smart_cs/services/` 与 `src/smart_cs/repositories/` | 工单、审批、自助处理及事务写入 |
 | `src/smart_cs/ingestion/` 与 `src/smart_cs/retrieval/` | 文件入库、检索与引用 |
 | `migrations/` 与 `deploy/` | 数据库迁移和部署配置 |
@@ -136,7 +171,21 @@ Pop-Location
 .\.venv\Scripts\python.exe scripts/check_source_snapshot.py
 ```
 
-进入 `frontend` 运行 `npm run build` 构建前端。安装 Playwright 浏览器后，运行 `npm run test:e2e` 检查页面流程。这些测试覆盖接口约定和页面操作。部署前可用自己的知识资料试问几轮，核对回答和引用。[容器部署说明](docs/deployment.md)
+后端契约检查和浏览器用例使用测试数据。部分 PostgreSQL 场景需要单独的数据库环境。前端构建和 Playwright 检查在 `frontend` 目录执行。
+
+```powershell
+npm ci
+npm run build
+npx playwright install chromium
+$env:PLAYWRIGHT_BROWSER_CHANNEL='chromium'
+npm run test:e2e
+```
+
+### Docker 和公网访问
+
+首次容器部署依次生成独立环境配置、构建镜像、启动 PostgreSQL 与 Redis、执行 `init` 迁移，再启动应用。已有实例升级时，先备份 PostgreSQL 和部署配置，保留持久卷，使用包含 `0017_agent_memory` 的镜像运行迁移，再更新应用容器。[容器部署说明](docs/deployment.md)
+
+对外试用时，由 Caddy 或 Nginx 在 `443` 处理 HTTPS 并转发到部署主机的 `127.0.0.1:18000`。应用设置 `DELIVERY_APP_MODE=pilot`，配置精确的 HTTPS Origin、安全 Cookie 和可信反代地址。用外部设备验证 HTTPS、普通用户登录和流式回复，再核对不同账号的数据隔离。
 
 仓库提供源码和 `.env.example` 配置模板。密钥、账号凭据、数据集、数据库、知识文件和模型权重需要在部署环境里准备。
 

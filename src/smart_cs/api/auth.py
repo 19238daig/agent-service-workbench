@@ -14,7 +14,8 @@ ALLOWED_ORIGINS={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0
 
 def allowed_origins():
     from urllib.parse import urlsplit
-    result=set(ALLOWED_ORIGINS)
+    pilot = os.getenv('APP_MODE') == 'pilot'
+    result = set() if pilot else set(ALLOWED_ORIGINS)
     for raw in os.getenv('APP_ORIGINS','').split(','):
         value=raw.strip()
         if not value:continue
@@ -22,8 +23,16 @@ def allowed_origins():
         if parsed.scheme not in {'http','https'} or not parsed.hostname or parsed.username is not None or parsed.password is not None or parsed.path or parsed.query or parsed.fragment or '*' in value:
             raise ValueError('APP_ORIGINS must contain exact http(s) origins')
         if parsed.port is not None and not 1<=parsed.port<=65535:raise ValueError('Invalid origin port')
+        if pilot and parsed.scheme != 'https':
+            raise ValueError('Pilot origins must use HTTPS')
         result.add(value)
+    if pilot and not result:
+        raise ValueError('Pilot requires a configured HTTPS origin')
     return result
+
+
+def secure_cookies():
+    return os.getenv('AUTH_COOKIE_SECURE','false').lower() == 'true'
 
 
 class LoginRequest(BaseModel):
@@ -45,7 +54,7 @@ def user_view(user):
 
 def issue(response, result):
     access,refresh,csrf,user=result
-    secure=os.getenv('AUTH_COOKIE_SECURE','false').lower()=='true'
+    secure=secure_cookies()
     response.headers['Cache-Control']='no-store'
     response.set_cookie(REFRESH_COOKIE,refresh,max_age=REFRESH_SECONDS,httponly=True,secure=secure,samesite='strict',path='/api/auth')
     response.set_cookie(CSRF_COOKIE,csrf,max_age=REFRESH_SECONDS,httponly=False,secure=secure,samesite='strict',path='/')
@@ -68,8 +77,8 @@ async def refresh(request: Request, response: Response, service=Depends(auth_ser
 async def logout(response: Response, identity=Depends(current_identity), service=Depends(auth_service)):
     await service.logout(identity)
     response.headers['Cache-Control']='no-store'
-    response.delete_cookie(REFRESH_COOKIE,path='/api/auth')
-    response.delete_cookie(CSRF_COOKIE,path='/')
+    response.delete_cookie(REFRESH_COOKIE,path='/api/auth',secure=secure_cookies(),httponly=True,samesite='strict')
+    response.delete_cookie(CSRF_COOKIE,path='/',secure=secure_cookies(),samesite='strict')
 
 
 @router.get('/me')

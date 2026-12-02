@@ -193,7 +193,7 @@ class ComplianceReviewTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
         from smart_cs.api.dependencies import current_identity
         original=dict(main.app.dependency_overrides);before=await self.facts()
         try:
-            with patch.object(main,'database',self.db),patch.dict(os.environ,{'APP_MODE':'local_demo'}),patch('smart_cs.models.build_agent_models',return_value={'compliance_checker':Model(USER_ACTION)}):
+            with patch.object(main,'database',self.db),patch.dict(os.environ,{'APP_MODE':'local_demo'}):
                 main.app.dependency_overrides[current_identity]=lambda:self.a
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app),base_url='http://testserver') as client:
                     with patch('smart_cs.models.build_agent_models',return_value={'compliance_checker':Model(USER_ACTION)}):

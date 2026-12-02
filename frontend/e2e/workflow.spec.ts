@@ -43,7 +43,7 @@ test('shows real incremental progress, the selected branch, model and persisted 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     const panel = page.getByRole('region', { name: 'Agent 协作过程' });
-    await expect(panel.getByRole('heading', { name: '四 Agent 协作' })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Agent 协作', exact: true })).toBeVisible();
     await expect(panel.locator('.agent-node')).toHaveCount(4);
     await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
     await page.getByRole('textbox', { name: '输入消息' }).fill('退款政策是什么？');

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { apiFetch } from '../auth';
-import { BookOpen, RefreshCw, Upload, FileText } from 'lucide-react';
+import { BookOpen, ChevronRight, RefreshCw, Upload, FileText } from 'lucide-react';
 import type { User } from '../auth';
 import { post, request, useCommand, useResource } from './api';
 import { date, label, type Document, type IndexVersion, type Job } from './types';
@@ -105,7 +105,7 @@ export default function KnowledgeDesk({ user, blocked }: { user: User; blocked?:
   const source = useResource<{ documents: Document[]; total: number; has_more: boolean }>(`/api/admin/knowledge/documents?limit=20&offset=${offset}${filter ? '&status=' + filter : ''}`);
   function queued(job: Job) { setNotice(`已登记${label(job.kind)}任务，可在后台任务中查看进度。`);setTab('jobs'); }
   function showDocument(id: string) { setSelected(id);setFilter('');setTab('documents');source.refresh(); }
-  return <main className="main-panel desk-main" id="product-main" inert={blocked || undefined}><header className="topbar"><div className="page-location"><span>管理</span><strong>知识与后台任务</strong></div><BookOpen size={19} aria-hidden="true" /></header><div className="desk-page">
+  return <main className="main-panel desk-main" id="product-main" inert={blocked || undefined}><header className="topbar"><div className="page-location"><BookOpen size={15} aria-hidden="true" /><span>管理控制台</span><ChevronRight size={14} aria-hidden="true" /><strong>知识与后台任务</strong></div><BookOpen size={19} aria-hidden="true" /></header><div className="desk-page">
     <div className="desk-page-heading"><div><p className="desk-eyebrow">知识管理</p><h1>从原文件到可追溯知识</h1><p>上传原件、核对草稿、发布资料，再校验并启用索引。</p></div></div>
     <div className="desk-tabs" role="tablist" aria-label="知识管理页面">{[['documents', '知识文档'], ['upload', '上传文件'], ['jobs', '后台任务'], ['indexes', '索引与记录']].map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>)}</div>
     {notice && <p className="desk-success" role="status">{notice}</p>}

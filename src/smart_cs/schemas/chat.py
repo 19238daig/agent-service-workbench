@@ -33,6 +33,7 @@ class ChatResponse(BaseModel):
     action_execution: dict[str,Any]=Field(default_factory=dict)
     task_plan: dict[str,Any]=Field(default_factory=dict)
     content_review: dict[str,Any]=Field(default_factory=dict)
+    memory_trace: dict[str,Any]=Field(default_factory=dict)
     request_id: str=''
     trace_id: str=''
     run_id: str=''

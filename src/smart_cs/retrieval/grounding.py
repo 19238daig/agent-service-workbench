@@ -62,8 +62,9 @@ def parse_contract(content, contract):
 
 
 class GroundedAnswerService:
-    def __init__(self, llm, *, revalidate=None, clock=business_date):
+    def __init__(self, llm, *, revalidate=None, clock=business_date, reply_style=None):
         self.llm = llm
+        self.reply_style = reply_style
         self.revalidate = revalidate
         self.clock = clock
 
@@ -98,7 +99,8 @@ class GroundedAnswerService:
 
     @trace_agent_call('rag_grounded_draft')
     async def draft(self, query, documents):
-        response = await invoke_model(self.llm, [SystemMessage(content=DRAFT_PROMPT + '\nJSON Schema:\n' + json.dumps(AnswerDraft.model_json_schema())),
+        style = {'concise': '简要表达，保留所有必要条件和引用。', 'detailed': '可以分点展开依据与适用条件。'}.get(self.reply_style, '')
+        response = await invoke_model(self.llm, [SystemMessage(content=DRAFT_PROMPT + style + '\nJSON Schema:\n' + json.dumps(AnswerDraft.model_json_schema())),
             HumanMessage(content=json.dumps({'question': query, 'as_of': self.clock().isoformat(), 'documents': self.payload(documents)}, ensure_ascii=False))])
         return parse_contract(response.content, AnswerDraft)
 

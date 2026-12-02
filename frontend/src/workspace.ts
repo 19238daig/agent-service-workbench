@@ -44,6 +44,7 @@ export type Conversation = {
 export type Workspace = { userId: string; activeId: string; conversations: Conversation[] };
 export const workspaceKey = (userId: string) => `smart-cs.workspace.v2:${userId}`;
 export const uid = () => crypto.randomUUID();
+export const checkingRunMessage = '上次连接已断开，正在核对后台运行状态。';
 
 export function newConversation(): Conversation {
   return { id: uid(), title: '新对话', createdAt: Date.now(), updatedAt: Date.now(), messages: [], draft: '' };
@@ -60,7 +61,7 @@ export function loadWorkspace(userId: string): Workspace {
           draft: typeof c.draft === 'string' ? c.draft : '',
           messages: c.messages
             .filter(m => m && typeof m.id === 'string' && typeof m.content === 'string' && ['user', 'assistant'].includes(m.role))
-            .map(m => m.status === 'pending' ? { ...m, status: 'error', error: m.runId || m.clientRequestId ? '上次连接已断开，正在核对后台运行状态。' : '上次请求已中断，你可以重试。',
+            .map(m => m.status === 'pending' ? { ...m, status: 'error', error: m.runId || m.clientRequestId ? checkingRunMessage : '上次请求已中断，你可以重试。',
               trace: m.trace ? { ...m.trace, status: 'error', steps: m.trace.steps.map(s => s.status === 'running' ? { ...s, status: 'error' } : s) } : undefined } : m),
         }));
       if (conversations.length) {

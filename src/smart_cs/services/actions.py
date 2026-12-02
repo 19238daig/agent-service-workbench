@@ -4,17 +4,25 @@ from uuid import uuid4,uuid5,NAMESPACE_URL
 from smart_cs.db.models import utcnow
 from smart_cs.schemas.actions import ActionPlan,PlanValidation,canonical_hash
 from smart_cs.schemas.errors import ApplicationError
-from smart_cs.tools.business import READ_TOOLS
+from smart_cs.semantic.catalog import READ_TOOLS, enabled, require_actor
+from smart_cs.semantic.contracts import SemanticRequest
+from smart_cs.semantic.service import SemanticService
 
 
 class ActionPlanService:
-    def __init__(self,orders,tickets,*,clock=utcnow):self.orders=orders;self.tickets=tickets;self.clock=clock
+    def __init__(self,orders,tickets,*,clock=utcnow):
+        self.orders=orders;self.tickets=tickets;self.clock=clock
+        self.semantic = SemanticService(self._assess)
 
-    @staticmethod
-    def authenticated(identity):
-        if identity is None or not identity.authenticated:raise ApplicationError('UNAUTHENTICATED','工具调用需要有效登录。',401)
+    authenticated = staticmethod(require_actor)
 
     async def assess(self,identity,plan:ActionPlan,*,binding=None):
+        if enabled():
+            result = await self.semantic.invoke_plan(plan, identity, binding=binding)
+            return result.validation, result.data
+        return await self._assess(identity, plan, binding=binding)
+
+    async def _assess(self,identity,plan:ActionPlan,*,binding=None):
         self.authenticated(identity)
         # Revalidate even when an internal caller passes a constructed model.
         plan=ActionPlan.model_validate(plan.model_dump())
@@ -83,10 +91,14 @@ class ActionPlanService:
         self.authenticated(identity)
         # Fail before parsing or touching any service for a write/unknown tool.
         if name not in READ_TOOLS:raise ApplicationError('TOOL_FORBIDDEN','此工具没有直接执行入口。',403)
-        from pydantic import ValidationError
-        try:plan=ActionPlan(action={'name':name,'arguments':arguments})
-        except ValidationError:raise ApplicationError('INVALID_TOOL_ARGUMENTS','工具参数不符合类型化契约。',422) from None
-        result,data=await self.assess(identity,plan)
+        if enabled():
+            semantic_result = await self.semantic.invoke(SemanticRequest(operation=name, arguments=arguments), identity)
+            result, data = semantic_result.validation, semantic_result.data
+        else:
+            from pydantic import ValidationError
+            try:plan=ActionPlan(action={'name':name,'arguments':arguments})
+            except ValidationError:raise ApplicationError('INVALID_TOOL_ARGUMENTS','工具参数不符合类型化契约。',422) from None
+            result,data=await self._assess(identity,plan)
         if result.status=='rejected':
             code=result.reason_codes[0]
             if name=='order_query' and code=='ORDER_NOT_FOUND':return []

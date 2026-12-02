@@ -1,13 +1,13 @@
 """Bounded deterministic scheduling; the router proposes tasks, never authority."""
-import copy
 import re
 from uuid import uuid4
-from decimal import Decimal
 from langchain_core.messages import HumanMessage
 from smart_cs.schemas.tasks import TaskPlan,Task,Slots,PROTOCOL
 from smart_cs.schemas.actions import ActionPlan
 from smart_cs.schemas.orders import OrderFacts,RefundEligibility
-from smart_cs.agents.action_planner import has_literal,explicit_amounts,plan_turn
+from smart_cs.agents.action_planner import plan_turn
+from smart_cs.semantic.catalog import SLOT_LABELS, enabled as semantic_enabled
+from smart_cs.semantic.resolver import ResolutionContext, bind_slots, is_explicitly_read_only, required_fields, resolve
 from smart_cs.agents.context import latest_user_turn,append_step,record_model
 from smart_cs.services.actions import format_plan
 from smart_cs.services.orders import format_order
@@ -15,8 +15,6 @@ from smart_cs.services.access import principal_context
 
 WRITES={'ticket_create','ticket_transition'}
 PRIORITY={'policy_lookup':0,'order_query':1,'order_eligibility':2,'ticket_query':3,'ticket_create':4,'ticket_transition':5}
-SLOT_LABELS={'order_id':'本人订单号','ticket_id':'工单号','requested_amount':'本次申请金额（元）','type':'申请类型（退款、投诉或通用服务）',
-    'summary':'申请摘要','details':'具体原因或说明','target_status':'希望变更的状态','expected_version':'工单当前版本','reason':'变更原因'}
 REFUND_POLICY_QUERY='请依据知识库解释七日无理由退货的适用条件和例外，保留资料来源、条件和适用范围；仅解释政策。'
 
 
@@ -28,6 +26,7 @@ def policy_query(goal):
 
 
 def wants_write(text):
+    if semantic_enabled() and is_explicitly_read_only(text):return False
     if re.search(r'(?:不要|不需要|不想|无需|不再).{0,8}(?:创建|申请|登记|修改)|只查|仅查询|只咨询|仅咨询',text):return False
     return bool(re.search(r'(?:帮我|为我|替我|请|我要|我想|并|然后|再|同时).{0,30}(?:申请|登记|创建|提交|办理|关闭|流转|修改)',text))
 
@@ -36,19 +35,10 @@ def cancelled(text):return bool(re.search(r'算了|取消.{0,8}(?:申请|办理|
 
 
 def sanitized_slots(raw,goal,replies,previous=None):
-    proposed=Slots.model_validate(raw);slots=(previous or Slots()).model_copy(deep=True)
-    text='\n'.join([goal,*replies]);amounts=explicit_amounts([HumanMessage(content=t) for t in [goal,*replies]])
-    for key,value in proposed.model_dump(exclude_none=True).items():
-        if key in {'order_id','ticket_id'} and not has_literal(value,text):continue
-        if key=='requested_amount' and Decimal(value) not in amounts:continue
-        if key=='expected_version' and not re.search(r'(?:版本|version)[^\d]{0,15}'+str(value)+r'(?!\d)',text,re.I):continue
-        setattr(slots,key,value)
-    if slots.type is None:
-        if re.search(r'退款|退货',goal):slots.type='refund'
-        elif '投诉' in goal:slots.type='complaint'
-    if slots.priority is None:slots.priority='medium'
-    if slots.details and not slots.summary:slots.summary='退款申请' if slots.type=='refund' else '服务申请'
-    return slots
+    context = ResolutionContext(question=goal, replies=replies, previous_slots=previous)
+    if semantic_enabled():
+        return resolve({'slots': raw}, context).slots
+    return bind_slots(Slots.model_validate(raw), context)
 
 
 def stop(plan,reason):
@@ -58,10 +48,7 @@ def stop(plan,reason):
 
 
 def missing(task,slots):
-    keys={'policy_lookup':[], 'order_query':['order_id'],'order_eligibility':['order_id'],'ticket_query':['ticket_id'],
-        'ticket_create':['type','summary','details'],'ticket_transition':['ticket_id','target_status','expected_version','reason']}[task.kind]
-    if task.kind=='ticket_create' and slots.type=='refund':keys=keys+['order_id','requested_amount']
-    return [k for k in keys if getattr(slots,k) is None]
+    return required_fields(task.kind, slots)
 
 
 class TaskOrchestrator:
@@ -72,6 +59,8 @@ class TaskOrchestrator:
         proposal=state.get('task_proposal') or {};kinds=proposal.get('tasks') or []
         pending=bool(old and old.get('status')=='needs_information')
         readonly=bool(re.search(r'只查|仅查询|只咨询|仅咨询|(?:不要|不需要).{0,8}(?:创建|登记|申请|修改)',query))
+        if semantic_enabled():
+            readonly = readonly or is_explicitly_read_only(query)
         if pending and readonly and kinds and not any(k in WRITES for k in kinds):pending=False
         if not kinds and not pending:return {'task_plan':{}}
         if not pending and state.get('intent_details',{}).get('confidence',0)<0.5:return {'task_plan':{}}

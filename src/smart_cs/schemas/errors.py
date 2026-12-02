@@ -25,11 +25,13 @@ class ApplicationError(Exception):
 def classify_failure(error):
     import asyncio
     import httpx
-    name=type(error).__name__
+    import openai
     if isinstance(error,asyncio.CancelledError):return 'RUN_CANCELLED',499,'请求已中断；请核实已有业务结果。'
-    if name in {'RateLimitError'} or getattr(error,'status_code',None)==429:return 'MODEL_RATE_LIMITED',429,'模型服务限流，请稍后重试。'
-    if isinstance(error,(TimeoutError,httpx.TimeoutException)) or name=='APITimeoutError':return 'MODEL_TIMEOUT',504,'模型调用超时；涉及办理时请先核实结果。'
-    if name in {'AuthenticationError','PermissionDeniedError'}:return 'MODEL_ACCESS_DENIED',502,'模型服务认证或访问配置不可用。'
-    if isinstance(error,httpx.HTTPError) or name in {'APIConnectionError','APIStatusError','InternalServerError','BadRequestError','NotFoundError'}:return 'MODEL_UNAVAILABLE',502,'上游模型服务暂时不可用。'
     if isinstance(error,ApplicationError):return error.code,error.status_code,error.message
+    status=getattr(error,'status_code',None)
+    if isinstance(error,httpx.HTTPStatusError):status=error.response.status_code
+    if status==429:return 'MODEL_RATE_LIMITED',429,'模型服务限流，请稍后重试。'
+    if isinstance(error,(TimeoutError,httpx.TimeoutException,openai.APITimeoutError)):return 'MODEL_TIMEOUT',504,'模型调用超时；涉及办理时请先核实结果。'
+    if isinstance(error,(openai.AuthenticationError,openai.PermissionDeniedError)):return 'MODEL_ACCESS_DENIED',502,'模型服务认证或访问配置不可用。'
+    if isinstance(error,(httpx.HTTPError,openai.APIError)):return 'MODEL_UNAVAILABLE',502,'上游模型服务暂时不可用。'
     return 'WORKFLOW_FAILED',500,'执行中断，请核实模型服务与业务结果。'

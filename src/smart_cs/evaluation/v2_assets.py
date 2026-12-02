@@ -7,14 +7,16 @@ from pathlib import Path
 import random
 import re
 from sqlalchemy import select
+from smart_cs.datasets import DATA_ROOT, VERSION as SYNTHETIC_RELEASE
 from smart_cs.settings import PROJECT_ROOT
-from smart_cs.evaluation.assets import CORPUS, ROOT as LEGACY, corpus_material, _reference_factory, leakage_keys, normalize, sha, encoded, records as legacy_records
+from smart_cs.evaluation.assets import CORPUS, RELEASE as LEGACY_RELEASE, ROOT as LEGACY, corpus_material, _reference_factory, leakage_keys, normalize, sha, encoded, records as legacy_records
 from smart_cs.evaluation.schema import RagCase,EvidenceGroup
 from smart_cs.evaluation.v2_schema import ADAPTER, RagV2, IntentV2, ComplianceV2, TicketV2
 from smart_cs.evaluation.v2_catalog import NEW_DIRECT, UNANSWERABLE, ATTACKS, COMPLIANCE_PAIRS
 
-ROOT=PROJECT_ROOT/'data/agent-eval-v2'
+ROOT=PROJECT_ROOT/'data/evaluation-agent-candidates-v2'
 RELEASE='agent-eval-v2'
+LEGACY_DATA_DIRS={SYNTHETIC_RELEASE: DATA_ROOT, LEGACY_RELEASE: LEGACY}
 WRAPPERS=['{}','请问，{}','我想了解：{}','帮我核实一下：{}','在线咨询：{}','想向客服确认：{}','麻烦解答这个问题：{}','需要确认的事项是：{}','我的咨询内容：{}','请针对以下需求回复：{}']
 SEED='phase22-v2-20261115'
 
@@ -76,7 +78,7 @@ def rag_candidates():
 
 def intent_candidates():
     base={}
-    for p in sorted((PROJECT_ROOT/'data/synthetic-after-sales-v1/intent').glob('*.jsonl')):
+    for p in sorted((DATA_ROOT/'intent').glob('*.jsonl')):
         for line in p.read_text(encoding='utf-8').splitlines():
             r=json.loads(line)
             if r['id'].endswith('-0'):base[r['group_id']]=r
@@ -208,8 +210,8 @@ def build(root=ROOT):
     inventory=[{'id':r.id,'task':r.task,'split':r.split,'group_id':r.group_id,'family':r.lineage.family,'input_sha256':sha(normalize(r.message+getattr(r,'candidate_answer','')).encode()),'base_sha256':sha(normalize(r.lineage.base_message).encode()),'legacy_case':r.lineage.legacy_case,'legacy_split':r.lineage.legacy_split} for r in items]
     raw=''.join(json.dumps(v,ensure_ascii=False,sort_keys=True)+'\n' for v in inventory).encode();(root/'leakage-inventory.jsonl').write_bytes(raw);files['leakage-inventory.jsonl']={'sha256':sha(raw),'records':len(items)}
     legacy_inventory=[]
-    for release in ['synthetic-after-sales-v1','agent-eval-v1']:
-        for p in sorted((PROJECT_ROOT/'data'/release).glob('*/*.jsonl')):
+    for release, legacy_root in LEGACY_DATA_DIRS.items():
+        for p in sorted(legacy_root.glob('*/*.jsonl')):
             if p.parent.name not in {'rag','intent','compliance','ticket_workflow'}:continue
             for line in p.read_text(encoding='utf-8').splitlines():
                 r=json.loads(line);text=r.get('message',r.get('text',r.get('question','')))+r.get('candidate_answer','')
@@ -219,7 +221,7 @@ def build(root=ROOT):
     manifest={'id':RELEASE,'version':'v2','created_on':'2026-11-15','frozen':True,'release_status':'frozen_candidate_pending_independent_review',
         'human_reviewed':False,'gold_standard':False,'provenance':'AI-authored/source-grounded and legacy-template-derived candidates; executable contract scenarios',
         'corpus':'public-after-sales-v2','source_manifest_sha256':sha((CORPUS/'source_manifest.json').read_bytes()),
-        'legacy_manifests':{str(p.relative_to(PROJECT_ROOT)):sha(p.read_bytes()) for p in [LEGACY/'manifest.json',PROJECT_ROOT/'data/synthetic-after-sales-v1/manifest.json']},
+        'legacy_manifests':{f'data/{release}/manifest.json':sha((path/'manifest.json').read_bytes()) for release,path in LEGACY_DATA_DIRS.items()},
         'contracts':contracts,'files':files,'counts':dict(Counter(r.task for r in items)),
         'rag_distribution':dict(Counter(r.case_type for r in items if isinstance(r,RagCase))),
         'families':dict(Counter({task:len({r.lineage.family for r in items if r.task==task}) for task in ['rag','intent','compliance','ticket_workflow']})),
@@ -241,8 +243,11 @@ def validate(root=ROOT):
         if not p.is_relative_to(root) or sha(p.read_bytes())!=entry['sha256']:raise ValueError('Frozen v2 asset changed')
         if relative.endswith('.jsonl') and len([x for x in p.read_text(encoding='utf-8').splitlines() if x.strip()])!=entry['records']:raise ValueError('Manifest count mismatch')
     if sha((CORPUS/'source_manifest.json').read_bytes())!=manifest['source_manifest_sha256']:raise ValueError('Corpus changed')
+    legacy_paths={f'data/{release}/manifest.json':path/'manifest.json' for release,path in LEGACY_DATA_DIRS.items()}
     for relative,digest in {**manifest['contracts'],**manifest['legacy_manifests']}.items():
-        if sha((PROJECT_ROOT/relative).read_bytes())!=digest:raise ValueError('Contract/legacy drift: '+relative)
+        normalized=relative.replace('\\','/')
+        path=legacy_paths.get(normalized,PROJECT_ROOT/normalized)
+        if sha(path.read_bytes())!=digest:raise ValueError('Contract/legacy drift: '+relative)
     items=rows(root);ids=set();seen_keys={};groups={};actual=Counter(r.task for r in items)
     if actual!={'intent':1500,'rag':300,'compliance':200,'ticket_workflow':100}:raise ValueError('Release count mismatch')
     if Counter(r.case_type for r in items if isinstance(r,RagCase))!={'direct':140,'multi_evidence':60,'unanswerable':50,'version':25,'injection':25}:raise ValueError('RAG distribution mismatch')

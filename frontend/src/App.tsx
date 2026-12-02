@@ -4,6 +4,7 @@ import TaskCard from './product/TaskCard';
 import TicketsDesk from './product/TicketsDesk';
 import KnowledgeDesk from './product/KnowledgeDesk';
 import PerformanceDesk from './product/PerformanceDesk';
+import AdminOverview from './product/AdminOverview';
 import SelfServiceDialog, { serviceIssueFromChat, type ServiceIssue } from './product/SelfServiceDialog';
 import { useView } from './product/useView';
 import type { ActionRequest } from './product/types';
@@ -12,12 +13,13 @@ import { safeCitationUrl } from './workflow';
 import { applyHistory } from './history';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, ClipboardCheck, Copy, FileText,
-  Headphones, Menu, MessageSquare, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X, GitBranch } from 'lucide-react';
+  Headphones, LayoutDashboard, LogOut, Menu, MessageSquare, Moon, Plus, RefreshCw, Search, ShieldCheck, Sun, Trash2, UserRound, X, GitBranch } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
+import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
 import WorkflowPanel, { WorkflowOverview } from './WorkflowPanel';
 import { streamChat, subscribeRun, RunFailure, defaultNodes, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
+import { useTheme } from './ui/theme';
 
 const topics = [
   { icon: RefreshCw, title: '退货规则查询', question: '哪些商品不适用七日无理由退货？请说明资料来源。' },
@@ -35,6 +37,7 @@ function PendingReply({ trace }: { trace?: Trace }) {
 
 export default function App({ user }: { user: User }) {
   const { view, navigate } = useView(user.role);
+  const { theme, toggle: toggleTheme } = useTheme();
   const [focusedTicket, setFocusedTicket] = useState('');
   const [ticketViewVersion, setTicketViewVersion] = useState(0);
   const [selfService, setSelfService] = useState<ServiceIssue>();
@@ -42,7 +45,8 @@ export default function App({ user }: { user: User }) {
   const [workspace, setWorkspace] = useState(() => loadWorkspace(user.id));
   const [search, setSearch] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [connection, setConnection] = useState<'checking' | 'online' | 'offline' | 'unconfigured'>('checking');
+  const [connection, setConnection] = useState<'checking' | 'online' | 'offline' | 'unconfigured' | 'unavailable'>('checking');
+  const [pilot, setPilot] = useState(false);
   const [storageWarning, setStorageWarning] = useState(false);
   const [copiedId, setCopiedId] = useState('');
   const [toast, setToast] = useState('');
@@ -83,7 +87,8 @@ export default function App({ user }: { user: User }) {
       const response = await fetch('/health', { signal: AbortSignal.timeout(6000) });
       if (!response.ok) throw new Error();
       const health = await response.json();
-      setConnection(health.chat_ready ? 'online' : 'unconfigured');
+      setPilot(health.pilot === true);
+      setConnection(health.chat_ready ? 'online' : health.pilot || health.status === 'unavailable' ? 'unavailable' : 'unconfigured');
     } catch { setConnection('offline'); }
   }, []);
   useEffect(() => { void checkConnection(); const timer = setInterval(checkConnection, 20000); return () => clearInterval(timer); }, [checkConnection]);
@@ -117,7 +122,7 @@ export default function App({ user }: { user: User }) {
     inputRef.current.style.height = 'auto';
     inputRef.current.style.height = `${Math.min(inputRef.current.scrollHeight, 160)}px`;
   }, [active.draft, workspace.activeId]);
-  useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [workspace.activeId, active.messages]);
+  useEffect(() => { if (logRef.current) logRef.current.scrollTop = active.messages.length ? logRef.current.scrollHeight : 0; }, [workspace.activeId, active.messages]);
   useEffect(() => { if (toast) { const timer = setTimeout(() => setToast(''), 3500); return () => clearTimeout(timer); } }, [toast]);
   useEffect(() => { if (copiedId) { const timer = setTimeout(() => setCopiedId(''), 2000); return () => clearTimeout(timer); } }, [copiedId]);
   useEffect(() => {
@@ -266,11 +271,19 @@ export default function App({ user }: { user: User }) {
       .then(r => { if (r.status === 404) return { notFound: true };if (!r.ok) throw new Error('查询失败');return r.json(); }).then(row => {
         if (!row || controller.signal.aborted) return;
         if (row.notFound) {
-          updateConversation(active.id, c => ({ ...c, messages: c.messages.map(m => m.id === missingRun.id ? { ...m, error: '未找到已提交的运行，可点击重试发送原请求。' } : m) }));return;
+          updateConversation(active.id, c => ({ ...c, messages: c.messages.map(m =>
+            m.id === missingRun.id && m.status === 'error' && m.error === checkingRunMessage
+              ? { ...m, error: '未找到已提交的运行，可点击重试发送原请求。' } : m) }));
+          return;
         }
-        updateConversation(active.id, c => ({ ...c, sessionId: row.session_id, activeRunId: row.run_id, expired: false,
-          messages: c.messages.map(m => m.id === missingRun.id ? { ...m, runId: row.run_id, status: 'pending', error: undefined, trace: { status: 'running', steps: [] } } : m) }));
-      }).catch(() => { if (!controller.signal.aborted) updateConversation(active.id, c => ({ ...c, messages: c.messages.map(m => m.id === missingRun.id ? { ...m, error: '暂时无法核对后台状态，请检查连接或刷新历史。' } : m) })); });
+        updateConversation(active.id, c => {
+          const stillMissing = c.messages.some(m => m.id === missingRun.id && m.status === 'error' &&
+            !m.runId && m.clientRequestId === missingRun.clientRequestId);
+          if (!stillMissing || pending.current.has(c.id)) return c;
+          return { ...c, sessionId: row.session_id, activeRunId: row.run_id, expired: false,
+            messages: c.messages.map(m => m.id === missingRun.id ? { ...m, runId: row.run_id, status: 'pending', error: undefined, trace: { status: 'running', steps: [] } } : m) };
+        });
+      }).catch(() => { /* Keep the original error and its retry action. */ });
     return () => controller.abort();
   }, [active.id, missingRun?.id, missingRun?.clientRequestId, updateConversation]);
 
@@ -372,11 +385,11 @@ export default function App({ user }: { user: User }) {
     setDeleteId(null);
   }
 
-  const connectionText = { checking: '连接中', online: '服务已连接', offline: '服务未连接', unconfigured: '需要配置模型' }[connection];
+  const connectionText = { checking: '连接中', online: '服务已连接', offline: '服务未连接', unconfigured: '需要配置模型', unavailable: '聊天暂不可用' }[connection];
   const conversations = [...workspace.conversations].sort((a, b) => b.updatedAt - a.updatedAt).filter(c => c.title.toLowerCase().includes(search.toLowerCase()));
 
-  return <div className="app-shell">
-    <a className="skip-link" href={view === 'chat' ? '#message-input' : '#product-main'}>跳到消息输入框</a>
+  return <div className="app-shell" data-view={view}>
+    <a className="skip-link" href={view === 'chat' ? '#message-input' : '#product-main'}>{view === 'chat' ? '跳到消息输入框' : '跳到主内容'}</a>
     {sidebarOpen && <button className="sidebar-backdrop" aria-label="关闭会话列表" onClick={() => setSidebarOpen(false)} />}
     <aside ref={sidebarRef} className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`} aria-label="会话列表">
       <div className="brand"><span className="brand-mark"><Headphones size={22} aria-hidden="true" /></span><div><strong>智能客服</strong><span>对话工作台</span></div><button className="icon-button mobile-close" aria-label="关闭会话列表" onClick={() => setSidebarOpen(false)}><X size={19} /></button></div>
@@ -385,10 +398,12 @@ export default function App({ user }: { user: User }) {
         <button aria-current={view === 'tickets' ? 'page' : undefined} onClick={() => { navigate('tickets');setSidebarOpen(false); }}><ClipboardCheck size={16} aria-hidden="true" />我的工单</button>
         {user.role === 'customer' && <button onClick={() => { setSidebarOpen(false); setSelfService({}); }}><BookOpen size={16} aria-hidden="true" />售后自助处理</button>}
         {user.role !== 'customer' && <button aria-current={view === 'support' ? 'page' : undefined} onClick={() => { navigate('support');setSidebarOpen(false); }}><Headphones size={16} aria-hidden="true" />客服工作台</button>}
+        {user.role === 'admin' && <span className="nav-group-label">管理控制台</span>}
+        {user.role === 'admin' && <button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => { navigate('overview');setSidebarOpen(false); }}><LayoutDashboard size={16} aria-hidden="true" />运营总览</button>}
         {user.role === 'admin' && <button aria-current={view === 'knowledge' ? 'page' : undefined} onClick={() => { navigate('knowledge');setSidebarOpen(false); }}><BookOpen size={16} aria-hidden="true" />知识管理</button>}
         {user.role === 'admin' && <button aria-current={view === 'performance' ? 'page' : undefined} onClick={() => { navigate('performance');setSidebarOpen(false); }}><GitBranch size={16} aria-hidden="true" />运行观测</button>}
       </nav>
-      <button className="new-conversation" onClick={createConversation}><Plus size={19} aria-hidden="true" />新建对话<span className="new-hint">＋</span></button>
+      <button className="new-conversation" onClick={createConversation}><Plus size={19} aria-hidden="true" />新建对话</button>
       <label className="search-box"><Search size={16} aria-hidden="true" /><input aria-label="搜索对话" placeholder="搜索对话" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <div className="history-heading">最近对话<span>{workspace.conversations.filter(c => c.messages.length).length}</span></div>
       <nav className="conversation-list" aria-label="最近对话">
@@ -399,23 +414,40 @@ export default function App({ user }: { user: User }) {
         {!conversations.length && <p className="no-results">没有找到相关对话</p>}
       </nav>
       <div className="history-controls"><button onClick={() => { checkedSessions.current.clear(); void syncSessions(); void refreshHistory(); }}>刷新历史</button>{serverOffset !== null && <button onClick={() => void syncSessions(serverOffset)}>更多会话</button>}</div>
-      <div className="sidebar-footer"><div className="workspace-label"><span className="workspace-avatar">本</span><div><strong>{user.display_name}</strong><span>{{ customer: '用户', support: '客服', admin: '管理员' }[user.role]} · 当前账号的会话</span></div></div><button className="account-logout" onClick={() => { void logoutAccount().catch(error => setToast(error.message)); }}>退出登录</button><a href="/docs" target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />接口文档<ArrowRight size={14} aria-hidden="true" /></a></div>
+      <div className="sidebar-footer"><div className="workspace-label"><span className="workspace-avatar" aria-hidden="true"><UserRound size={17} /></span><div><strong>{user.display_name}</strong><span>{{ customer: '用户', support: '客服', admin: '管理员' }[user.role]} · 当前账号的会话</span></div></div><div className="footer-actions"><button className="icon-button theme-toggle" onClick={toggleTheme} title={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'} aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}>{theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}</button><button className="account-logout" onClick={() => { void logoutAccount().catch(error => setToast(error.message)); }} title="退出登录" aria-label="退出登录"><LogOut size={16} aria-hidden="true" /></button></div>{!pilot && <a href="/docs" target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />接口文档<ArrowRight size={14} aria-hidden="true" /></a>}</div>
     </aside>
 
     {view === 'chat' && <main className="main-panel" inert={sidebarOpen && isMobile ? true : undefined}>
-      <header className="topbar"><div className="page-location"><button className="icon-button mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button><span className="location-parent">工作区</span><ChevronRight size={14} className="location-parent" aria-hidden="true" /><strong>客服对话</strong><span className="demo-label">四 Agent 协作</span></div><div className="topbar-actions">{!workflowDocked && <button className="workflow-toggle" onClick={() => showWorkflow()} aria-haspopup="dialog"><GitBranch size={15} />协作过程{isPending && <span className="pending-indicator" />}</button>}<button className={`connection-status connection-${connection}`} onClick={() => void checkConnection()} title="点击重新检查服务连接"><span aria-hidden="true" />{connectionText}</button></div></header>
+      <header className="topbar"><div className="page-location"><button className="icon-button mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button><span className="location-parent">工作区</span><ChevronRight size={14} className="location-parent" aria-hidden="true" /><strong>客服对话</strong></div><div className="topbar-actions">{!workflowDocked && <button className="workflow-toggle" onClick={() => showWorkflow()} aria-haspopup="dialog"><GitBranch size={15} />协作过程{isPending && <span className="pending-indicator" />}</button>}<button className={`connection-status connection-${connection}`} onClick={() => void checkConnection()} title="点击重新检查服务连接"><span aria-hidden="true" />{connectionText}</button></div></header>
       {storageWarning && <div className="notice" role="alert">浏览器草稿无法保存；已提交的消息可从服务器历史恢复。</div>}
-      {connection === 'offline' && <div className="notice notice-error" role="status">本地服务未连接。请启动智能客服服务后<button onClick={() => void checkConnection()}>重新检查</button>。</div>}
+      {connection === 'offline' && <div className="notice notice-error" role="status">客服服务未连接。请检查网络后<button onClick={() => void checkConnection()}>重新连接</button>。</div>}
+      {connection === 'unavailable' && <div className="notice notice-error" role="status">客服暂时无法处理新消息。请稍后<button onClick={() => void checkConnection()}>重新检查</button>。</div>}
       {connection === 'unconfigured' && <div className="notice" role="status">聊天服务需要先完成模型配置，配置就绪后即可发送消息。</div>}
       <div className="workbench"><div className="chat-column"><div className="chat-scroll" ref={logRef}>
         {!active.messages.length ? <section className="welcome">
-          <div className="welcome-mark"><Headphones size={31} strokeWidth={1.7} aria-hidden="true" /><span /></div>
-          <p className="welcome-label">四个 Agent，按需协作</p>
-          <h1>你好，有什么可以帮你？</h1>
-          <p className="welcome-description">咨询业务政策、核验订单条件，或查询服务工单。<br className="desktop-break" />发送后可查看意图判断、处理分支与合规审查。</p>
-          {!workflowDocked && <WorkflowOverview onOpen={() => showWorkflow()} />}
-          <div className="suggestions">{topics.map(topic => <button key={topic.title} onClick={() => { updateConversation(active.id, c => ({ ...c, draft: topic.question })); inputRef.current?.focus(); }}><topic.icon size={21} aria-hidden="true" /><strong>{topic.title}</strong><span>{topic.question}</span><ArrowRight size={17} className="suggestion-arrow" aria-hidden="true" /></button>)}</div>
-          <p className="welcome-note"><ShieldCheck size={14} aria-hidden="true" />回复会经过自动内容检查</p>
+          <div className="welcome-hero" data-reveal>
+            <img className="acoustic-ring" src={new URL('./assets/acoustic-ring.webp', import.meta.url).href} alt="" />
+            <span className="welcome-glow welcome-glow-a" aria-hidden="true" />
+            <span className="welcome-glow welcome-glow-b" aria-hidden="true" />
+            <div className="welcome-copy">
+              <span className="welcome-eyebrow"><i aria-hidden="true" />四 Agent 协作 · 全链路留痕</span>
+              <h1 aria-label="你好，有什么可以帮你？">你好，<span>有什么可以帮你？</span></h1>
+              <p>咨询售后政策、核验订单，或跟进你的服务工单。复杂诉求会由多个 Agent 协同处理，并在回复前完成合规审查。</p>
+              <div className="welcome-chips" aria-hidden="true">
+                <span><GitBranch size={13} />意图路由</span>
+                <span><BookOpen size={13} />知识检索</span>
+                <span><ClipboardCheck size={13} />工单办理</span>
+                <span><ShieldCheck size={13} />合规审查</span>
+              </div>
+            </div>
+            <div className="welcome-signature" aria-hidden="true"><span>Service<br />Intelligence</span><small>Agent Desk · 2026</small></div>
+          </div>
+          {!workflowDocked && <div className="workflow-overview-wrap" data-reveal><WorkflowOverview onOpen={() => showWorkflow()} /></div>}
+          <div className="suggestions-head" data-reveal>
+            <h2 className="suggestions-heading">常用咨询</h2>
+            <span>选一个场景，立即开始</span>
+          </div>
+          <div className="suggestions">{topics.map((topic, index) => <button key={topic.title} data-reveal style={{ ['--reveal-delay' as string]: `${60 + index * 60}ms` }} onClick={() => { updateConversation(active.id, c => ({ ...c, draft: topic.question })); inputRef.current?.focus(); }}><span className="suggestion-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><span className="suggestion-icon"><topic.icon size={20} aria-hidden="true" /></span><strong>{topic.title}</strong><span className="suggestion-text">{topic.question}</span><span className="suggestion-meta">开始咨询<ArrowRight size={15} className="suggestion-arrow" aria-hidden="true" /></span></button>)}</div>
         </section> : <div className="message-list" role="log" aria-label="聊天记录" aria-live="polite" aria-relevant="additions text">
           <div className="conversation-start">本次对话开始</div>
           {active.hasMore && <button className="history-more" disabled={historyLoading} onClick={() => void refreshHistory(true)}>加载更早消息</button>}
@@ -440,7 +472,7 @@ export default function App({ user }: { user: User }) {
       <div className="composer-area"><div className={`composer ${isPending ? 'composer-busy' : ''}`}><form onSubmit={e => { e.preventDefault(); submitMessage(); }}>
         <label className="sr-only" htmlFor="message-input">输入消息</label>
         <textarea id="message-input" ref={inputRef} rows={1} maxLength={8000} placeholder={isPending ? '可以先写下你的下一个问题…' : '输入你的问题，例如：我想了解退款政策…'} value={active.draft} onChange={e => updateConversation(active.id, c => ({ ...c, draft: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); submitMessage(); } }} aria-describedby="composer-hint" />
-        <div className="composer-toolbar"><span className="composer-caption"><MessageSquare size={14} aria-hidden="true" />{isPending ? '正在等待客服回复' : '描述得越具体，越容易解决'}</span><div className="composer-controls">{active.activeRunId && <button className="desk-text" type="button" onClick={() => { void apiFetch(`/api/runs/${encodeURIComponent(active.activeRunId!)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(r => { if (!r.ok) throw new Error();setToast('已请求停止后续处理，已提交结果保留。'); }).catch(() => setToast('停止请求未确认，请刷新历史核实。')); }}>停止处理</button>}{active.draft.length > 7000 && <span className="character-count">{active.draft.length}/8000</span>}<button className="send-button" type="submit" disabled={!active.draft.trim() || isPending || connection !== 'online'} aria-label="发送消息" title="发送消息"><ArrowUp size={20} aria-hidden="true" /></button></div></div>
+        <div className="composer-toolbar"><span className="composer-caption"><ShieldCheck size={14} aria-hidden="true" />{isPending ? '正在等待客服回复' : '回复经过内容检查'}</span><div className="composer-controls">{active.activeRunId && <button className="desk-text" type="button" onClick={() => { void apiFetch(`/api/runs/${encodeURIComponent(active.activeRunId!)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(r => { if (!r.ok) throw new Error();setToast('已请求停止后续处理，已提交结果保留。'); }).catch(() => setToast('停止请求未确认，请刷新历史核实。')); }}>停止处理</button>}{active.draft.length > 7000 && <span className="character-count">{active.draft.length}/8000</span>}<button className="send-button" type="submit" disabled={!active.draft.trim() || isPending || connection !== 'online'} aria-label="发送消息" title="发送消息"><ArrowUp size={20} aria-hidden="true" /></button></div></div>
       </form></div><div className="composer-footer" id="composer-hint"><span>服务器保存已提交消息 · 内容由智能客服生成</span><span>Enter 发送<span className="keyboard-divider">/</span>Shift + Enter 换行</span></div></div>
       </div>{workflowDocked && <aside className="workflow-docked"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} /></aside>}</div>
     </main>}
@@ -460,6 +492,7 @@ export default function App({ user }: { user: User }) {
     {view === 'support' && user.role !== 'customer' && <TicketsDesk mobile={isMobile} key="support" support blocked={sidebarOpen && isMobile} onDraft={startDraft} onContinue={continueAction} />}
     {view === 'knowledge' && user.role === 'admin' && <KnowledgeDesk user={user} blocked={sidebarOpen && isMobile} />}
     {view === 'performance' && user.role === 'admin' && <PerformanceDesk blocked={sidebarOpen && isMobile} />}
+    {view === 'overview' && user.role === 'admin' && <AdminOverview onNavigate={navigate} blocked={sidebarOpen && isMobile} />}
     {view === 'chat' && !workflowDocked && <dialog ref={workflowDialogRef} className="workflow-dialog" onCancel={e => { e.preventDefault(); setWorkflowOpen(false); }} aria-label="协作过程"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} onClose={() => setWorkflowOpen(false)} /></dialog>}
     {toast && <div className="toast" role="status">{toast}</div>}
     <dialog ref={dialogRef} className="delete-dialog" onCancel={e => { e.preventDefault(); setDeleteId(null); }} aria-labelledby="delete-title"><div className="dialog-icon"><Trash2 size={22} aria-hidden="true" /></div><h2 id="delete-title">删除这段对话？</h2><p>仅移除此浏览器的记录。服务器历史仍保留，可刷新历史取回。</p><div className="dialog-actions"><button autoFocus onClick={() => setDeleteId(null)}>保留对话</button><button className="danger-button" onClick={deleteConversation}>删除对话</button></div></dialog>

@@ -181,6 +181,26 @@ class ActionPlanTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan['status'],'draft_validated');self.assertFalse(plan['executed']);self.assertIn('尚未创建',text)
         self.assertEqual(before,await self.facts())
 
+    async def test_explicit_my_ticket_list_ignores_model_suggestion_and_only_reads_owner_rows(self):
+        before = await self.facts()
+        with patch('smart_cs.agents.action_planner.invoke_model', side_effect=AssertionError('list must not need a model plan')):
+            for identity, expected in [(self.a, 1), (self.b, 0)]:
+                token = principal_context.set(identity)
+                try:
+                    plan, evidence, reply = await plan_turn(
+                        None, self.service, {'intent_details': {'secondary': 'ticket_query'}},
+                        '请帮我列出我名下的工单。', [],
+                    )
+                finally:
+                    principal_context.reset(token)
+                self.assertEqual(plan['tool'], 'ticket_list')
+                self.assertEqual(plan['status'], 'read_ready')
+                self.assertTrue(plan['read_only'])
+                self.assertEqual(evidence['total'], expected)
+                self.assertEqual(self.ticket in reply, bool(expected))
+                self.assertIn(f'共 {expected} 条', reply)
+        self.assertEqual(before, await self.facts())
+
     async def test_agent_hallucinated_resource_amount_and_query_to_write_are_rejected(self):
         before=await self.facts()
         for query,secondary,reason in [('给我申请退款100元','ticket_create','UNSUPPORTED_MODEL_RESOURCE'),

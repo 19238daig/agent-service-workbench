@@ -17,6 +17,10 @@ from smart_cs.agents.context import append_step, latest_user_turn, record_model
 from smart_cs.memory.long_term import LongTermMemory
 from smart_cs.tracing.otel_config import trace_agent_call
 from smart_cs.observability.models import invoke_model
+from smart_cs.semantic.catalog import enabled as semantic_enabled
+from smart_cs.semantic.contracts import SemanticRequest
+from smart_cs.semantic.service import SemanticService
+from smart_cs.services.access import principal_context
 
 
 RAG_SYSTEM_PROMPT = """你是客服知识库问答Agent，只根据本轮提供的公开原始文件回答，默认使用中文。来源包含官方法规参考和开源客服系统手册，需明确适用范围与版本。
@@ -145,13 +149,27 @@ class KnowledgeRAGAgent:
         from smart_cs.performance.rewrite import needs_rewrite
         rewritten_query = await self.rewrite_query(original_query, history, state.get("intent_details", {})) if needs_rewrite(original_query,history,local=local_rag) else original_query
 
-        raw_docs = await self.retrieve_documents(rewritten_query, top_k=getattr(self.long_term_memory,'candidate_k',20) if local_rag else 5)
-
-        reranked_docs = await self.rerank_documents(rewritten_query, raw_docs, top_k=getattr(self.long_term_memory,'context_k',3))
+        candidate_k = getattr(self.long_term_memory, 'candidate_k', 20) if local_rag else 5
+        context_k = getattr(self.long_term_memory, 'context_k', 3)
+        actor = principal_context.get()
+        semantic_metadata = {}
+        if local_rag and semantic_enabled() and actor and actor.authenticated:
+            semantics = SemanticService(search=self.retrieve_documents, rerank=self.rerank_documents)
+            candidates = await semantics.invoke(SemanticRequest(operation='policy_lookup', arguments={
+                'query': rewritten_query, 'candidate_k': candidate_k, 'context_k': context_k,
+            }), actor)
+            retrieved_count, reranked_docs = candidates.retrieved_count, candidates.documents
+            semantic_metadata = {'semantic_version': candidates.semantic_version}
+        else:
+            raw_docs = await self.retrieve_documents(rewritten_query, top_k=candidate_k)
+            retrieved_count = len(raw_docs)
+            reranked_docs = await self.rerank_documents(rewritten_query, raw_docs, top_k=context_k)
 
         if local_rag:
             from smart_cs.retrieval.grounding import GroundedAnswerService
-            grounded = await GroundedAnswerService(self.llm, revalidate=self.long_term_memory.revalidate).answer(original_query, reranked_docs)
+            style = state.get('memory_context', {}).get('reply_style')
+            grounded = await GroundedAnswerService(self.llm, revalidate=self.long_term_memory.revalidate,
+                                                   reply_style=style).answer(original_query, reranked_docs)
             answer, citations = grounded['answer'], grounded['citations']
         else:
             # This path is the explicitly labelled offline legacy demo only.
@@ -162,7 +180,8 @@ class KnowledgeRAGAgent:
         return {
             **state,
             "knowledge_evidence": {
-                "retrieved_count": len(raw_docs), "used_count": len(citations) if local_rag else len(reranked_docs),
+                **semantic_metadata,
+                "retrieved_count": retrieved_count, "used_count": len(citations) if local_rag else len(reranked_docs),
                 "sources": list(dict.fromkeys(c['source'] for c in citations)) if local_rag else list(dict.fromkeys(doc.get("source", "未知") for doc in reranked_docs)),
                 'citations':citations,
                 **{key:grounded[key] for key in ['status','reason_code','claims','support_check','protocol']},

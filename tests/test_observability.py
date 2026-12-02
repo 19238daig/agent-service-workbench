@@ -8,6 +8,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
+import httpx
+from langchain_openai.chat_models.base import OpenAIAPIError, OpenAITimeoutError
 from langchain_core.messages import AIMessage
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from smart_cs.observability.models import extract_usage,observe
@@ -15,6 +17,8 @@ from smart_cs.observability.context import RunObservation,run_context,usage_summ
 from smart_cs.repositories.runs import MemoryRunRepository,DatabaseRunRepository
 from smart_cs.services.chat import ChatService
 from smart_cs.schemas.chat import ChatRequest
+from smart_cs.schemas.errors import ApplicationError, classify_failure
+from smart_cs.performance.runtime import retryable
 from smart_cs.schemas.identity import IdentityContext
 from smart_cs.db.database import Database
 from smart_cs.tracing.otel_config import AgentMetrics
@@ -26,6 +30,17 @@ import smart_cs.api.main as main
 
 
 class UsageTests(unittest.TestCase):
+    def test_provider_wrappers_keep_safe_error_codes_and_timeout_is_not_retried(self):
+        request=httpx.Request('POST','https://model.example.test/v1/chat/completions')
+        unavailable=OpenAIAPIError('provider diagnostic',response=httpx.Response(503,request=request),body=None)
+        timeout=OpenAITimeoutError(request)
+        local_budget=ApplicationError('MODEL_CALL_BUDGET_EXCEEDED','预算已用完。',429)
+        self.assertEqual(classify_failure(unavailable),('MODEL_UNAVAILABLE',502,'上游模型服务暂时不可用。'))
+        self.assertTrue(retryable(unavailable))
+        self.assertEqual(classify_failure(timeout)[:2],('MODEL_TIMEOUT',504))
+        self.assertFalse(retryable(timeout))
+        self.assertEqual(classify_failure(local_budget)[:2],('MODEL_CALL_BUDGET_EXCEEDED',429))
+
     def test_usage_preserves_unknown_partial_reported_and_real_zero(self):
         unknown=extract_usage(AIMessage(content='private'))
         self.assertEqual(unknown,{'input_tokens':None,'output_tokens':None,'total_tokens':None,'status':'unknown','source':'missing'})

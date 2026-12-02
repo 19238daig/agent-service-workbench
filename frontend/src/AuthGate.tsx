@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Headphones, LockKeyhole, ArrowRight, ShieldCheck } from 'lucide-react';
+import { Headphones, LockKeyhole, ArrowRight } from 'lucide-react';
 import App from './App';
 import { loginAccount, restoreAuthentication, type User } from './auth';
 import { workspaceKey } from './workspace';
@@ -38,17 +38,31 @@ export default function AuthGate() {
   if (user) return <App key={user.id} user={user} />;
   return <main className="auth-page">
     <section className="auth-intro" aria-label="智能客服工作台">
-      <div className="auth-brand"><span><Headphones size={24} /></span>智能客服</div>
-      <div><p className="auth-eyebrow">多 Agent 服务工作台</p><h1>每个问题，<br />都有协作的路径。</h1><p className="auth-description">从意图识别到知识检索、工单处理与合规审查，在同一个工作台查看服务进展。</p>
-        <div className="auth-route" aria-label="服务流程"><span>识别需求</span><ArrowRight size={16} /><span>协作处理</span><ArrowRight size={16} /><span>审查答复</span></div></div>
-      <p className="auth-note"><ShieldCheck size={16} />使用账号访问属于你的会话和服务记录</p>
+      <div className="auth-brand"><span><Headphones size={24} /></span><div><strong>智能客服</strong><small>Agent Desk</small></div><em>Local</em></div>
+      <span className="auth-orb auth-orb-a" aria-hidden="true" /><span className="auth-orb auth-orb-b" aria-hidden="true" />
+      <img className="acoustic-ring" src={new URL('./assets/acoustic-ring.webp', import.meta.url).href} alt="" />
+      <div className="auth-intro-copy" data-reveal>
+        <span className="auth-eyebrow">SERVICE INTELLIGENCE · 2026</span>
+        <h1>售后协作台</h1>
+        <p className="auth-description">从政策咨询到工单进展，把每一次售后对话交给可追溯的多 Agent 协作。</p>
+        <div className="auth-route" aria-label="服务流程"><span>识别需求</span><ArrowRight size={15} /><span>协作处理</span><ArrowRight size={15} /><span>审查答复</span></div>
+        <dl className="auth-stats">
+          <div><dt>04</dt><dd>Agent 协同</dd></div>
+          <div><dt>15</dt><dd>编排节点</dd></div>
+          <div><dt>100%</dt><dd>合规复核</dd></div>
+        </dl>
+      </div>
+      <p className="auth-footnote"><span aria-hidden="true" />本地部署 · 会话留痕 · 审批保护</p>
     </section>
-    <section className="auth-form-panel"><form className="auth-form" onSubmit={submit}>
-      <span className="auth-lock"><LockKeyhole size={25} /></span><h2>登录工作台</h2><p>使用管理员为你创建的账号继续。</p>
-      <label htmlFor="login-name">账号</label><input id="login-name" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={64} value={name} onChange={e => setName(e.target.value)} disabled={busy} autoFocus />
+    <section className="auth-form-panel"><form className="auth-form" onSubmit={submit} data-reveal>
+      <span className="auth-lock"><LockKeyhole size={25} /></span>
+      <span className="auth-form-eyebrow">WELCOME BACK</span>
+      <h2>登录工作台</h2><p>使用管理员为你创建的账号继续。你的会话与草稿只属于当前账号。</p>
+      <label htmlFor="login-name">账号</label><input id="login-name" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={64} value={name} onChange={e => setName(e.target.value)} disabled={busy} />
       <label htmlFor="login-password">密码</label><input id="login-password" name="password" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
       {error && <p className="auth-error" role="alert">{error}</p>}
       <button className="auth-submit" type="submit" disabled={busy || !name.trim() || !password}>{busy ? '正在验证…' : '登录工作台'}<ArrowRight size={18} /></button>
+      <div className="auth-security"><span>内容检查</span><span>审批留痕</span><span>账号隔离</span></div>
       <p className="auth-help">忘记密码或需要新账号，请联系本机管理员。</p>
     </form></section>
   </main>;

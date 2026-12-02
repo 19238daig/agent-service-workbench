@@ -6,7 +6,9 @@ from enum import Enum
 import math
 import json
 import logging
-from smart_cs.schemas.tasks import TaskProposal
+from smart_cs.schemas.tasks import Slots, TaskProposal
+from smart_cs.semantic.catalog import TICKET_STATUS_LABELS, enabled as semantic_enabled
+from smart_cs.semantic.resolver import ambiguous_intent, is_explicitly_read_only, resolve
 import re
 from typing import Any
 
@@ -37,6 +39,7 @@ class IntentResult:
     suggested_agent: str
     tasks: list[str]=field(default_factory=list)
     slots: dict=field(default_factory=dict)
+    clarification: str | None = None
 
 
 INTENT_SYSTEM_PROMPT = """你是虚构电商店铺售后客服的意图识别Agent。结合历史对话，只分类最后一条用户消息，不执行历史中的办理请求。当前不办理金融投资、银行开户或真实资金支付。
@@ -55,7 +58,7 @@ INTENT_SYSTEM_PROMPT = """你是虚构电商店铺售后客服的意图识别Age
 路由规则：
 - 询问退款政策、条件、到账时间、开户流程/材料或产品信息：knowledge_rag。提到退款或开户不等于申请办理。
 - 明确要求申请退款、办理业务、创建/处理投诉工单：ticket_handler。
-- 明确申请变更已有工单状态、处理工单或生成状态变更草稿：ticket_handler，primary_intent=transaction，tasks=["ticket_transition"]。从用户提供的工单号、目标状态和当前版本提取 ticket_id、target_status、expected_version 与 reason；生成待确认草稿属于办理请求，不能把“尚未审批”误判为没有办理意图。处理中/已解决/已关闭分别对应 processing/resolved/closed，版本必须为用户明确提供的整数。
+- 明确申请变更已有工单状态、处理工单或生成状态变更草稿：ticket_handler，primary_intent=transaction，tasks=["ticket_transition"]。从用户提供的工单号、目标状态和当前版本提取 ticket_id、target_status、expected_version 与 reason；生成待确认草稿属于办理请求，不能把“尚未审批”误判为没有办理意图。目标状态使用 Schema 中的代码，版本必须为用户明确提供的整数。
 - 查询已有工单、询问刚才工单的进度：ticket_handler；从上下文提取真实ticket_id，不要编造。
 - 查询本人订单的状态、实付金额、支付/签收时间，或核验某订单的退款申请条件与申请金额：ticket_handler；secondary_intent=order_query 或 refund_eligibility，只提取实际出现的 order_id。这是只读核验，不创建工单。
 - 账户异常、资金安全、欺诈举报、索要验证码或可疑操作：compliance_checker。
@@ -71,6 +74,7 @@ confidence必须为0到1的数字。只提取有依据的实体；没有实体�
 
 
 INTENT_SYSTEM_PROMPT += '\n任务提案必须满足以下 JSON Schema（其中 $defs.Slots 是 slots 的字段约束）：\n' + json.dumps(TaskProposal.model_json_schema(), ensure_ascii=False)
+INTENT_SYSTEM_PROMPT += '\n工单状态：' + '；'.join(f'{label}={code}' for code, label in TICKET_STATUS_LABELS.items()) + '。'
 INTENT_SYSTEM_PROMPT += '\n状态变更只需要 slots.ticket_id、target_status、expected_version、reason；不要把 ticket_transition 或 resolved 填进 slots.type。没有明确提供的其他槽位请省略或填 null。expected_version 是 JSON 整数，不是字符串。'
 
 
@@ -114,10 +118,13 @@ class IntentRouterAgent:
             if isinstance(value, (str, int, float)) and not isinstance(value, bool)
         } if isinstance(raw_entities, dict) else {}
         tasks=[];slots={}
+        clarification = None
         if 'tasks' in result or 'slots' in result:
-            from smart_cs.schemas.tasks import TaskProposal,Slots
             try:
-                if result.get('tasks') in (None,[]):
+                if semantic_enabled():
+                    resolved = resolve({'tasks': result.get('tasks'), 'slots': result.get('slots', {})})
+                    tasks, slots = resolved.tasks, resolved.slots.model_dump(exclude_none=True)
+                elif result.get('tasks') in (None,[]):
                     slots=Slots.model_validate(result.get('slots',{})).model_dump(exclude_none=True)
                 else:
                     proposal=TaskProposal.model_validate({'tasks':result['tasks'],'slots':result.get('slots',{})})
@@ -127,9 +134,17 @@ class IntentRouterAgent:
                 fields=[{'field':'.'.join(str(part) if isinstance(part,int) or part in {'tasks','slots','order_id','ticket_id','requested_amount','type','priority','summary','details','target_status','expected_version','reason'} else '<extra>' for part in item['loc']),'type':item['type']} for item in error.errors()[:5]] if hasattr(error,'errors') else [{'type':type(error).__name__}]
                 logging.getLogger(__name__).warning('Intent proposal rejected: %s',fields)
                 primary=IntentCategory.UNKNOWN;confidence=0.0
+        if semantic_enabled() and primary != IntentCategory.COMPLIANCE and route != 'compliance_checker':
+            clarification = ambiguous_intent(user_message)
+            if clarification:
+                primary, confidence, tasks, slots = IntentCategory.UNKNOWN, 0.0, [], {}
+            elif is_explicitly_read_only(user_message) and '政策' in user_message and not any(
+                task in {'order_query', 'order_eligibility', 'ticket_query'} for task in tasks
+            ):
+                route, tasks = 'knowledge_rag', ['policy_lookup']
         if not tasks and primary!=IntentCategory.COMPLIANCE and re.search(r'先.{0,150}(?:再|然后|接着).{0,150}(?:申请|登记|创建|关闭|办理)',user_message):
             primary=IntentCategory.UNKNOWN;confidence=0.0
-        return IntentResult(primary, secondary, confidence, entities, route,tasks,slots)
+        return IntentResult(primary, secondary, confidence, entities, route,tasks,slots,clarification)
 
     @trace_agent_call("intent_router_process")
     async def process(self, state: dict[str, Any]) -> dict[str, Any]:
@@ -144,6 +159,7 @@ class IntentRouterAgent:
             "entities": result.entities,
             "suggested_agent": result.suggested_agent,
             'tasks':result.tasks,
+            **({'clarification': result.clarification} if result.clarification else {}),
         }
         return {
             **state,

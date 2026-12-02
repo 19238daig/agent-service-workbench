@@ -207,3 +207,19 @@ test('mobile ticket details return to the same filtered item', async ({ page }) 
   await expect(filters.getByRole('button', { name: '待处理', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('ticket labels and filter codes come from the semantic catalog', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/semantic/catalog', route => route.fulfill({ json: {
+    enabled: true, semantic_version: 'after-sales-v1', operations: [],
+    ticket_statuses: [{ code: 'created', label: '等待客服处理' }, { code: 'closed', label: '已关闭' }],
+  } }));
+  await page.goto('/#/tickets');
+  const list = page.getByRole('region', { name: '我的工单列表' });
+  await expect(list.locator('.ticket-status')).toHaveText('等待客服处理');
+  const filtered = page.waitForRequest(r => new URL(r.url()).searchParams.get('status') === 'created');
+  await page.getByRole('group', { name: '筛选工单状态' }).getByRole('button', { name: '等待客服处理' }).click();
+  expect((await filtered).method()).toBe('GET');
+  await list.getByRole('button', { name: /TK-PRODUCT-21/ }).click();
+  await expect(page.getByRole('region', { name: '工单详情' }).locator('.ticket-status').first()).toHaveText('等待客服处理');
+});

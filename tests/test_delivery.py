@@ -16,6 +16,23 @@ import manage_accounts
 
 
 class DeliveryBoundaries(unittest.TestCase):
+    def test_pilot_accepts_only_its_configured_https_origin(self):
+        with patch.dict(os.environ,{'APP_MODE':'pilot','APP_ORIGINS':'https://support.example.test'}):
+            self.assertEqual(allowed_origins(), {'https://support.example.test'})
+            origin_check(SimpleNamespace(headers={'origin':'https://support.example.test'}))
+            with self.assertRaises(ApplicationError):
+                origin_check(SimpleNamespace(headers={'origin':'http://localhost:8000'}))
+        for value in ['', 'http://support.example.test']:
+            with patch.dict(os.environ,{'APP_MODE':'pilot','APP_ORIGINS':value}):
+                with self.assertRaises(ValueError):
+                    allowed_origins()
+
+    def test_pilot_refuses_demo_seeding_before_migration(self):
+        with patch.dict(os.environ,{'APP_MODE':'pilot'}), patch.object(sys,'argv',['delivery','init','--seed']), \
+                patch.object(delivery,'load_dotenv'), patch.object(delivery,'migrate') as migrate:
+            self.assertEqual(delivery.main(),1)
+            migrate.assert_not_called()
+
     def test_exact_origin_configuration(self):
         with patch.dict(os.environ,{'APP_ORIGINS':'http://127.0.0.1:18000'}):
             self.assertIn('http://127.0.0.1:18000',allowed_origins())

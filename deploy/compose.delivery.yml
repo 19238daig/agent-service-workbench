@@ -35,7 +35,7 @@ services:
       retries: 20
     restart: unless-stopped
   app:
-    image: smart-cs-delivery:local
+    image: ${DELIVERY_APP_IMAGE:-smart-cs-delivery:local}
     build:
       context: .
       dockerfile: Dockerfile
@@ -52,8 +52,10 @@ services:
       RAG_RERANKER_URL: ${CONTAINER_RERANKER_URL:-http://host.docker.internal:61536}
       HOST: 0.0.0.0
       PORT: '8000'
-      APP_MODE: local_demo
-      APP_ORIGINS: http://127.0.0.1:${DELIVERY_APP_PORT:-18000},http://localhost:${DELIVERY_APP_PORT:-18000}
+      APP_MODE: ${DELIVERY_APP_MODE:-local_demo}
+      APP_ORIGINS: ${DELIVERY_APP_ORIGINS:-http://127.0.0.1:${DELIVERY_APP_PORT:-18000},http://localhost:${DELIVERY_APP_PORT:-18000}}
+      AUTH_COOKIE_SECURE: ${DELIVERY_AUTH_COOKIE_SECURE:-false}
+      FORWARDED_ALLOW_IPS: ${DELIVERY_FORWARDED_ALLOW_IPS:-127.0.0.1}
       DATABASE_AUTO_CREATE: 'false'
       FOUNDATION_AUTO_START: 'false'
       JOB_WORKER_AUTO_START: 'false'
@@ -71,7 +73,7 @@ services:
     stop_grace_period: 30s
     restart: unless-stopped
   init:
-    image: smart-cs-delivery:local
+    image: ${DELIVERY_APP_IMAGE:-smart-cs-delivery:local}
     profiles: ['tools']
     command: ['python','-m','smart_cs.delivery','init']
     environment: *app_environment

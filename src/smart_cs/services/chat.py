@@ -55,7 +55,7 @@ class ChatService:
         saver_token=active_saver.set(prepared.execution_saver)
         binding={'identity_context':prepared.identity.model_dump(exclude={'auth_session_id'}),'user_id':prepared.identity.subject_id,
             'session_id':session_id,'run_id':prepared.run_id,'request_id':ids.request_id,'trace_id':ids.trace_id,'turn_id':prepared.turn_id,
-            'business_context_fingerprint':prepared.context_hash}
+            'business_context_fingerprint':prepared.context_hash,'user_message_id':prepared.user_message_id}
         binding_token=execution_binding.set(binding)
         record={'run_id':prepared.run_id,'request_id':ids.request_id,'trace_id':ids.trace_id,
             'session_id':session_id,'identity':prepared.identity.model_dump(),'status':'running',
@@ -83,7 +83,8 @@ class ChatService:
             if not prepared.persistent:await self.memory.add_message(session_id,'user',request.message)
             state={'messages':[HumanMessage(content=prepared.message or request.message,id=prepared.user_message_id or None)],**binding,
                 'intent':'','intent_details':{},'agent_steps':[],'agent_models':{},'knowledge_evidence':{},'ticket_evidence':{},'action_plan':{},'action_review':{},'content_review':{},
-                'task_proposal':{},'task_result':{},'action_request':{},'action_execution':{},'sub_results':{},'compliance_passed':True,'final_response':'','current_agent':'','retry_count':0}
+                'task_proposal':{},'task_result':{},'action_request':{},'action_execution':{},'sub_results':{},'compliance_passed':True,'final_response':'','current_agent':'','retry_count':0,
+                'memory_context':{},'memory_trace':{},'memory_handled':False}
             models={node.get('role'):node['model'] for node in workflow_profile(self.workflow)['nodes'] if node.get('role')}
             config={'configurable':{'thread_id':prepared.thread_id or session_id},'metadata':{'request_id':ids.request_id,'run_id':prepared.run_id,'trace_id':ids.trace_id}}
             result=None;waiting_approval=False
@@ -177,7 +178,7 @@ class ChatService:
                 action_review=result.get('action_review',{}),content_review=result.get('content_review',{}),
                 action_request=result.get('action_request',{}) if result.get('compliance_passed') or result.get('action_execution') else {},
                 action_execution=result.get('action_execution',{}),
-                task_plan=public_plan(result.get('task_plan')),
+                task_plan=public_plan(result.get('task_plan')),memory_trace=result.get('memory_trace',{}),
                 request_id=ids.request_id,trace_id=ids.trace_id,run_id=prepared.run_id,recording_status=self.repository.backend,
                 turn_id=prepared.turn_id,graph_version=GRAPH_VERSION if prepared.persistent else '',
                 persistence=self.conversations.store.backend if prepared.persistent else '')

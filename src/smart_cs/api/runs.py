@@ -14,6 +14,8 @@ def service(request:Request):
     if factory is None:raise fail('DURABLE_RUN_UNAVAILABLE','持久化运行尚未就绪。',503)
     return factory()
 def ready(request):
+    if getattr(request.app.state, 'run_submission_enabled', True) is False:
+        raise fail('RUN_EXECUTOR_UNAVAILABLE','客服处理暂时不可用，请稍后重试。',503)
     factory=getattr(request.app.state,'require_workflow',None)
     if factory:factory()
 

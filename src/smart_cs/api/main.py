@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Depends, Response
 from fastapi.middleware.cors import CORSMiddleware
 from smart_cs.api.dependencies import current_identity, administrator
-from smart_cs.api.auth import router as auth_router,allowed_origins
+from smart_cs.api.auth import router as auth_router, allowed_origins, secure_cookies
 from smart_cs.api.jobs import router as jobs_router
 from smart_cs.api.runs import router as runs_router
 from smart_cs.api.knowledge_admin import router as knowledge_admin_router
@@ -28,6 +28,8 @@ from smart_cs.schemas.compliance import ReviewedAction
 from smart_cs.schemas.approvals import HumanDecision,ActionCancellation
 from smart_cs.schemas.execution import ExecutionRequest,ExecutionResult
 from smart_cs.tools.business import tool_catalog,READ_TOOLS
+from smart_cs.semantic.catalog import describe_operations, enabled as semantic_enabled
+from smart_cs.semantic.contracts import SEMANTIC_VERSION, SemanticCatalog
 from smart_cs.db.models import ChatSession
 from smart_cs.schemas.chat import ChatRequest, ChatResponse, ResumeRequest
 from smart_cs.schemas.errors import ApplicationError, ErrorResponse
@@ -85,16 +87,19 @@ def initialize_graph():
     load_dotenv(ENV_PATH, override=True)
     if not model_credentials_configured():
         return
+    tools = ActionPlanService(OrderService(OrderRepository(database)), TicketService(PostgresTicketRepository(database))) if database is not None else None
+    from smart_cs.memory.agent import AgenticMemory
     graph = create_supervisor_graph(
         working_memory=working_memory,
         short_term_memory=short_term_memory,
         long_term_memory=long_term_memory,
         ticket_store=ticket_store,
         order_service=OrderService(OrderRepository(database)) if database is not None else None,
-        tool_service=ActionPlanService(OrderService(OrderRepository(database)),TicketService(PostgresTicketRepository(database))) if database is not None else None,
+        tool_service=tools,
         approval_service=approval_service() if database is not None else None,
         execution_service=execution_service() if database is not None else None,
         checkpointer=checkpoint_store.saver if checkpoint_store is not None else None,
+        memory_agent=AgenticMemory(database, tools) if database is not None else None,
     )
 
 
@@ -108,6 +113,11 @@ async def lifespan(app: FastAPI):
         otlp_endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
     )
 
+    if os.getenv('APP_MODE') == 'pilot':
+        if not secure_cookies():
+            raise RuntimeError('Pilot requires AUTH_COOKIE_SECURE=true')
+        if not os.getenv('DATABASE_URL', '').startswith('postgresql+asyncpg://'):
+            raise RuntimeError('Pilot requires PostgreSQL')
     database = configured_database()
     if database is not None:
         await database.initialize(create_schema=os.getenv('DATABASE_AUTO_CREATE', 'false').lower() == 'true')
@@ -133,12 +143,14 @@ async def lifespan(app: FastAPI):
     app.state.run_service_factory=(lambda:RunService(database,chat_service(graph))) if database is not None and checkpoint_store is not None else None
     app.state.require_workflow=require_graph
     executor=RunExecutor(database,lambda:chat_service(require_graph())) if database is not None and checkpoint_store is not None and os.getenv('RUN_EXECUTOR_ENABLED','true').lower()=='true' else None
+    app.state.run_submission_enabled=executor is not None
     if executor is not None:executor.start()
     try:
         yield
     finally:
         if executor is not None:await executor.close()
         app.state.run_service_factory=None
+        app.state.run_submission_enabled=False
         if checkpoint_store is not None:await checkpoint_store.close()
         checkpoint_store=None
         graph=None
@@ -154,6 +166,7 @@ app = FastAPI(
     description="基于LangGraph的Supervisor编排多Agent智能客服系统",
     version="1.0.0",
     lifespan=lifespan,
+    openapi_url=None if os.getenv('APP_MODE') == 'pilot' else '/openapi.json',
     responses={status:{'model':ErrorResponse} for status in [400,401,403,404,409,422,429,500,502,503,504]},
 )
 
@@ -174,16 +187,23 @@ app.include_router(jobs_router)
 app.include_router(runs_router)
 app.include_router(knowledge_admin_router)
 app.include_router(self_service_router)
+from smart_cs.api.memory import router as memory_router
+app.include_router(memory_router)
 
 
 def require_graph():
-    if database is not None and os.getenv('APP_MODE', 'local_demo') != 'local_demo':
+    if database is not None and os.getenv('APP_MODE', 'local_demo') not in {'local_demo', 'pilot'}:
         raise ApplicationError('LOCAL_DEMO_ONLY','当前数据基础版本仅支持本地演示；公开部署前需要完成认证与审批。',503)
     initialize_graph()
     if graph is None:
         raise ApplicationError('MODEL_NOT_CONFIGURED','请先在项目根目录的 .env 填写模型密钥、接口地址和模型名，保存后重新发送请求。',503)
 
     return graph
+
+
+def require_run_submission():
+    if getattr(app.state, 'run_submission_enabled', True) is False:
+        raise ApplicationError('RUN_EXECUTOR_UNAVAILABLE','客服处理暂时不可用，请稍后重试。',503)
 
 
 def run_repository():
@@ -227,6 +247,7 @@ async def chat_events(request: ChatRequest, workflow, prepared=None):
 async def chat(request: ChatRequest, identity=Depends(current_identity),resources=Depends(execution_resources,scope='request')):
     workflow=require_graph()
     if identity.authenticated:
+        require_run_submission()
         from smart_cs.durable.service import RunService
         import asyncio
         runs=RunService(database,chat_service(workflow));created=await runs.submit(request,identity)
@@ -249,6 +270,7 @@ async def chat(request: ChatRequest, identity=Depends(current_identity),resource
 async def chat_stream(request: ChatRequest, identity=Depends(current_identity),resources=Depends(execution_resources,scope='request')):
     workflow=require_graph();service=chat_service(workflow)
     if identity.authenticated:
+        require_run_submission()
         from smart_cs.durable.service import RunService
         runs=RunService(database,service);created=await runs.submit(request,identity)
         return StreamingResponse(runs.subscribe(created['run_id'],identity),media_type='text/event-stream',
@@ -276,6 +298,7 @@ async def prepare_chat(request, workflow, identity,resources):
 @app.post('/api/sessions/{session_id}/resume')
 async def resume_session(session_id:str,body:ResumeRequest,identity=Depends(current_identity),resources=Depends(execution_resources,scope='request')):
     workflow=require_graph();service=chat_service(workflow)
+    require_run_submission()
     if not identity.authenticated or service.conversations is None:raise ApplicationError('RECOVERY_UNAVAILABLE','当前模式不支持恢复。',503)
     from smart_cs.durable.service import RunService
     runs=RunService(database,service)
@@ -297,6 +320,12 @@ async def get_run(run_id: str, identity=Depends(current_identity)):
     return record
 
 
+@app.get('/api/semantic/catalog', response_model=SemanticCatalog)
+async def get_semantic_catalog(response: Response, identity=Depends(current_identity)):
+    response.headers['Cache-Control'] = 'no-store'
+    return describe_operations(identity)
+
+
 @app.get("/api/workflow")
 async def get_workflow(identity=Depends(current_identity)):
     initialize_graph()
@@ -314,7 +343,7 @@ async def get_history(session_id: str, identity=Depends(current_identity),limit:
 
 
 def require_local_database():
-    if os.getenv('APP_MODE', 'local_demo') != 'local_demo':
+    if os.getenv('APP_MODE', 'local_demo') not in {'local_demo', 'pilot'}:
         raise HTTPException(status_code=503, detail='演示数据接口未开放。')
     if database is None:
         raise HTTPException(status_code=503, detail='请先配置并初始化 PostgreSQL 数据基础。')
@@ -323,6 +352,7 @@ def require_local_database():
 
 @app.get('/api/foundation')
 async def foundation_status(identity=Depends(administrator)):
+    require_demo_mode()
     db = require_local_database()
     async with db.sessions() as session:
         releases = (await session.scalars(select(DatasetRelease))).all()
@@ -336,6 +366,7 @@ async def foundation_status(identity=Depends(administrator)):
 
 @app.get('/api/demo/users')
 async def demo_users(identity=Depends(administrator)):
+    require_demo_mode()
     db = require_local_database()
     async with db.sessions() as session:
         users = (await session.scalars(select(User).where(User.source == 'synthetic_fixture').order_by(User.id).limit(100))).all()
@@ -344,9 +375,16 @@ async def demo_users(identity=Depends(administrator)):
 
 @app.get('/api/knowledge/documents')
 async def knowledge_documents(identity=Depends(current_identity)):
+    from smart_cs.db.models import RetrievalIndex, RetrievalIndexDocument
+    from smart_cs.retrieval.policy import current_document_ids
     db=require_local_database()
     async with db.sessions() as session:
-        rows=(await session.scalars(select(KnowledgeDocument).where(KnowledgeDocument.status=='published',document_visibility(identity)).order_by(KnowledgeDocument.source))).all()
+        index = await session.scalar(select(RetrievalIndex).where(RetrievalIndex.active.is_(True)))
+        query = select(KnowledgeDocument).where(KnowledgeDocument.status=='published',document_visibility(identity))
+        if index and index.configuration.get('public_corpus'):
+            members = select(RetrievalIndexDocument.document_id).where(RetrievalIndexDocument.index_id==index.id)
+            query = query.where(KnowledgeDocument.id.in_(members), KnowledgeDocument.id.in_(current_document_ids(identity)))
+        rows=(await session.scalars(query.order_by(KnowledgeDocument.source))).all()
         return {'documents':[{'id':d.id,'title':d.title,'source':d.source,'mime_type':d.mime_type,
             'version':d.version,'provenance':d.metadata_json,'file_url':f'/api/knowledge/documents/{d.id}/file'} for d in rows]}
 
@@ -485,7 +523,7 @@ async def list_tools(identity=Depends(current_identity)):
 
 
 @app.post('/api/tools/call')
-async def call_tool(request: OrderToolCall, identity=Depends(current_identity)):
+async def call_tool(request: OrderToolCall, response: Response, identity=Depends(current_identity)):
     if request.name not in READ_TOOLS:
         raise ApplicationError('TOOL_FORBIDDEN','此工具未开放直接调用，请通过受控业务流程处理。',403)
     arguments=dict(request.arguments)
@@ -493,12 +531,16 @@ async def call_tool(request: OrderToolCall, identity=Depends(current_identity)):
     # ActionPlan and all other tools reject it rather than accepting authority.
     if request.name=='order_query':arguments.pop('user_id',None)
     service=ActionPlanService(order_service(),ticket_service())
+    if semantic_enabled():
+        response.headers['X-Semantic-Version'] = SEMANTIC_VERSION
     return {'success':True,'result':await service.call_read(identity,request.name,arguments),'error':None}
 
 
 @app.post('/api/actions/validate',response_model=PlanValidation)
 async def validate_action(body:ActionPlan,response:Response,identity=Depends(current_identity)):
     response.headers['Cache-Control']='no-store'
+    if semantic_enabled():
+        response.headers['X-Semantic-Version'] = SEMANTIC_VERSION
     return await ActionPlanService(order_service(),ticket_service()).validate(identity,body)
 
 
@@ -563,7 +605,9 @@ async def review_action(body:ActionPlan,response:Response,identity=Depends(curre
     response.headers['Cache-Control']='no-store'
     actions=ActionPlanService(order_service(),ticket_service())
     plan=await actions.validate(identity,body)
-    review=await ComplianceReviewService(build_agent_models()['compliance_checker'],actions).review_action(identity,plan.model_dump(mode='json'))
+    review_service=ComplianceReviewService(
+        None, actions, action_model_factory=lambda:build_agent_models()['compliance_checker'])
+    review=await review_service.review_action(identity,plan.model_dump(mode='json'))
     return ReviewedAction(plan=plan if review.decision in {'allow','require_approval'} else None,
         validation_status=plan.status,missing_fields=plan.missing_fields,review=review)
 
@@ -579,10 +623,12 @@ async def get_metrics(identity=Depends(administrator)):
 
 @app.get("/health")
 async def health_check():
+    chat_ready = graph is not None and (database is None or getattr(app.state, 'run_submission_enabled', False))
     return {
-        "status": "healthy" if graph is not None else "configuration_required",
+        "status": "healthy" if chat_ready else "unavailable" if graph is not None else "configuration_required",
         "version": "1.0.0",
-        "chat_ready": graph is not None,
+        "chat_ready": chat_ready,
+        "pilot": os.getenv('APP_MODE') == 'pilot',
         "scope": "api_configuration_only",
         "upstream_model_health": "not_probed",
     }
@@ -601,9 +647,13 @@ async def dependency_readiness():
 
 @app.get('/api/dependencies',response_model=DependencyReport)
 async def dependency_details(identity=Depends(administrator)):
-    if os.getenv('APP_MODE','local_demo')!='local_demo':
-        raise ApplicationError('LOCAL_DEMO_ONLY','依赖详情仅在本地演示模式开放。',503)
+    require_demo_mode()
     return await dependency_status()
+
+
+def require_demo_mode():
+    if os.getenv('APP_MODE', 'local_demo') != 'local_demo':
+        raise ApplicationError('LOCAL_DEMO_ONLY','演示信息仅在本地模式开放。',503)
 
 
 @app.get('/api/admin/performance')

@@ -51,6 +51,10 @@ class AgentState(TypedDict):
     final_response: str
     current_agent: str
     retry_count: int
+    user_message_id: str
+    memory_context: dict[str, Any]
+    memory_trace: dict[str, Any]
+    memory_handled: bool
 
 
 class SupervisorNode:
@@ -66,7 +70,7 @@ class SupervisorNode:
         results = dict(state.get("sub_results", {}))
         if details.get("primary", "unknown") == "unknown" or confidence < 0.5:
             intent = "clarification"
-            results["supervisor"] = "您是想了解业务政策、提交业务申请，还是查询已有工单？请补充具体需求，我会继续为您处理。"
+            results["supervisor"] = details.get("clarification") or "您是想了解业务政策、提交业务申请，还是查询已有工单？请补充具体需求，我会继续为您处理。"
         elif details.get("primary") == "compliance":
             intent = "compliance_checker"
         elif intent not in {"knowledge_rag", "ticket_handler", "compliance_checker"}:
@@ -117,6 +121,7 @@ def create_supervisor_graph(
     tool_service=None,
     approval_service=None,
     execution_service=None,
+    memory_agent=None,
 ):
     """Classify → dispatch → handle → review → synthesize, with per-session checkpoints."""
     models = build_agent_models(default_model=llm, overrides=agent_llms)
@@ -158,9 +163,17 @@ def create_supervisor_graph(
     for name,process in [('intent_router',intent_router.process),('supervisor_route',supervisor.route_decision),
         ('knowledge_rag',knowledge_process),('ticket_handler',business_process),('compliance_check',compliance.process),('synthesize',supervisor.synthesize_response)]:
         graph.add_node(name,boundary(process))
-    graph.set_entry_point("intent_router")
+    if memory_agent is not None:
+        graph.add_node('memory_recall', boundary(memory_agent.process))
+        graph.set_entry_point('memory_recall')
+        graph.add_conditional_edges('memory_recall', lambda state: 'compliance_check' if state.get('memory_handled') else 'intent_router',
+                                    {'compliance_check': 'compliance_check', 'intent_router': 'intent_router'})
+    else:
+        graph.set_entry_point('intent_router')
     graph.add_edge("intent_router", "supervisor_route")
     def dispatch_route(state):
+        if state.get('intent_details', {}).get('clarification'):
+            return route_to_agent(state)
         kinds=(state.get('task_proposal') or {}).get('tasks') or []
         use_tasks=len(kinds)>1 or any(k in {'ticket_create','ticket_transition'} for k in kinds)
         return 'task_initialize' if orchestrator is not None and (use_tasks or (state.get('task_plan') or {}).get('status')=='needs_information') else route_to_agent(state)

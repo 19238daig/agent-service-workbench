@@ -5,6 +5,7 @@ Run the same suite on real pgvector with scripts/verify_dense_retrieval.py.
 import asyncio
 from datetime import date
 import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -99,6 +100,35 @@ class DenseRetrievalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first['index_id'],second['index_id'])
         await self.builder.activate(first['index_id'],expected_active=None)
         self.assertEqual(await self.active_id(),first['index_id'])
+
+    async def test_public_release_replaces_public_members_and_inherits_scope(self):
+        old = await self.document('OLD_PUBLIC')
+        private = await self.document('PRIVATE', scope='private', owner='bob')
+        previous = await self.builder.build(activate=True)
+        new = await self.document('NEW_PUBLIC')
+        staged_private = await self.document('NEW_PRIVATE', scope='private', owner='bob')
+        async with self.db.sessions() as session:
+            document = await session.get(KnowledgeDocument, new)
+            source = {'file': document.source, 'sha256': document.content_hash}
+        manifest = self.workspace / 'data' / 'new-public' / 'source_manifest.json'
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({'id': 'new-public', 'generated_knowledge': False, 'sources': [source]}))
+        staged = await self.builder.build(public_corpus='new-public', retain_indexed_nonpublic=True)
+        await self.builder.activate(staged['index_id'], expected_active=previous['index_id'])
+        async with self.db.sessions() as session:
+            members = (await session.scalars(select(RetrievalIndexDocument.document_id).where(
+                RetrievalIndexDocument.index_id==staged['index_id']))).all()
+        self.assertEqual(set(members), {new, private})
+        self.assertNotIn(old, members)
+        routine_build = await self.builder.build()
+        async with self.db.sessions() as session:
+            members = (await session.scalars(select(RetrievalIndexDocument.document_id).where(
+                RetrievalIndexDocument.index_id==routine_build['index_id']))).all()
+        self.assertEqual(set(members), {new, private, staged_private})
+        manifest.write_text(manifest.read_text() + '\n')
+        with self.assertRaisesRegex(ApplicationError, 'PUBLIC_CORPUS_MANIFEST_INVALID'):
+            await self.builder.build()
+        self.assertEqual(await self.active_id(), staged['index_id'])
 
     async def test_many_chunks_are_all_written_before_stage_commit(self):
         await self.document('bulk paragraph '*18000)

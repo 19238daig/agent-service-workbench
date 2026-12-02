@@ -127,6 +127,8 @@ class ConversationRuntime:
                     current_run_id=prepared.run_id,user_message_id=prepared.user_message_id,graph_version=GRAPH_VERSION,
                     authorization_role=identity.role,context_fingerprint=await context_fingerprint(session,identity),
                     model_fingerprint=model_fingerprint(self.workflow),status='running'))
+                from smart_cs.memory.ledger import record_input
+                await record_input(session, prepared, request.message)
             row.active_run_id=prepared.run_id;row.updated_at=utcnow();row.version+=1
             await session.flush()
             if enqueue is not None:await enqueue(session,prepared)
@@ -189,6 +191,8 @@ class ConversationRuntime:
                 turn.assistant_message_id=identifier
                 turn.status='waiting_approval' if record['status']=='waiting_approval' else 'completed' if response.compliance_passed else 'blocked'
             else:turn.status=record['status'] if record['status'] in {'cancelled','interrupted'} else 'failed'
+            from smart_cs.memory.ledger import record_result
+            await record_result(session, p, turn.status, response, turn.assistant_message_id or turn.user_message_id)
             turn.error_code=record.get('error_code');turn.updated_at=utcnow()
             row.active_run_id=None;row.updated_at=utcnow();row.version+=1
 

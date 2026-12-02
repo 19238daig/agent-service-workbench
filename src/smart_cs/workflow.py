@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 
 NODES = [
+    {'id':'memory_recall','label':'主动记忆 Agent','description':'读取生效偏好，按需召回会话摘要并核验实时工单'},
     {'id':'task_initialize','label':'Supervisor 任务计划','description':'编译有限任务、依赖与槽位，绑定当前用户和上下文'},
     {'id':'task_dispatch','label':'Supervisor 调度','description':'选择前置任务已完成的下一项，缺信息先询问并限制总步数'},
     {'id':'task_collect','label':'Supervisor 收集结果','description':'保存任务结果与进度，前置失败时停止后续办理'},
@@ -43,6 +44,8 @@ def workflow_profile(graph):
 
 def node_summary(node: str, output: dict) -> dict:
     """Small, typed facts only; no free-form draft/reasoning/model output."""
+    if node == 'memory_recall':
+        return output.get('memory_trace') or {}
     if node in {'task_initialize','task_dispatch','task_collect','task_after_review'}:
         from smart_cs.schemas.tasks import public_plan
         plan=public_plan(output.get('task_plan'))

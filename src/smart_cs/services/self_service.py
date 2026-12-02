@@ -12,24 +12,14 @@ from smart_cs.repositories.tickets import TicketUnitOfWork
 from smart_cs.retrieval.indexes import publication_lock
 from smart_cs.retrieval.policy import current_document_ids
 from smart_cs.schemas.errors import ApplicationError
+from smart_cs.semantic.catalog import HANDOFF_DESCRIPTIONS, enabled as semantic_enabled
+from smart_cs.semantic.contracts import ManualArguments
 from smart_cs.schemas.tickets import TicketRegistration
 from smart_cs.services.tickets import ACTIVE
 from smart_cs.settings import PROJECT_ROOT
 
 MANUAL = re.compile(r'说明书|使用手册|用户手册')
 HUMAN_REVIEW = re.compile(r'破损|损坏|损毁|破裂|碎|赔偿|赔付|补偿|退款|退货|划痕|漏电|冒烟|发热|受伤|召回|安全隐患')
-SUMMARIES = {
-    'manual': '商品说明书咨询',
-    'damage': '商品破损待核实',
-    'compensation': '赔偿诉求待核实',
-    'other': '售后问题待核实',
-}
-REVIEW_ITEMS = {
-    'manual': '核对商品准确型号及可提供的说明书版本',
-    'damage': '核对订单、商品外观和收货情况',
-    'compensation': '核对订单、用户诉求及可适用的售后规则',
-    'other': '核对诉求及处理所需材料',
-}
 
 
 def conflict(code, message):
@@ -63,7 +53,8 @@ class SelfService:
         self.root = Path(root).resolve()
 
     async def manual(self, session, identity, model_number):
-        key = 'manual:' + model_number.lower()
+        key = (ManualArguments(model_number=model_number).source_key
+               if semantic_enabled() else 'manual:' + model_number.lower())
         doc = await session.scalar(
             select(KnowledgeDocument).join(KnowledgeIngestion, KnowledgeIngestion.document_id == KnowledgeDocument.id)
             .where(KnowledgeIngestion.source_key == key, KnowledgeDocument.access_scope == 'public',
@@ -173,13 +164,13 @@ class SelfService:
                 evidence = await self.latest_view(session, identity, row)
                 if evidence['status'] != 'manual_available':
                     raise conflict('MANUAL_OFFER_STALE', '说明书已更新或本次查找已过期，请重新查找。')
-                title = SUMMARIES['manual']
+                title = HANDOFF_DESCRIPTIONS['manual'][0]
                 note = f"用户确认说明书已解决问题。型号 {request['model_number']}，资料 {row.document_id}，版本 {evidence['manual']['version']}。"
                 target, event, staff = 'resolved', 'self_service_resolved', None
             else:
                 kind = request['kind']
                 ticket_type = 'complaint' if kind in {'damage','compensation'} else 'general'
-                title = SUMMARIES[kind]
+                title, review_item = HANDOFF_DESCRIPTIONS[kind]
                 staff = await self.choose_staff(unit, ticket.assignee_id if ticket else None)
                 summary = request['issue']
                 model = f"；型号 {request['model_number']}" if request['model_number'] else ''
@@ -191,7 +182,7 @@ class SelfService:
                         raise ApplicationError('ORDER_NOT_FOUND', '当前账号未找到此订单。', 404)
                     statuses = {'pending_shipment':'待发货','shipped':'运输中','delivered':'已签收','cancelled':'已取消'}
                     order = f'；订单 {facts.id}，{statuses[facts.status]}，商品 {facts.product_name[:45]}'
-                note = f'用户请求人工处理。待办：{REVIEW_ITEMS[kind]}。用户反馈：{summary[:170]}{model}{order}。'
+                note = f'用户请求人工处理。待办：{review_item}。用户反馈：{summary[:170]}{model}{order}。'
                 # Protected tickets retain their existing business status and approval rules.
                 target = ticket.status if ticket and ticket.source == 'approved_action' else 'escalated'
                 event = 'self_service_handoff'

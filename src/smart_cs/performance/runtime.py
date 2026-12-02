@@ -53,11 +53,12 @@ async def slot(observation,policy,kind,role):
 
 def retryable(error):
     import httpx
+    import openai
     # Timeouts may already have consumed remote work; never replay them implicitly.
-    if isinstance(error,(TimeoutError,httpx.TimeoutException)) or getattr(error,'code','') in {'MODEL_TIMEOUT','ROUND_BUDGET_EXCEEDED','MODEL_QUEUE_TIMEOUT','MODEL_CALL_BUDGET_EXCEEDED','MODEL_TOKEN_BUDGET_EXCEEDED'}:return False
+    if isinstance(error,(TimeoutError,httpx.TimeoutException,openai.APITimeoutError)) or getattr(error,'code','') in {'MODEL_TIMEOUT','ROUND_BUDGET_EXCEEDED','MODEL_QUEUE_TIMEOUT','MODEL_CALL_BUDGET_EXCEEDED','MODEL_TOKEN_BUDGET_EXCEEDED'}:return False
     status=getattr(error,'status_code',None)
     if status is None and isinstance(error,httpx.HTTPStatusError):status=error.response.status_code
-    return status in {429,502,503} or type(error).__name__=='APIConnectionError'
+    return status in {429,502,503} or isinstance(error,openai.APIConnectionError)
 
 
 def summary(observation):

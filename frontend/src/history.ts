@@ -4,7 +4,7 @@ import type { ActionRequest } from './product/types';
 
 export type ServerHistory = {
   persistence?: string; can_resume?: boolean; can_continue?: boolean; recovery_reason?: string;
-  active_run_id?: string; run_status?: string;
+  active_run_id?: string; last_run_id?: string; run_status?: string;
   action_request?: ActionRequest;
   has_more?: boolean; before_sequence?: number;
   messages: { id: string; role: 'user' | 'assistant'; content: string; metadata?: WorkflowEvent }[];
@@ -27,6 +27,10 @@ export function applyHistory(c: Conversation, data: ServerHistory, prepend = fal
     const pending = c.messages.find(m => m.runId === data.active_run_id);
     messages.push({ id: pending?.id || `run-${data.active_run_id}`, role: 'assistant', content: '', status: 'pending',
       replyTo: previous, runId: data.active_run_id, lastEventId: 0, trace: { status: 'running', steps: [] } });
+  } else if (!prepend && data.last_run_id && messages.at(-1)?.role === 'user') {
+    // Failed runs have a terminal event, but no published assistant message.
+    const failure = c.messages.find(m => m.role === 'assistant' && m.status === 'error' && m.runId === data.last_run_id);
+    if (failure) messages.push({ ...failure, replyTo: previous });
   }
   return { ...c, persistence: data.persistence, canResume: data.can_resume, canContinue: data.can_continue,
     recoveryReason: data.recovery_reason, hasMore: data.has_more, beforeSequence: data.before_sequence,
