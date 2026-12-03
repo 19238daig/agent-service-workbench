@@ -70,7 +70,10 @@ class GroundedAnswerService:
 
     @staticmethod
     def stopped(reason):
-        return {'answer': SAFE_REPLIES[reason], 'status': 'clarify', 'reason_code': reason,
+        operational = {'capacity_exceeded': '当前授权资料超过轻量检索容量，本轮无法核实政策。请联系管理员调整知识库或启用向量检索。',
+                       'retrieval_unavailable': '知识检索暂不可用，当前无法核实政策。请稍后重试或联系人工客服。'}
+        text = operational[reason] if reason in operational else SAFE_REPLIES[reason]
+        return {'answer': text, 'status': 'clarify', 'reason_code': reason,
                 'citations': [], 'claims': [], 'protocol': PROTOCOL, 'support_check': 'not_released'}
 
     async def check_access(self, documents):

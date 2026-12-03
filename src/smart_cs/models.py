@@ -86,7 +86,7 @@ def build_agent_models(
                 cache[settings] = ChatOpenAI(
                     model=settings.model_name, api_key=settings.api_key,
                     base_url=settings.base_url, temperature=settings.temperature,
-                    timeout=settings.timeout, max_retries=0 if policy.enabled else 1,
+                    timeout=settings.timeout, max_retries=0,
                     # Graph event observers must not switch structured model calls
                     # to provider token streaming. The UI streams node facts only.
                     disable_streaming=True,

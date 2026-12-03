@@ -1,6 +1,10 @@
 """Commands, checkpoints, public SSE replay and cancellation independent of HTTP."""
 import asyncio
 import json
+import os
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 from contextlib import suppress
 from datetime import timedelta
@@ -8,18 +12,24 @@ from types import SimpleNamespace
 from uuid import uuid4
 from unittest.mock import patch
 import httpx
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI
-from sqlalchemy import select,func,update
+from sqlalchemy import inspect,select,func,text,update
 from langgraph.graph import StateGraph,END
 from langgraph.checkpoint.memory import InMemorySaver
 from langchain_core.messages import AIMessage
 from test_action_plans import ActionPlanFixture
 from smart_cs.agents.supervisor import AgentState
 from smart_cs.db.database import Database
-from smart_cs.db.models import AuthCredential,RunControl,RunEvent,ChatMessage,ChatTurn,ExecutionRun,ModelCallRecord,utcnow
+from smart_cs.db.models import AuthCredential,Base,RunControl,RunEvent,ChatMessage,ChatSession,ChatTurn,ExecutionRun,ModelCallRecord,ModelBudgetAttempt,ToolCallRecord,User,utcnow
+from smart_cs.durable.policy import QueuePolicy
 from smart_cs.durable.service import RunService
 from smart_cs.durable.executor import RunExecutor
-from smart_cs.durable.store import public_event
+from smart_cs.durable.store import EventStore, public_event
+from smart_cs.durable.context import run_attempt
 from smart_cs.persistence.conversations import ConversationRuntime
 from smart_cs.persistence.postgres import MemoryCheckpointLocks,PostgresCheckpointStore,prepare_checkpoint_store
 from smart_cs.persistence.context import GRAPH_VERSION,execution_binding
@@ -28,10 +38,48 @@ from smart_cs.repositories.runs import DatabaseRunRepository
 from smart_cs.schemas.chat import ChatRequest
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.observability.models import invoke_model
+from smart_cs.observability.context import RunObservation, run_context
+from smart_cs.performance.budget import estimate_input
+from smart_cs.performance.policy import ServingPolicy
 from smart_cs.tracing.otel_config import AgentMetrics
 from smart_cs.api.dependencies import current_identity
 from smart_cs.api.observability import install_error_handlers
 from smart_cs.api.runs import router
+
+
+@unittest.skipUnless(os.getenv('AUTH_VERIFY_SCHEMA'), 'Requires an isolated PostgreSQL migration schema')
+class BatchFiveMigrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_revision_adds_ledgers_to_existing_schema_without_rewriting_history(self):
+        database = Database(os.environ['DATABASE_URL'], schema=os.environ['AUTH_VERIFY_SCHEMA'])
+        self.addAsyncCleanup(database.close)
+        config = Config(str(Path(__file__).resolve().parents[1] / 'alembic.ini'))
+        revision = ScriptDirectory.from_config(config).get_revision('0019_usage_and_tool_ledger').module
+        audit_tables = {'model_budget_attempts', 'tool_call_records'}
+        owner = uuid4().hex
+        session_id = uuid4().hex
+
+        def upgrade(connection):
+            context = MigrationContext.configure(connection)
+            with Operations.context(context):
+                revision.upgrade()
+            tables = set(inspect(connection).get_table_names(schema=database.schema))
+            self.assertTrue(audit_tables <= tables)
+            self.assertEqual(revision.down_revision, '0018_session_task_protocol')
+
+        async with database.engine.begin() as connection:
+            await connection.run_sync(lambda conn: Base.metadata.create_all(conn, tables=[
+                table for table in Base.metadata.sorted_tables if table.name not in audit_tables]))
+        async with database.sessions.begin() as session:
+            session.add(User(id=owner, display_name='Legacy fixture'))
+            await session.flush()
+            session.add(ChatSession(id=session_id, user_id=owner, title='Existing conversation'))
+        async with database.engine.begin() as connection:
+            await connection.run_sync(upgrade)
+        async with database.sessions() as session:
+            self.assertEqual((await session.get(ChatSession, session_id)).title, 'Existing conversation')
+            for table in (ModelBudgetAttempt, ToolCallRecord):
+                self.assertEqual(await session.scalar(select(func.count()).select_from(table)), 0)
+
 
 class DurableRunsTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
     @classmethod
@@ -90,6 +138,148 @@ class DurableRunsTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
             await self.runs.submit(ChatRequest(message='changed',client_request_id=key),self.a)
         async with self.db.sessions() as s:self.assertEqual(await s.scalar(select(func.count()).select_from(ChatMessage).where(ChatMessage.session_id==a['session_id'])),1)
 
+    async def test_admission_rejects_without_creating_messages_and_preserves_idempotency(self):
+        async with self.db.sessions() as session:
+            queued = await session.scalar(select(func.count()).select_from(RunControl).where(RunControl.status == 'queued'))
+        self.runs.policy = QueuePolicy(max_active_per_user=1, max_queued=queued + 2)
+        key = uuid4().hex
+        job = await self.submit(key=key)
+        second = await self.runs.submit(ChatRequest(message='another user', client_request_id=uuid4().hex), self.b)
+        app = FastAPI()
+        install_error_handlers(app)
+        app.include_router(router)
+        app.state.run_service_factory = lambda: self.runs
+        caller = self.a
+        app.dependency_overrides[current_identity] = lambda: caller
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://local') as client:
+            repeated = await client.post('/api/runs', json={'message': 'question', 'client_request_id': key})
+            self.assertEqual(repeated.status_code, 202)
+            self.assertEqual(repeated.json()['run_id'], job['run_id'])
+            conflict = await client.post('/api/runs', json={'message': 'changed', 'client_request_id': key})
+            self.assertEqual(conflict.status_code, 409)
+            for caller, code in [(self.a, 'RUN_USER_ACTIVE_LIMIT'), (self.admin, 'RUN_QUEUE_FULL')]:
+                rejected_key = uuid4().hex
+                rejected = await client.post('/api/runs', json={'message': 'rejected', 'client_request_id': rejected_key})
+                self.assertEqual(rejected.status_code, 429)
+                self.assertEqual(rejected.json()['error']['code'], code)
+                self.assertEqual(rejected.headers['retry-after'], '3')
+                self.assertEqual((await client.get('/api/runs/by-request/' + rejected_key)).status_code, 404)
+        async with self.db.sessions() as session:
+            for model, owner_key in [(ChatSession, ChatSession.user_id), (ChatTurn, ChatTurn.user_id),
+                                     (ChatMessage, ChatMessage.user_id), (ExecutionRun, ExecutionRun.subject_id)]:
+                count = await session.scalar(select(func.count()).select_from(model).where(
+                    owner_key.in_([self.a.subject_id, self.b.subject_id, self.admin.subject_id])))
+                self.assertEqual(count, 2, model.__tablename__)
+        await self.runs.cancel(job['run_id'], self.a)
+        await self.runs.cancel(second['run_id'], self.b)
+
+    async def test_authenticated_compatibility_routes_share_admission(self):
+        from smart_cs.api import main as api
+
+        job = await self.submit()
+        with patch.dict(os.environ, {'RUN_MAX_ACTIVE_PER_USER': '1'}), \
+             patch.object(api, 'database', self.db), patch.object(api, 'require_graph', return_value=self.graph), \
+             patch.object(api, 'chat_service', return_value=self.chat), \
+             patch.object(api.app.state, 'run_submission_enabled', True, create=True), \
+             patch.dict(api.app.dependency_overrides, {current_identity: lambda: self.a}):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url='http://local') as client:
+                for path in ['/api/chat', '/api/chat/stream', f"/api/sessions/{job['session_id']}/resume"]:
+                    body = {'client_request_id': uuid4().hex}
+                    if '/chat' in path:
+                        body['message'] = 'quota on existing entry point'
+                    reply = await client.post(path, json=body)
+                    self.assertEqual(reply.status_code, 429, path)
+                    self.assertEqual(reply.headers['retry-after'], '3')
+                    self.assertEqual(reply.json()['error']['code'], 'RUN_USER_ACTIVE_LIMIT')
+        self.assertFalse(self.calls)
+        await self.runs.cancel(job['run_id'], self.a)
+
+    @unittest.skipUnless(os.getenv('AUTH_VERIFY_SCHEMA'), 'Requires a restricted PostgreSQL schema')
+    async def test_separate_processes_share_admission_lock(self):
+        worker = Path(__file__).parent / 'fixtures' / 'run_admission_worker.py'
+
+        async def race(actor_ids, max_user, max_queue, keys=None):
+            processes = []
+            try:
+                async with self.db.sessions.begin() as session:
+                    await self.runs.lock_admission(session)
+                    for actor_id, key in zip(actor_ids, keys or [uuid4().hex for _ in actor_ids]):
+                        processes.append(subprocess.Popen([sys.executable, str(worker), actor_id, str(max_user), str(max_queue), key],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+                    for process in processes:
+                        ready = await asyncio.wait_for(asyncio.to_thread(process.stdout.readline), 25)
+                        self.assertEqual(ready.strip(), b'ready')
+                    async with asyncio.timeout(10):
+                        while await session.scalar(text('''
+                            SELECT count(*) FROM pg_locks AS waiting
+                            JOIN pg_locks AS held USING (locktype, database, classid, objid, objsubid)
+                            WHERE held.pid = pg_backend_pid() AND held.locktype = 'advisory'
+                            AND held.granted AND NOT waiting.granted
+                        ''')) < len(processes):
+                            await asyncio.sleep(.05)
+                results = await asyncio.gather(*(asyncio.to_thread(p.communicate, timeout=25) for p in processes))
+                for process, (_, stderr) in zip(processes, results):
+                    self.assertEqual(process.returncode, 0, stderr.decode(errors='replace')[-1500:])
+                return [json.loads(stdout) for stdout, _ in results]
+            finally:
+                for process in processes:
+                    if process.poll() is None:
+                        process.kill()
+                    await asyncio.to_thread(process.wait)
+                    process.stdout.close()
+                    process.stderr.close()
+
+        async with self.db.sessions() as session:
+            baseline = await session.scalar(select(func.count()).select_from(RunControl).where(RunControl.status == 'queued'))
+        checks = [(self.a, self.a, 1, baseline + 2, 'RUN_USER_ACTIVE_LIMIT'),
+                  (self.a, self.b, 2, baseline + 1, 'RUN_QUEUE_FULL')]
+        for first, second, user_limit, queue_limit, rejected_code in checks:
+            results = await race([first.subject_id, second.subject_id], user_limit, queue_limit)
+            self.assertEqual([row['code'] for row in results if 'code' in row], [rejected_code])
+            winner = next(row for row in results if 'run_id' in row)
+            owner = first if winner['owner'] == first.subject_id else second
+            await self.runs.cancel(winner['run_id'], owner)
+        key = uuid4().hex
+        first, second = await race([self.a.subject_id] * 2, 1, baseline + 1, keys=[key, key])
+        self.assertEqual(first['run_id'], second['run_id'])
+        await self.runs.cancel(first['run_id'], self.a)
+
+    async def test_full_worker_expires_waiting_run_and_only_explicit_retry_executes_it(self):
+        self.executor.concurrency = 1
+        self.hold = 'intent_router'
+        running = await self.submit()
+        expired = await self.submit()
+        task = await self.running(running)
+        self.executor.tasks[running['run_id']] = task
+        try:
+            async with self.db.sessions.begin() as session:
+                await session.execute(update(RunControl).where(RunControl.run_id.in_([running['run_id'], expired['run_id']]))
+                                      .values(created_at=utcnow() - timedelta(minutes=5)))
+            await self.executor.scan()
+            await self.executor.scan()
+            detail, events = await self.runs.page(expired['run_id'], self.a, 0)
+            self.assertEqual(detail['status'], 'failed')
+            self.assertEqual([row['event'] for row in events], ['queued', 'error'])
+            self.assertEqual(events[-1]['data']['code'], 'RUN_QUEUE_EXPIRED')
+            self.assertEqual((await self.state(running['run_id'])).status, 'running')
+            self.assertEqual(self.calls, {'intent_router': 1})
+            history = await self.chat.conversations.history(expired['session_id'], self.a)
+            self.assertIsNone(history['active_run_id'])
+            self.assertTrue(history['can_resume'])
+            self.assertEqual(history['run_error_code'], 'RUN_QUEUE_EXPIRED')
+            self.assertEqual(len(history['messages']), 1)
+        finally:
+            self.release.set()
+            await task
+        retry = await self.runs.submit(ChatRequest(message='resume', session_id=expired['session_id']), self.a,
+                                      resume=True, expected_run_id=expired['run_id'], client_request_id=uuid4().hex)
+        self.assertNotEqual(retry['run_id'], expired['run_id'])
+        self.assertEqual(retry['turn_id'], expired['turn_id'])
+        await self.executor.execute(retry['run_id'])
+        history = await self.chat.conversations.history(expired['session_id'], self.a)
+        self.assertEqual([m['role'] for m in history['messages']], ['user', 'assistant'])
+        self.assertEqual(self.calls, {'intent_router': 2, 'compliance_check': 2})
+
     async def test_terminal_event_and_reviewed_history_commit_together(self):
         job=await self.submit();await self.executor.execute(job['run_id'])
         detail=await self.runs.detail(job['run_id'],self.a);self.assertEqual(detail['status'],'succeeded',detail)
@@ -100,6 +290,140 @@ class DurableRunsTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(history['messages']),2);self.assertNotIn('PRIVATE_DRAFT_SENTINEL',json.dumps(events))
         record=await self.repo.get(job['run_id'],self.a.subject_id)
         self.assertEqual(len(record['model_calls']),2);self.assertEqual(record['usage']['observed_started_calls'],2)
+
+    async def start_budget_fixture(self):
+        job = await self.submit()
+        token = uuid4().hex
+        async with self.db.sessions.begin() as session:
+            control = await session.get(RunControl, job['run_id'])
+            control.status = 'running'
+            control.attempt_token = token
+            control.lease_until = utcnow() - timedelta(seconds=5)
+            run = await session.get(ExecutionRun, control.run_id)
+        store = EventStore(self.db)
+        observation = RunObservation(run.id, run.request_id, run.trace_id, sink=store.model_call, durable_budget=True)
+        return job, observation, {'run_id': job['run_id'], 'token': token}
+
+    async def test_concurrent_model_attempts_share_last_reservation_and_missing_usage_keeps_it(self):
+        job, observation, binding = await self.start_budget_fixture()
+        entered, release = asyncio.Event(), asyncio.Event()
+        calls = 0
+
+        class MissingUsageModel:
+            async def ainvoke(self, messages):
+                nonlocal calls
+                calls += 1
+                entered.set()
+                await release.wait()
+                return AIMessage(content='fixed response')
+
+        model = MissingUsageModel()
+        messages = ['fixed prompt']
+        estimated, basis = estimate_input(model, messages, {})
+        policy = ServingPolicy(max_output_tokens=128, reported_token_budget=estimated + 128)
+        scope = run_attempt.set(binding)
+        run_scope = run_context.set(observation)
+        try:
+            with patch('smart_cs.performance.policy.ServingPolicy.deployed', return_value=policy):
+                pending = asyncio.create_task(invoke_model(model, messages))
+                try:
+                    await asyncio.wait_for(entered.wait(), 10)
+                    with self.assertRaisesRegex(ApplicationError, 'MODEL_TOKEN_BUDGET_EXCEEDED'):
+                        await invoke_model(model, messages)
+                finally:
+                    release.set()
+                    await pending
+                with self.assertRaisesRegex(ApplicationError, 'MODEL_TOKEN_BUDGET_EXCEEDED'):
+                    await invoke_model(model, messages)
+        finally:
+            run_context.reset(run_scope)
+            run_attempt.reset(scope)
+        self.assertEqual(calls, 1)
+        async with self.db.sessions() as session:
+            row = (await session.scalars(select(ModelBudgetAttempt).where(ModelBudgetAttempt.run_id == job['run_id']))).one()
+            self.assertEqual((row.state, row.estimate_basis, row.charged_tokens), ('unverified', basis, policy.reported_token_budget))
+            self.assertIsNone(row.reported_total)
+        await self.executor.execute(job['run_id'])
+
+    async def test_recovery_refunds_unsent_and_keeps_dispatched_occupancy(self):
+        policy = ServingPolicy(max_output_tokens=128, reported_token_budget=336)
+        self.enterContext(patch('smart_cs.performance.policy.ServingPolicy.deployed', return_value=policy))
+        job, _, binding = await self.start_budget_fixture()
+        run_scope = run_attempt.set(binding)
+        try:
+            store = EventStore(self.db)
+            estimate = {'estimated_input': 40, 'output_limit': 128, 'basis': 'utf8_json_envelope',
+                        'attempt_limit': 16, 'token_limit': policy.reported_token_budget}
+            calls = [dict(id=uuid4().hex, kind='chat', run_id=job['run_id'], budget=estimate,
+                          model='fixture', agent_role='fixture', operation='fixture') for _ in range(2)]
+            for call in calls:
+                await store.model_call('reserve', call)
+            await store.model_call('start', calls[1])
+        finally:
+            run_attempt.reset(run_scope)
+        await self.executor.execute(job['run_id'])
+        async with self.db.sessions() as session:
+            before_send = await session.get(ModelBudgetAttempt, calls[0]['id'])
+            after_send = await session.get(ModelBudgetAttempt, calls[1]['id'])
+            self.assertEqual((before_send.state, before_send.charged_tokens), ('released', 0))
+            self.assertEqual((after_send.state, after_send.charged_tokens, after_send.reported_input), ('unverified', 168, None))
+        retry = await self.runs.submit(ChatRequest(message='resume', session_id=job['session_id']), self.a,
+                                      resume=True, expected_run_id=job['run_id'], client_request_id=uuid4().hex)
+        await self.executor.execute(retry['run_id'])
+        detail = await self.runs.detail(retry['run_id'], self.a)
+        self.assertEqual(detail['result_event']['code'], 'MODEL_TOKEN_BUDGET_EXCEEDED')
+        self.assertFalse(self.calls)
+
+    async def test_reported_overage_blocks_retry_of_the_same_turn(self):
+        job, observation, binding = await self.start_budget_fixture()
+        model = SimpleNamespace(ainvoke=lambda messages: asyncio.sleep(0, result=AIMessage(content='synthetic',
+            usage_metadata={'input_tokens': 400, 'output_tokens': 40, 'total_tokens': 440})))
+        scope = run_attempt.set(binding)
+        run_scope = run_context.set(observation)
+        try:
+            with patch('smart_cs.performance.policy.ServingPolicy.deployed', return_value=ServingPolicy(max_output_tokens=128)):
+                await invoke_model(model, ['short'])
+                with self.assertRaisesRegex(ApplicationError, 'MODEL_TOKEN_BUDGET_EXCEEDED'):
+                    await invoke_model(model, ['short'])
+        finally:
+            run_context.reset(run_scope)
+            run_attempt.reset(scope)
+        async with self.db.sessions() as session:
+            row = (await session.scalars(select(ModelBudgetAttempt).where(ModelBudgetAttempt.run_id == job['run_id']))).one()
+            self.assertEqual((row.state, row.reported_input, row.charged_tokens), ('settled', 400, 440))
+            self.assertGreater(row.overage_tokens, 0)
+        await self.executor.execute(job['run_id'])
+
+    async def test_retry_has_distinct_attempt_and_retains_partial_fields(self):
+        job, observation, binding = await self.start_budget_fixture()
+        turns = 0
+
+        class RetryModel:
+            async def ainvoke(self, messages):
+                nonlocal turns
+                turns += 1
+                if turns == 1:
+                    raise ApplicationError('MODEL_UNAVAILABLE', 'fixed provider rejection', 503)
+                return SimpleNamespace(response_metadata={'token_usage': {'prompt_tokens': 9}})
+
+        scope = run_attempt.set(binding)
+        run_scope = run_context.set(observation)
+        try:
+            await invoke_model(RetryModel(), ['retry example'])
+        finally:
+            run_context.reset(run_scope)
+            run_attempt.reset(scope)
+        async with self.db.sessions() as session:
+            attempts = (await session.scalars(select(ModelBudgetAttempt).where(ModelBudgetAttempt.run_id == job['run_id'])
+                                              .order_by(ModelBudgetAttempt.created_at))).all()
+            calls = (await session.scalars(select(ModelCallRecord).where(ModelCallRecord.run_id == job['run_id'])
+                                           .order_by(ModelCallRecord.sequence))).all()
+        self.assertEqual([row.id for row in attempts], [row.id for row in calls])
+        self.assertEqual([row.payload['attempt'] for row in calls], [1, 2])
+        self.assertEqual([row.state for row in attempts], ['unverified', 'unverified'])
+        self.assertEqual((attempts[1].reported_input, attempts[1].reported_output, attempts[1].reported_total), (9, None, None))
+        self.assertGreater(attempts[1].charged_tokens, 9)
+        await self.executor.execute(job['run_id'])
 
     async def test_disconnect_and_reconnect_do_not_reexecute(self):
         self.hold='compliance_check';job=await self.submit();task=await self.running(job)

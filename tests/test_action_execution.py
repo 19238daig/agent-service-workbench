@@ -16,7 +16,7 @@ from sqlalchemy import select,update,func
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from test_approvals import ApprovalFixture
 from test_compliance_reviews import ALLOW_ACTION,ALLOW_CONTENT,BLOCK_CONTENT
-from smart_cs.db.models import ActionRequest,ActionExecution,Approval,Order,Ticket,TicketEvent
+from smart_cs.db.models import ActionRequest,ActionExecution,Approval,Order,Ticket,TicketEvent,ToolCallRecord
 from smart_cs.schemas.execution import ExecutionRequest
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.schemas.chat import ChatRequest
@@ -75,6 +75,27 @@ class ExecutionTests(ApprovalFixture,unittest.IsolatedAsyncioTestCase):
         self.assertEqual(before,await self.counts())
         self.assertTrue((await self.approvals.resume_check(self.a,view['action_id']))['executed'])
 
+    async def test_http_tool_outcomes_are_scoped_to_the_request_without_payloads(self):
+        from smart_cs.api import main as api
+        from smart_cs.api.dependencies import current_identity
+        from smart_cs.repositories.orders import OrderRepository
+
+        subject = self.a
+        with patch.object(api, 'database', self.db), patch.dict(api.app.dependency_overrides, {current_identity: lambda: subject}):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url='http://local') as client:
+                hit = await client.get('/api/orders/' + self.order)
+                empty = await client.get('/api/tickets', params={'offset': 99})
+                rejected = await client.get('/api/tickets', params={'status_group': 'active', 'status': 'closed'})
+                with patch.object(OrderRepository, 'list', side_effect=ConnectionError('PRIVATE_DEPENDENCY_DETAIL')):
+                    failed = await client.get('/api/orders')
+        self.assertEqual([r.status_code for r in (hit, empty, rejected, failed)], [200, 200, 422, 500])
+        async with self.db.sessions() as session:
+            for reply, outcome in [(hit, 'hit'), (empty, 'empty'), (rejected, 'denied'), (failed, 'failed')]:
+                row = (await session.scalars(select(ToolCallRecord).where(
+                    ToolCallRecord.request_id == reply.headers['x-request-id']))).one()
+                self.assertEqual((row.phase, row.outcome, row.run_id), ('read', outcome, None))
+                self.assertNotIn('PRIVATE_DEPENDENCY_DETAIL', str(row.reason_code))
+
     async def test_unconfirmed_or_forged_status_cannot_execute(self):
         view=await self.approvals.create(self.a,await self.draft());before=await self.counts()
         for forged in [False,True]:
@@ -124,6 +145,10 @@ class ExecutionTests(ApprovalFixture,unittest.IsolatedAsyncioTestCase):
         executor=ActionExecutionService(self.db,clock=lambda:self.now,fault=fault)
         with self.assertRaises(RuntimeError):await executor.execute(self.a,view['action_id'],view['parameter_hash'])
         self.assertEqual(before,await self.counts())
+        async with self.db.sessions() as session:
+            outcomes = (await session.scalars(select(ToolCallRecord.outcome).where(ToolCallRecord.action_id == view['action_id'],
+                        ToolCallRecord.phase == 'execution'))).all()
+        self.assertEqual(outcomes, ['failed'])
         self.assertEqual((await self.approvals.get(self.a,view['action_id']))['status'],'approved')
         self.assertEqual((await self.execute(view))['status'],'succeeded')
 
@@ -134,6 +159,10 @@ class ExecutionTests(ApprovalFixture,unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RuntimeError):await ActionExecutionService(self.db,clock=lambda:self.now,fault=fault).execute(self.a,view['action_id'],view['parameter_hash'])
         result=await self.executor.get(self.a,view['action_id']);before=await self.counts()
         self.assertEqual(await self.execute(view),result);self.assertEqual(before,await self.counts())
+        async with self.db.sessions() as session:
+            outcomes = (await session.scalars(select(ToolCallRecord.outcome).where(ToolCallRecord.action_id == view['action_id'],
+                        ToolCallRecord.phase == 'execution').order_by(ToolCallRecord.created_at))).all()
+        self.assertEqual(outcomes, ['committed', 'replayed'])
 
     async def test_cancellation_before_and_after_commit_preserves_correct_outcome(self):
         for stage in ['before_commit','after_commit']:

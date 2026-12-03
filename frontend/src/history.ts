@@ -4,7 +4,7 @@ import type { ActionRequest } from './product/types';
 
 export type ServerHistory = {
   persistence?: string; can_resume?: boolean; can_continue?: boolean; recovery_reason?: string;
-  active_run_id?: string; last_run_id?: string; run_status?: string;
+  active_run_id?: string; last_run_id?: string; run_status?: string; run_error_code?: string;
   action_request?: ActionRequest;
   has_more?: boolean; before_sequence?: number;
   messages: { id: string; role: 'user' | 'assistant'; content: string; metadata?: WorkflowEvent }[];
@@ -25,12 +25,30 @@ export function applyHistory(c: Conversation, data: ServerHistory, prepend = fal
   });
   if (data.active_run_id && !prepend) {
     const pending = c.messages.find(m => m.runId === data.active_run_id);
-    messages.push({ id: pending?.id || `run-${data.active_run_id}`, role: 'assistant', content: '', status: 'pending',
-      replyTo: previous, runId: data.active_run_id, lastEventId: 0, trace: { status: 'running', steps: [] } });
+    messages.push({ ...pending, id: pending?.id || `run-${data.active_run_id}`, role: 'assistant', content: '', status: 'pending',
+      replyTo: previous, runId: data.active_run_id, lastEventId: pending?.lastEventId ?? 0,
+      runPhase: data.run_status === 'queued' ? 'queued' : 'reconnecting', trace: pending?.trace || { status: 'running', steps: [] } });
   } else if (!prepend && data.last_run_id && messages.at(-1)?.role === 'user') {
     // Failed runs have a terminal event, but no published assistant message.
-    const failure = c.messages.find(m => m.role === 'assistant' && m.status === 'error' && m.runId === data.last_run_id);
+    const failure = c.messages.find(m => m.role === 'assistant' && m.status === 'error' &&
+      (m.runId === data.last_run_id || !m.runId && m.resumeFromRun === data.last_run_id));
     if (failure) messages.push({ ...failure, replyTo: previous });
+    else if (data.run_error_code === 'RUN_QUEUE_EXPIRED') {
+      messages.push({ id: `run-${data.last_run_id}`, role: 'assistant', content: '', status: 'error', replyTo: previous,
+        runId: data.last_run_id, errorCode: data.run_error_code, error: '等待处理超时。你可以将已保存的问题重新排队。' });
+    }
+  }
+  if (!prepend && !data.active_run_id) {
+    for (const local of c.messages.filter(m => m.role === 'assistant' && m.status === 'error' && !m.runId && m.clientRequestId)) {
+      if (messages.some(m => m.id === local.id)) continue;
+      if (local.requestKind === 'resume') {
+        if (data.can_resume) messages.push({ ...local, replyTo: previous });
+      } else {
+        const question = c.messages.find(m => m.id === local.replyTo && m.role === 'user');
+        if (question && !messages.some(m => m.id === question.id)) messages.push(question);
+        messages.push(local);
+      }
+    }
   }
   return { ...c, persistence: data.persistence, canResume: data.can_resume, canContinue: data.can_continue,
     recoveryReason: data.recovery_reason, hasMore: data.has_more, beforeSequence: data.before_sequence,

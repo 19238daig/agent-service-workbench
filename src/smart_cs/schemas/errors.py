@@ -17,8 +17,9 @@ class ErrorResponse(BaseModel):
 
 
 class ApplicationError(Exception):
-    def __init__(self,code,message,status_code=500):
+    def __init__(self,code,message,status_code=500,*,retry_after=None):
         self.code=code;self.message=message;self.status_code=status_code
+        self.retry_after=retry_after
         super().__init__(code)
 
 

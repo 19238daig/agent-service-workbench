@@ -3,17 +3,29 @@ import asyncio
 from datetime import date
 import re
 
+from sqlalchemy.exc import SQLAlchemyError
 from smart_cs.agents.context import latest_user_turn
+from smart_cs.agents.references import remember_tool_result, scoped_references
 from smart_cs.memory.ledger import (
     POLICY_VERSION, STYLE_NAMES, event_by_key, profile_at, profile_command, session_metadata, summaries,
 )
 from smart_cs.schemas.errors import ApplicationError
+from smart_cs.schemas.tickets import ACTIVE_TICKET_STATUSES
 from smart_cs.semantic.catalog import READ_TOOLS, TICKET_STATUS_LABELS
 from smart_cs.services.access import principal_context
 
-FOLLOW_UP = re.compile(
-    r'\s*(?:请)?(?:帮我)?(?:继续跟进|跟进|追踪|看看|查一下)\s*(?:之前|上次|最近|以前)(?:的)?(?:售后)?(?:工单|售后)[。？?！!\s]*'
-    r'|\s*(?:我)?(?:现在|接下来)?(?:该|要|需要)?跟进哪些(?:售后)?工单[。？?！!\s]*'
+PREVIOUS_TICKET = re.compile(
+    r'\s*(?:请问|请)?(?:帮我)?(?:继续跟进|跟进|追踪|看看|查一下|查询|查看)?(?:我)?'
+    r'(?:之前|上次|最近|以前)(?:的)?(?:那(?:一)?张(?:的)?(?:售后工单|工单)?|售后工单|工单)'
+    r'(?:现在)?(?:怎么样了|怎么样|进展如何|进度如何|进度|状态如何|的状态|是什么状态|什么状态|处理到哪了|有进展吗|呢)?[。？?！!\s]*'
+)
+ACTIVE_TICKETS = re.compile(
+    r'\s*(?:请问|请)?(?:帮我)?(?:看看|查一下|列出|查询|查看)?(?:我(?:名下|的)?)?(?:现在|目前|接下来)?'
+    r'(?:还有(?:哪些|什么)(?:售后)?工单(?:没(?:有)?(?:处理完|办结|完成)|在处理中)?'
+    r'|(?:(?:有)?(?:哪些|什么))?(?:在办|待跟进|需要跟进|正在处理|未(?:完成|办结)|没处理完)的?(?:售后)?工单(?:还有哪些|有哪些)?'
+    r'|(?:有)?(?:哪些|什么)(?:售后)?工单(?:还)?(?:没(?:有)?(?:处理完|办结|完成)|在处理中|需要跟进)'
+    r'|(?:该|要|需要)?跟进哪些(?:售后)?工单)'
+    r'[。？?！!\s]*'
 )
 STYLE_QUESTION = re.compile(
     r'\s*(?:请)?(?:查询|查看|告诉我)?\s*(?:以|按|截至|在)?\s*(\d{4}-\d{2}-\d{2}|今天)?\s*'
@@ -21,16 +33,15 @@ STYLE_QUESTION = re.compile(
 )
 GREETING = re.compile(r'\s*(?:你好|您好)[。！!\s]*')
 HISTORY_QUESTION = re.compile(r'\s*(?:请)?(?:帮我)?(?:回顾|总结|查看)(?:我)?(?:之前|上次|最近)(?:的|聊过的)?(售后|工单|政策)(?:记录|讨论)?[。？?！!\s]*')
-ACTIVE = frozenset({'created', 'processing', 'pending_review', 'escalated'})
 FOLLOW_UP_SKILL = {
     'id': 'ticket_follow_up',
-    'version': '1',
+    'version': '2',
     'tool_contract': 'action-plan-v1',
     'tools': ['ticket_query', 'ticket_list'],
     'max_tool_calls': 2,
     'timeout_seconds': 5,
     'trigger': '明确请求跨会话跟进，或已允许主动跟进且在新对话问候',
-    'success_criterion': '向当前账号重新核验工单并报告实时状态，或明确近期没有待跟进工单',
+    'success_criterion': '重新核验上次工单，或按当前账号查询在办工单总数与进展',
 }
 
 
@@ -46,16 +57,30 @@ class AgenticMemory:
         messages = state.get('messages', [])
         query, _ = latest_user_turn(messages)
         current = session_metadata(state['session_id'])
+        follow_up_mode = 'previous' if PREVIOUS_TICKET.fullmatch(query) else 'active' if ACTIVE_TICKETS.fullmatch(query) else None
         try:
             async with asyncio.timeout(FOLLOW_UP_SKILL['timeout_seconds']):
-                return await self.evaluate(identity, state, query, len(messages) == 1, current)
-        except (TimeoutError, ApplicationError, OSError):
-            if FOLLOW_UP.fullmatch(query) or STYLE_QUESTION.fullmatch(query) or HISTORY_QUESTION.fullmatch(query) or profile_command(query):
-                return self.answer({}, '现在未能完成记忆核验，请稍后再试。', 'evidence_unavailable')
-            return {'memory_context': {}, 'memory_trace': {'policy': POLICY_VERSION, 'stop_reason': 'evidence_unavailable'},
-                    'memory_handled': False}
+                update = await self.evaluate(identity, state, query, len(messages) == 1, current, follow_up_mode)
+        except (TimeoutError, ApplicationError, OSError, SQLAlchemyError):
+            if follow_up_mode or STYLE_QUESTION.fullmatch(query) or HISTORY_QUESTION.fullmatch(query) or profile_command(query):
+                update = self.answer({}, '现在未能完成记忆核验，请稍后再试。', 'evidence_unavailable',
+                                     spec=FOLLOW_UP_SKILL if follow_up_mode else None)
+            else:
+                update = {'memory_context': {}, 'memory_trace': {'policy': POLICY_VERSION, 'stop_reason': 'evidence_unavailable'},
+                          'memory_handled': False}
+        if update.get('memory_handled') and (state.get('task_plan') or {}).get('status') != 'needs_information':
+            update['task_plan'] = {}
+        facts = update.get('ticket_evidence') or {}
+        if facts:
+            refs = scoped_references(state)
+            if ticket_id := facts.get('ticket_id'):
+                remember_tool_result(refs, 'ticket_query', facts, {'ticket_id': ticket_id}, state)
+            else:
+                remember_tool_result(refs, 'ticket_list', facts, {}, state)
+            update['resource_references'] = refs
+        return update
 
-    async def evaluate(self, identity, state, query, first_turn, current):
+    async def evaluate(self, identity, state, query, first_turn, current, follow_up_mode):
         user_id = identity.subject_id
         command = profile_command(query)
         style_query = STYLE_QUESTION.fullmatch(query)
@@ -100,41 +125,48 @@ class AgenticMemory:
                 return self.answer(context, '最近相关对话：\n'+'\n'.join(lines), 'history_found',
                                    sources=[entry['event_id'] for entry in entries])
             opted_in = (profile.get('follow_up') or {}).get('value') == 'suggest'
-            if not FOLLOW_UP.fullmatch(query) and not (opted_in and first_turn and GREETING.fullmatch(query)):
+            if not follow_up_mode and not (opted_in and first_turn and GREETING.fullmatch(query)):
                 return {'memory_context': context, 'memory_trace': {}, 'memory_handled': False}
-            recent = await summaries(session, user_id, topic='ticket', other_than=state['session_id'])
-        return await self.follow_up(identity, context, recent)
+            recent = await summaries(session, user_id, topic='ticket', other_than=state['session_id'],
+                                     limit=1, with_ticket=True) if follow_up_mode == 'previous' else []
+        return await self.follow_up(identity, context, follow_up_mode or 'active', recent)
 
-    async def follow_up(self, identity, context, recent):
+    async def follow_up(self, identity, context, mode, recent):
         from smart_cs.schemas.actions import PROTOCOL
         spec = FOLLOW_UP_SKILL
         if PROTOCOL != spec['tool_contract'] or not set(spec['tools']) <= READ_TOOLS:
             return self.answer(context, '工单跟进流程需要重新核验。请通过「我的工单」查看当前状态。', 'skill_requires_validation')
-        calls = []
-        sources = []
-        ticket = None
-        entry = next((row for row in recent if row['ticket_id']), None)
-        if entry:
-            calls.append('ticket_query')
-            try:
-                ticket = await self.tools.call_read(identity, 'ticket_query', {'ticket_id': entry['ticket_id']})
-                sources.append(entry['event_id'])
-            except ApplicationError as error:
-                if error.status_code not in {403, 404}:
-                    raise
-        if ticket is None:
-            calls.append('ticket_list')
-            result = await self.tools.call_read(identity, 'ticket_list', {'limit': 10})
-            ticket = next((row for row in result['tickets'] if row['status'] in ACTIVE), None)
-        if ticket is None:
-            return self.answer(context, '最近的本人记录中未找到待跟进工单。你可以在「我的工单」查看完整记录。',
-                               'no_pending_ticket', calls, sources, spec)
+        if mode == 'active':
+            calls = ['ticket_list']
+            result = await self.tools.call_read(identity, 'ticket_list', {'status_group': 'active', 'limit': 10})
+            if not result['tickets']:
+                return self.answer(context, '当前账号没有在办工单。你可以在「我的工单」查看完整记录。',
+                                   'no_pending_ticket', calls, spec=spec)
+            tickets = [{'ticket_id': row['ticket_id'], 'status': row['status']} for row in result['tickets']]
+            rows = [f"- {row['ticket_id']} · {TICKET_STATUS_LABELS[row['status']]}" for row in tickets]
+            text = f"你有 {result['total']} 张在办工单。\n\n" + '\n'.join(rows)
+            if result['has_more']:
+                text += '\n\n更多在办工单可在「我的工单」查看。'
+            return self.answer(context, text, 'active_tickets_found', calls, spec=spec,
+                               facts={'total': result['total'], 'tickets': tickets})
+        if not recent:
+            return self.answer(context, '近 30 天的其他会话里没有找到可定位的工单。请提供工单号。', 'no_evidence', spec=spec)
+        entry = recent[0]
+        calls = ['ticket_query']
+        try:
+            ticket = await self.tools.call_read(identity, 'ticket_query', {'ticket_id': entry['ticket_id']})
+        except ApplicationError as error:
+            if error.status_code not in {403, 404}:
+                raise
+            return self.answer(context, '暂时无法核验上次的工单。请核对编号或在「我的工单」查看。',
+                               'previous_ticket_unavailable', calls, spec=spec)
+        sources = [entry['event_id']]
         ticket_id, status = ticket['ticket_id'], ticket['status']
         label = TICKET_STATUS_LABELS.get(status, status)
-        next_step = '可在「我的工单」查看处理进展，或提供具体信息继续办理。' if status in ACTIVE else '可在「我的工单」查看已有处理结果。'
+        next_step = '可在「我的工单」查看处理进展，或提供具体信息继续办理。' if status in ACTIVE_TICKET_STATUSES else '可在「我的工单」查看已有处理结果。'
         text = f'已核验工单 {ticket_id}，当前状态为「{label}」。{next_step}'
         if context.get('reply_style') == 'detailed':
-            text += ' 工单状态来自本轮查询，旧对话用于定位工单。' if sources else ' 工单来自当前账号的最近记录。'
+            text += ' 工单状态来自本轮查询，旧对话用于定位工单。'
         return self.answer(context, text, 'live_ticket_verified', calls, sources, spec,
                            {'ticket_id': ticket_id, 'status': status})
 
@@ -144,7 +176,7 @@ class AgenticMemory:
                  'source_event_ids': list(sources)}
         if spec is not None:
             trace['skill'] = {'id': spec['id'], 'version': spec['version']}
-        if facts:
+        if facts and facts.get('ticket_id'):
             trace['ticket_id'] = facts['ticket_id']
         return {'memory_context': context, 'memory_trace': trace, 'memory_handled': True,
                 'intent': 'agentic_memory', 'sub_results': {'memory_agent': text}, 'ticket_evidence': facts or {}}

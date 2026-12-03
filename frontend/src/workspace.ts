@@ -7,6 +7,9 @@ export type Message = {
   content: string;
   status?: 'pending' | 'done' | 'error';
   error?: string;
+  errorCode?: string;
+  retryAt?: number;
+  runPhase?: 'submitting' | 'queued' | 'running' | 'reconnecting';
   replyTo?: string;
   intent?: string;
   reviewed?: boolean;
@@ -16,6 +19,8 @@ export type Message = {
   lastEventId?: number;
   clientRequestId?: string;
   requestSessionId?: string | null;
+  requestKind?: 'new' | 'resume';
+  resumeFromRun?: string;
   actionRequest?: ActionRequest;
   execution?: Execution;
   taskPlan?: TaskPlan;
@@ -61,8 +66,11 @@ export function loadWorkspace(userId: string): Workspace {
           draft: typeof c.draft === 'string' ? c.draft : '',
           messages: c.messages
             .filter(m => m && typeof m.id === 'string' && typeof m.content === 'string' && ['user', 'assistant'].includes(m.role))
-            .map(m => m.status === 'pending' ? { ...m, status: 'error', error: m.runId || m.clientRequestId ? checkingRunMessage : '上次请求已中断，你可以重试。',
-              trace: m.trace ? { ...m.trace, status: 'error', steps: m.trace.steps.map(s => s.status === 'running' ? { ...s, status: 'error' } : s) } : undefined } : m),
+            .map(m => {
+              if (m.status !== 'pending') return m;
+              if (m.runId && m.runId === c.activeRunId) return { ...m, runPhase: 'reconnecting' };
+              return { ...m, status: 'error', error: m.runId || m.clientRequestId ? checkingRunMessage : '上次请求已中断，你可以重试。' };
+            }),
         }));
       if (conversations.length) {
         return { userId, conversations, activeId: conversations.some(c => c.id === stored.activeId) ? stored.activeId : conversations[0].id };

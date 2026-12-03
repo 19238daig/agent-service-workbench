@@ -2,7 +2,7 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Boolean, text, JSON, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, text, JSON, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric, String, Text, UniqueConstraint
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -196,6 +196,7 @@ class ChatSession(Base):
     title: Mapped[str]=mapped_column(String(200),default='新对话')
     status: Mapped[str]=mapped_column(String(16),default='active')
     graph_version: Mapped[str]=mapped_column(String(64),default='four-agents-v1')
+    task_protocol: Mapped[str | None]=mapped_column(String(32),nullable=True)
     thread_id: Mapped[str | None]=mapped_column(String(128),nullable=True)
     active_run_id: Mapped[str | None]=mapped_column(String(32),nullable=True)
     next_sequence: Mapped[int]=mapped_column(Integer,default=1)
@@ -598,6 +599,48 @@ class RunEvent(Base):
     payload: Mapped[dict]=mapped_column(JSON)
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
     __table_args__=(CheckConstraint('sequence >= 1',name='ck_run_event_sequence'),)
+
+
+class ModelBudgetAttempt(Base):
+    __tablename__ = 'model_budget_attempts'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    turn_id: Mapped[str] = mapped_column(ForeignKey('chat_turns.id', ondelete='CASCADE'))
+    run_id: Mapped[str] = mapped_column(ForeignKey('execution_runs.id', ondelete='CASCADE'))
+    state: Mapped[str] = mapped_column(String(16))
+    estimate_basis: Mapped[str] = mapped_column(String(32))
+    estimated_input: Mapped[int]
+    output_limit: Mapped[int]
+    charged_tokens: Mapped[int] = mapped_column(BigInteger)
+    overage_tokens: Mapped[int] = mapped_column(BigInteger, default=0)
+    reported_input: Mapped[int | None] = mapped_column(BigInteger)
+    reported_output: Mapped[int | None] = mapped_column(BigInteger)
+    reported_total: Mapped[int | None] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (
+        CheckConstraint("state IN ('reserved','dispatched','settled','unverified','released')", name='ck_budget_attempt_state'),
+        CheckConstraint('estimated_input > 0 AND output_limit > 0 AND charged_tokens >= 0 AND overage_tokens >= 0', name='ck_budget_attempt_usage'),
+        Index('ix_budget_attempt_turn', 'turn_id'), Index('ix_budget_attempt_run', 'run_id'),
+    )
+
+
+class ToolCallRecord(Base):
+    __tablename__ = 'tool_call_records'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(32))
+    run_id: Mapped[str | None] = mapped_column(ForeignKey('execution_runs.id', ondelete='SET NULL'))
+    action_id: Mapped[str | None] = mapped_column(String(64))
+    operation: Mapped[str] = mapped_column(String(32))
+    phase: Mapped[str] = mapped_column(String(16))
+    outcome: Mapped[str] = mapped_column(String(16))
+    reason_code: Mapped[str | None] = mapped_column(String(64))
+    duration_ms: Mapped[Decimal] = mapped_column(Numeric(14, 3))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (
+        CheckConstraint("phase IN ('read','preflight','execution')", name='ck_tool_call_phase'),
+        CheckConstraint("outcome IN ('hit','empty','validated','denied','failed','committed','replayed')", name='ck_tool_call_outcome'),
+        Index('ix_tool_call_recent', 'created_at'), Index('ix_tool_call_run', 'run_id'),
+    )
 
 
 class KnowledgeAdminEvent(Base):

@@ -60,6 +60,9 @@ services:
       FOUNDATION_AUTO_START: 'false'
       JOB_WORKER_AUTO_START: 'false'
       RUN_EXECUTOR_ENABLED: ${DELIVERY_RUN_EXECUTOR_ENABLED:-true}
+      RUN_MAX_ACTIVE_PER_USER: ${RUN_MAX_ACTIVE_PER_USER:-2}
+      RUN_MAX_QUEUED: ${RUN_MAX_QUEUED:-8}
+      RUN_MAX_QUEUE_SECONDS: ${RUN_MAX_QUEUE_SECONDS:-60}
       OTEL_EXPORTER_OTLP_ENDPOINT: ''
     ports: ['127.0.0.1:${DELIVERY_APP_PORT:-18000}:8000']
     extra_hosts: ['host.docker.internal:host-gateway']

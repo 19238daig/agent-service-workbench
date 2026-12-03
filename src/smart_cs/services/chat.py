@@ -5,8 +5,9 @@ from uuid import uuid4
 from langchain_core.messages import HumanMessage
 from smart_cs.schemas.chat import ChatResponse
 from smart_cs.schemas.identity import IdentityContext
+from smart_cs.schemas.tasks import PROTOCOL
 from smart_cs.services.identity import local_identity
-from smart_cs.schemas.errors import classify_failure
+from smart_cs.schemas.errors import ApplicationError, classify_failure
 from smart_cs.observability.context import RunObservation,correlation,run_context,usage_summary
 from smart_cs.workflow import NODE_IDS,ROLES,node_summary,workflow_profile
 
@@ -30,6 +31,8 @@ class PreparedRun:
     durable: bool=False
     attempt_token: str=''
     terminal_event: dict|None=None
+    release_evidence: dict|None=None
+    task_protocol: str=PROTOCOL
 
 
 class ChatService:
@@ -41,10 +44,17 @@ class ChatService:
         ids=correlation();ids.run_id=uuid4().hex
         return PreparedRun(identity or local_identity(request.user_id),session_id or request.session_id or str(uuid4()),ids,ids.run_id)
 
+    async def review_revised_policy(self, state):
+        from smart_cs.services.compliance import SAFE_BLOCK, candidate_text, release_allowed
+        updated = await self.workflow.review_revised_content(state)
+        allowed = updated.get('compliance_passed') and release_allowed(updated)
+        return {**updated, 'compliance_passed': bool(allowed),
+                'final_response': candidate_text(updated) if allowed else SAFE_BLOCK}
+
     async def events(self,request,prepared):
         started=perf_counter();trace=[];starts={};open_nodes={}
         session_id=prepared.session_id;ids=prepared.ids
-        observation=RunObservation(prepared.run_id,ids.request_id,ids.trace_id)
+        observation=RunObservation(prepared.run_id,ids.request_id,ids.trace_id,durable_budget=prepared.durable)
         if prepared.durable:
             from smart_cs.durable.store import EventStore
             observation.sink=EventStore(self.conversations.database).model_call
@@ -55,7 +65,8 @@ class ChatService:
         saver_token=active_saver.set(prepared.execution_saver)
         binding={'identity_context':prepared.identity.model_dump(exclude={'auth_session_id'}),'user_id':prepared.identity.subject_id,
             'session_id':session_id,'run_id':prepared.run_id,'request_id':ids.request_id,'trace_id':ids.trace_id,'turn_id':prepared.turn_id,
-            'business_context_fingerprint':prepared.context_hash,'user_message_id':prepared.user_message_id}
+            'business_context_fingerprint':prepared.context_hash,'user_message_id':prepared.user_message_id,
+            'task_protocol':prepared.task_protocol}
         binding_token=execution_binding.set(binding)
         record={'run_id':prepared.run_id,'request_id':ids.request_id,'trace_id':ids.trace_id,
             'session_id':session_id,'identity':prepared.identity.model_dump(),'status':'running',
@@ -122,14 +133,12 @@ class ChatService:
                 if not isinstance(result,dict) or not result.get('final_response'):raise RuntimeError('Missing workflow result')
                 if prepared.persistent and (getattr(self.workflow,'config',None) or {}).get('metadata',{}).get('protected_execution_protocol')=='action-execution-v1':
                     from smart_cs.services.execution import ActionExecutionService
-                    from smart_cs.schemas.errors import ApplicationError
                     committed=await ActionExecutionService(self.conversations.database).for_turn(prepared.identity,prepared.turn_id)
                     if (result.get('action_execution') or None)!=committed:
                         raise ApplicationError('EXECUTION_BINDING_CHANGED','请查询已提交的动作结果，本轮回复尚未完成。',409)
                 if (getattr(self.workflow,'config',None) or {}).get('metadata',{}).get('review_protocol')=='dual-review-v1' and result.get('compliance_passed'):
                     from smart_cs.services.compliance import release_allowed,candidate_text
                     if not release_allowed(result) or result['final_response']!=candidate_text(result):
-                        from smart_cs.schemas.errors import ApplicationError
                         raise ApplicationError('CONTENT_REVIEW_BINDING_CHANGED','待发内容或审查绑定已变化，本轮未发布。',409)
                     plan=result.get('action_plan')
                     if plan and not plan.get('read_only') and self.conversations is not None and not result.get('action_execution'):
@@ -146,13 +155,12 @@ class ChatService:
                         if result.get('action_request',{}).get('status')=='ready':
                             from smart_cs.services.approvals import ApprovalService
                             await ApprovalService(db).resume_check(prepared.identity,result['action_request']['action_id'])
-                evidence=result.get('knowledge_evidence',{})
-                if result.get('compliance_passed') and evidence.get('protocol')=='grounded-rag-v1' and evidence.get('citations'):
-                    # Review may take time; validate again just before release,
-                    # including replay of a completed private checkpoint.
-                    from smart_cs.retrieval.dense import DenseRetriever
-                    if self.conversations is None:raise RuntimeError('Verified citations require the database runtime')
-                    await DenseRetriever(self.conversations.database).revalidate_citations(evidence['citations'],prepared.identity)
+                if result.get('compliance_passed') and (self.conversations or result.get('knowledge_evidence',{}).get('citations')):
+                    from smart_cs.retrieval.release import release_state
+                    checked=await release_state(result,getattr(self.conversations,'database',None),prepared.identity)
+                    if checked is not result:
+                        result=await self.review_revised_policy(checked)
+                        waiting_approval=bool(waiting_approval and result.get('action_request'))
             except Exception as error:
                 code,status,message=classify_failure(error)
                 for key,name in open_nodes.items():
@@ -167,23 +175,40 @@ class ChatService:
                 await finish('failed',code)
                 yield {**prepared.terminal_event,'duration_ms':record['duration_ms']};return
             from smart_cs.schemas.tasks import public_plan
-            response=ChatResponse(response=result['final_response'],session_id=session_id,intent=result.get('intent','unknown'),
-                compliance_passed=result.get('compliance_passed',True),classification=result.get('intent_details',{}),
-                agent_steps=result.get('agent_steps',[]),agent_models=result.get('agent_models',{}),execution_trace=trace,
-                duration_ms=round((perf_counter()-started)*1000,1),
-                citations=result.get('knowledge_evidence',{}).get('citations',[]) if result.get('compliance_passed') else [],
-                knowledge_result={k:result.get('knowledge_evidence',{}).get(k) for k in ['status','reason_code','support_check','protocol']}
-                    if result.get('compliance_passed') and result.get('knowledge_evidence') else {},
-                action_plan=result.get('action_plan',{}) if result.get('compliance_passed') else {},
-                action_review=result.get('action_review',{}),content_review=result.get('content_review',{}),
-                action_request=result.get('action_request',{}) if result.get('compliance_passed') or result.get('action_execution') else {},
-                action_execution=result.get('action_execution',{}),
-                task_plan=public_plan(result.get('task_plan')),memory_trace=result.get('memory_trace',{}),
-                request_id=ids.request_id,trace_id=ids.trace_id,run_id=prepared.run_id,recording_status=self.repository.backend,
-                turn_id=prepared.turn_id,graph_version=GRAPH_VERSION if prepared.persistent else '',
-                persistence=self.conversations.store.backend if prepared.persistent else '')
-            if not prepared.persistent:await self.memory.add_message(session_id,'assistant',response.response)
-            await finish('waiting_approval' if waiting_approval else 'succeeded' if response.compliance_passed else 'blocked',response=response)
+            def public_response(result):
+                return ChatResponse(response=result['final_response'],session_id=session_id,intent=result.get('intent','unknown'),
+                    compliance_passed=result.get('compliance_passed',True),classification=result.get('intent_details',{}),
+                    agent_steps=result.get('agent_steps',[]),agent_models=result.get('agent_models',{}),execution_trace=trace,
+                    duration_ms=round((perf_counter()-started)*1000,1),
+                    citations=result.get('knowledge_evidence',{}).get('citations',[]) if result.get('compliance_passed') else [],
+                    knowledge_result={k:result.get('knowledge_evidence',{}).get(k) for k in ['status','reason_code','support_check','protocol']}
+                        if result.get('compliance_passed') and result.get('knowledge_evidence') else {},
+                    action_plan=result.get('action_plan',{}) if result.get('compliance_passed') else {},
+                    action_review=result.get('action_review',{}),content_review=result.get('content_review',{}),
+                    action_request=result.get('action_request',{}) if result.get('compliance_passed') or result.get('action_execution') else {},
+                    action_execution=result.get('action_execution',{}),
+                    task_plan={} if result.get('memory_handled') else public_plan(result.get('task_plan')),
+                    memory_trace=result.get('memory_trace',{}),
+                    request_id=ids.request_id,trace_id=ids.trace_id,run_id=prepared.run_id,recording_status=self.repository.backend,
+                    turn_id=prepared.turn_id,graph_version=GRAPH_VERSION if prepared.persistent else '',
+                    persistence=self.conversations.store.backend if prepared.persistent else '')
+            response=public_response(result)
+            if not prepared.persistent:
+                await self.memory.add_message(session_id,'assistant',response.response)
+            prepared.release_evidence=result.get('knowledge_evidence') or {}
+            try:
+                await finish('waiting_approval' if waiting_approval else 'succeeded' if response.compliance_passed else 'blocked',response=response)
+            except ApplicationError as error:
+                # The final transaction rechecks sources before writing either a
+                # message or a completion event. A stale attempt is rolled back.
+                if not response.citations or not error.code.startswith(('CITATION_', 'INDEX_', 'RETRIEVAL_AUTHORIZATION_', 'ACTIVE_VECTOR_')):
+                    raise
+                from smart_cs.retrieval.release import withdraw_policy
+                from smart_cs.retrieval.evidence import unavailable_reason
+                result=await self.review_revised_policy(withdraw_policy(result,unavailable_reason(error)))
+                response=public_response(result)
+                prepared.release_evidence={}
+                await finish('succeeded' if response.compliance_passed else 'blocked',response=response)
             yield {'type':'complete',**response.model_dump()}
         except (asyncio.CancelledError,GeneratorExit):
             if registered and not finished:

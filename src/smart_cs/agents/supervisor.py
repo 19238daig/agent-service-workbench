@@ -42,6 +42,7 @@ class AgentState(TypedDict):
     action_request: dict[str, Any]
     action_execution: dict[str, Any]
     task_plan: dict[str, Any]
+    task_protocol: str
     task_proposal: dict[str, Any]
     task_result: dict[str, Any]
     business_context_fingerprint: str
@@ -55,6 +56,7 @@ class AgentState(TypedDict):
     memory_context: dict[str, Any]
     memory_trace: dict[str, Any]
     memory_handled: bool
+    resource_references: dict[str, Any]
 
 
 class SupervisorNode:
@@ -126,10 +128,11 @@ def create_supervisor_graph(
     """Classify → dispatch → handle → review → synthesize, with per-session checkpoints."""
     models = build_agent_models(default_model=llm, overrides=agent_llms)
     supervisor = SupervisorNode(working_memory or WorkingMemory())
-    intent_router = IntentRouterAgent(models["intent_router"])
+    intent_router = IntentRouterAgent(models["intent_router"], getattr(execution_service, 'database', None))
     knowledge = KnowledgeRAGAgent(models["knowledge_rag"], long_term_memory)
     tickets = TicketHandlerAgent(models["ticket_handler"], ticket_store=ticket_store,order_service=order_service,tool_service=tool_service)
-    compliance = ComplianceCheckerAgent(models["compliance_checker"],tool_service=tool_service,execution_service=execution_service)
+    compliance = ComplianceCheckerAgent(models["compliance_checker"],tool_service=tool_service,execution_service=execution_service,
+        evidence_database=getattr(long_term_memory,'database',None) or getattr(execution_service,'database',None))
 
     from smart_cs.services.tasks import TaskOrchestrator
     orchestrator=TaskOrchestrator(tool_service,models['ticket_handler']) if tool_service is not None and execution_service is not None else None
@@ -154,9 +157,9 @@ def create_supervisor_graph(
         return await tickets.process(state)
     async def knowledge_process(state):
         if orchestrator is not None and state.get('task_plan'):
-            from smart_cs.services.tasks import policy_query
+            from smart_cs.services.tasks import task_policy_query
             from langchain_core.messages import HumanMessage
-            focused={**state,'messages':[HumanMessage(content=policy_query(state['task_plan']['goal']))]}
+            focused={**state,'messages':[HumanMessage(content=task_policy_query(state['task_plan']))]}
             result=await knowledge.process(focused)
             return {**result,'messages':state.get('messages',[])}
         return await knowledge.process(state)
@@ -176,6 +179,8 @@ def create_supervisor_graph(
             return route_to_agent(state)
         kinds=(state.get('task_proposal') or {}).get('tasks') or []
         use_tasks=len(kinds)>1 or any(k in {'ticket_create','ticket_transition'} for k in kinds)
+        if state.get('task_protocol')=='finite-tasks-v2' and any(k in {'ticket_list','ticket_events'} for k in kinds):
+            use_tasks=True
         return 'task_initialize' if orchestrator is not None and (use_tasks or (state.get('task_plan') or {}).get('status')=='needs_information') else route_to_agent(state)
     graph.add_conditional_edges("supervisor_route", dispatch_route, {
         "knowledge_rag": "knowledge_rag", "ticket_handler": "ticket_handler", "compliance_check": "compliance_check",
@@ -221,11 +226,15 @@ def create_supervisor_graph(
     model_settings={role:{'model':str(getattr(model,'model_name',None) or type(model).__name__),
         'endpoint':str(getattr(model,'openai_api_base',None) or ''),'temperature':getattr(model,'temperature',None),
         'max_tokens':getattr(model,'max_tokens',None),'timeout':getattr(model,'request_timeout',None)} for role,model in models.items()}
-    return compiled.with_config(recursion_limit=64,metadata={'graph_version':GRAPH_VERSION,'workflow_model_fingerprint':digest(model_settings),
+    compiled = compiled.with_config(recursion_limit=64,metadata={'graph_version':GRAPH_VERSION,'workflow_model_fingerprint':digest(model_settings),
         'review_protocol':'dual-review-v1' if tool_service is not None else 'legacy_demo',
         'protected_execution_protocol':'action-execution-v1' if execution_service is not None else None,
         'task_protocol':'finite-tasks-v1' if orchestrator is not None else None,
+        'task_protocols':['finite-tasks-v1','finite-tasks-v2'] if orchestrator is not None else [],
         'agent_writes_enabled':True if execution_service is not None else False if tool_service is not None else getattr(ticket_store,'agent_writes_enabled',True),"workflow_models": {
         role: str(getattr(model, "model_name", None) or type(model).__name__)
         for role, model in models.items()
     }})
+    # Final release can require a second review if policy changed during the first.
+    compiled.review_revised_content = compliance.process_strict
+    return compiled

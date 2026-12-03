@@ -18,7 +18,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
 import WorkflowPanel, { WorkflowOverview } from './WorkflowPanel';
-import { streamChat, subscribeRun, RunFailure, defaultNodes, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
+import { findRunByRequest, streamChat, subscribeRun, RunFailure, defaultNodes, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
 import { useTheme } from './ui/theme';
 
 const topics = [
@@ -28,11 +28,30 @@ const topics = [
 ];
 const intentNames: Record<string, string> = { knowledge_rag: '知识答复', ticket_handler: '工单服务', compliance_checker: '内容审查' };
 
-function PendingReply({ trace }: { trace?: Trace }) {
+function PendingReply({ trace, phase }: { trace?: Trace; phase?: Message['runPhase'] }) {
   const [longWait, setLongWait] = useState(false);
   useEffect(() => { const timer = setTimeout(() => setLongWait(true), 15000); return () => clearTimeout(timer); }, []);
   const running = trace?.steps.find(s => s.status === 'running');
-  return <div className="pending-reply" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span><span>{running ? `${defaultNodes.find(n => n.id === running.node)?.label || '工作流'}正在执行…` : longWait ? '仍在处理你的问题，请稍候…' : '正在等待执行事件…'}</span></div>;
+  const label = phase === 'submitting' ? '正在提交请求…'
+    : phase === 'queued' ? '已受理，正在排队…'
+    : phase === 'reconnecting' ? '正在重新连接本轮处理…'
+    : running ? `${defaultNodes.find(n => n.id === running.node)?.label || '工作流'}正在执行…`
+    : longWait ? '仍在处理你的问题，请稍候…' : '正在处理你的问题…';
+  return <div className="pending-reply" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span><span>{label}</span></div>;
+}
+
+function FailedReply({ message, disabled, onRetry }: { message: Message; disabled: boolean; onRetry: () => void }) {
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    const remaining = (message.retryAt ?? 0) - Date.now();
+    setWaiting(remaining > 0);
+    if (remaining <= 0) return;
+    const timer = setTimeout(() => setWaiting(false), remaining);
+    return () => clearTimeout(timer);
+  }, [message.retryAt]);
+  return <div className="message-error" role="alert"><p>{message.error}</p>
+    <button onClick={onRetry} disabled={disabled || waiting}><RefreshCw size={14} aria-hidden="true" />{message.errorCode === 'RUN_QUEUE_EXPIRED' ? '重新排队' : '重试'}</button>
+  </div>;
 }
 
 export default function App({ user }: { user: User }) {
@@ -229,7 +248,9 @@ export default function App({ user }: { user: User }) {
         persistence: event.persistence || c.persistence, canResume: false, canContinue: false, expired: false } : {}),
       messages: c.messages.map(m => {
         if (m.id !== replyId) return m;
-        const result = { ...m, runId: event.run_id || m.runId, lastEventId: event.event_id ?? m.lastEventId };
+        const phase = event.type === 'queued' ? 'queued' : event.type === 'reconnecting' ? 'reconnecting'
+          : ['running', 'node_start', 'node_end', 'model_call_started', 'model_call_finished'].includes(event.type) ? 'running' : m.runPhase;
+        const result: Message = { ...m, runId: event.run_id || m.runId, lastEventId: event.event_id ?? m.lastEventId, runPhase: phase };
         if ((event.type !== 'node_start' && event.type !== 'node_end') || !event.node) return result;
         const steps = m.trace?.steps || [];
         const step: Step = { node: event.node, model: event.model, elapsed_ms: event.elapsed_ms,
@@ -254,23 +275,24 @@ export default function App({ user }: { user: User }) {
 
   const failRun = useCallback((conversationId: string, replyId: string, error: unknown) => {
     const reason = error instanceof Error ? error.message : '连接暂时不可用，请刷新历史查询已有运行。';
+    const failure = error instanceof RunFailure ? error : undefined;
+    const canReconnect = failure?.code === 'SUBSCRIPTION_DISCONNECTED' || failure?.code === 'RUN_UNAVAILABLE';
     updateConversation(conversationId, c => ({ ...c,
-      activeRunId: error instanceof RunFailure && !['SUBSCRIPTION_DISCONNECTED', 'RUN_UNAVAILABLE'].includes(error.code) ? undefined : c.activeRunId,
-      messages: c.messages.map(m => m.id === replyId ? { ...m, status: 'error', error: reason,
-        trace: m.trace ? { ...m.trace, status: 'error', steps: m.trace.steps.map(x => x.status === 'running' ? { ...x, status: 'error' } : x) } : undefined } : m),
+      activeRunId: canReconnect ? c.activeRunId : undefined,
+      messages: c.messages.map(m => m.id === replyId ? { ...m, status: 'error', error: reason, errorCode: failure?.code, retryAt: failure?.retryAt,
+        trace: canReconnect || !m.trace ? m.trace : { ...m.trace, status: 'error', steps: m.trace.steps.map(x => x.status === 'running' ? { ...x, status: 'error' } : x) } } : m),
     }));
   }, [updateConversation]);
 
   // A reload can happen after SQL accepted the POST but before its response arrived.
   // Look up the saved request key with GET; never re-send it automatically on mount.
-  const missingRun = active.messages.find(m => m.role === 'assistant' && m.clientRequestId && !m.runId && m.status === 'error');
+  const missingRun = active.messages.find(m => m.role === 'assistant' && m.clientRequestId && !m.runId && m.status === 'error' && m.error === checkingRunMessage);
   useEffect(() => {
     if (!missingRun?.clientRequestId) return;
     const controller = new AbortController();
-    void apiFetch(`/api/runs/by-request/${encodeURIComponent(missingRun.clientRequestId)}`, { signal: controller.signal, cache: 'no-store' })
-      .then(r => { if (r.status === 404) return { notFound: true };if (!r.ok) throw new Error('查询失败');return r.json(); }).then(row => {
-        if (!row || controller.signal.aborted) return;
-        if (row.notFound) {
+    void findRunByRequest(missingRun.clientRequestId, controller.signal).then(row => {
+        if (controller.signal.aborted) return;
+        if (!row) {
           updateConversation(active.id, c => ({ ...c, messages: c.messages.map(m =>
             m.id === missingRun.id && m.status === 'error' && m.error === checkingRunMessage
               ? { ...m, error: '未找到已提交的运行，可点击重试发送原请求。' } : m) }));
@@ -281,7 +303,8 @@ export default function App({ user }: { user: User }) {
             !m.runId && m.clientRequestId === missingRun.clientRequestId);
           if (!stillMissing || pending.current.has(c.id)) return c;
           return { ...c, sessionId: row.session_id, activeRunId: row.run_id, expired: false,
-            messages: c.messages.map(m => m.id === missingRun.id ? { ...m, runId: row.run_id, status: 'pending', error: undefined, trace: { status: 'running', steps: [] } } : m) };
+            messages: c.messages.map(m => m.id === missingRun.id ? { ...m, runId: row.run_id, status: 'pending', error: undefined,
+              runPhase: row.status === 'queued' ? 'queued' : 'reconnecting', trace: { status: 'running', steps: [] } } : m) };
         });
       }).catch(() => { /* Keep the original error and its retry action. */ });
     return () => controller.abort();
@@ -293,7 +316,7 @@ export default function App({ user }: { user: User }) {
     if (!activeRunId || !restoredReply || pending.current.has(id)) return;
     const controller = new AbortController();const replyId = restoredReply.id;
     pending.current.add(id);
-    void subscribeRun(activeRunId, event => { if (!controller.signal.aborted) receiveRunEvent(id, replyId, event); }, controller.signal)
+    void subscribeRun(activeRunId, event => { if (!controller.signal.aborted) receiveRunEvent(id, replyId, event); }, controller.signal, restoredReply.lastEventId)
       .then(data => { if (!controller.signal.aborted) finishRun(id, replyId, data); })
       .catch(error => { if (!controller.signal.aborted) failRun(id, replyId, error); })
       .finally(() => {
@@ -327,33 +350,46 @@ export default function App({ user }: { user: User }) {
   async function sendMessage(retry?: Message, resume = false, options?: { content?: string; clientRequestId?: string }) {
     const conversation = active;
     if (pending.current.has(conversation.id)) return;
+    if (retry?.retryAt && retry.retryAt > Date.now()) return;
     let attach: string | undefined;
-    if (retry?.runId) {
+    const retryingSubmission = !!(retry?.clientRequestId && !retry.runId);
+    let resumeFromRun = retry?.resumeFromRun;
+    if (retry?.runId && retry.errorCode === 'RUN_QUEUE_EXPIRED') {
+      resume = true;
+      resumeFromRun = retry.runId;
+    } else if (retry?.runId) {
       try {
         const response = await apiFetch(`/api/runs/${encodeURIComponent(retry.runId)}`, { cache: 'no-store' });
         if (!response.ok) throw new Error('暂时无法查询原运行，请刷新历史。');
         const row = await response.json();
-        if (['queued', 'running', 'cancel_requested', 'succeeded', 'blocked'].includes(row.run_status || row.status)) attach = retry.runId;
-        else resume = true; // This is an explicit user recovery action, not a reconnect.
+        if (['queued', 'running', 'cancel_requested', 'succeeded', 'blocked', 'waiting_approval'].includes(row.run_status || row.status)) attach = retry.runId;
+        else { resume = true; resumeFromRun = retry.runId; }
       } catch (error) { setToast(error instanceof Error ? error.message : '暂时无法查询运行。');return; }
-    } else resume = resume || !!(retry && conversation.persistence && conversation.sessionId && !conversation.expired && !retry.clientRequestId);
+    } else if (retryingSubmission) resume = retry?.requestKind === 'resume';
+    else resume = resume || !!(retry && conversation.persistence && conversation.sessionId && !conversation.expired && !retry.clientRequestId);
     if (!resume && !attach && conversation.canResume) { setToast('请先恢复上轮处理，或新建对话。');return; }
     const previous = resume ? [...conversation.messages].reverse().find(m => m.role === 'user') : retry && conversation.messages.find(m => m.id === retry.replyTo);
     const content = (options?.content ?? previous?.content ?? conversation.draft).trim();
     if (!content || connection !== 'online' || pending.current.has(conversation.id)) return;
     pending.current.add(conversation.id);
     const userId = previous?.id ?? uid();const replyId = retry?.id ?? uid();
-    const clientRequestId = options?.clientRequestId || (resume ? uid() : retry?.clientRequestId || replyId);
-    const requestSessionId = !resume && retry?.requestSessionId !== undefined ? retry.requestSessionId : conversation.expired ? null : conversation.sessionId ?? null;
+    const clientRequestId = options?.clientRequestId || (retryingSubmission || attach ? retry?.clientRequestId : undefined) || (resume ? uid() : replyId);
+    const requestSessionId = retryingSubmission && retry?.requestSessionId !== undefined ? retry.requestSessionId : conversation.expired ? null : conversation.sessionId ?? null;
     setSelectedReply(replyId);
-    const initialTrace: Trace = { status: 'running', steps: [] };
+    const initialTrace: Trace = attach && retry?.trace ? retry.trace : { status: 'running', steps: [] };
+    const nextReply: Message = { id: replyId, role: 'assistant', content: '', status: 'pending', replyTo: userId,
+      trace: initialTrace, clientRequestId, requestSessionId, requestKind: resume ? 'resume' : 'new', resumeFromRun,
+      runPhase: attach ? 'reconnecting' : 'submitting', runId: attach, lastEventId: attach ? retry?.lastEventId : undefined };
     updateConversation(conversation.id, c => ({ ...c, actionRequest: resume ? c.actionRequest : undefined, draft: retry ? c.draft : '', title: c.messages.length ? c.title : content.slice(0, 24), updatedAt: Date.now(),
-      messages: retry ? c.messages.map(m => m.id === replyId ? { ...m, content: '', error: undefined, status: 'pending', trace: initialTrace, clientRequestId, requestSessionId } : m)
-        : [...c.messages, ...(!resume ? [{ id: userId, role: 'user' as const, content }] : []), { id: replyId, role: 'assistant', content: '', status: 'pending', replyTo: userId, trace: initialTrace, clientRequestId, requestSessionId }],
+      activeRunId: attach,
+      messages: retry ? c.messages.map(m => m.id === replyId ? nextReply : m)
+        : [...c.messages, ...(!resume ? [{ id: userId, role: 'user' as const, content }] : []), nextReply],
     }));
     try {
       const receive = (event: WorkflowEvent) => receiveRunEvent(conversation.id, replyId, event);
-      const data = attach ? await subscribeRun(attach, receive) : await streamChat(resume ? { client_request_id: clientRequestId } : { message: content, session_id: requestSessionId, client_request_id: clientRequestId }, receive, resume ? conversation.sessionId : undefined);
+      const data = attach ? await subscribeRun(attach, receive, undefined, retry?.lastEventId)
+        : await streamChat(resume ? { client_request_id: clientRequestId } : { message: content, session_id: requestSessionId, client_request_id: clientRequestId },
+          receive, resume ? requestSessionId ?? undefined : undefined, resumeFromRun);
       finishRun(conversation.id, replyId, data);void checkConnection();
     } catch (error) { failRun(conversation.id, replyId, error); }
     finally {
@@ -455,7 +491,7 @@ export default function App({ user }: { user: User }) {
           {active.messages.map(message => <article key={message.id} className={`message message-${message.role}`} aria-label={message.role === 'user' ? '你的消息' : '客服回复'}>
             <div className="message-avatar" aria-hidden="true">{message.role === 'assistant' ? <Headphones size={19} /> : <UserRound size={18} />}</div>
             <div className="message-content"><div className="message-byline"><strong>{message.role === 'user' ? '你' : '智能客服'}</strong>{message.intent && <span>{intentNames[message.intent] || '客服答复'}</span>}</div>
-              {message.status === 'pending' ? <PendingReply trace={message.trace} /> : message.status === 'error' ? <div className="message-error" role="alert"><p>{message.error}</p><button onClick={() => void sendMessage(message)} disabled={isPending || connection !== 'online'}><RefreshCw size={14} aria-hidden="true" />重试</button></div>
+              {message.status === 'pending' ? <PendingReply trace={message.trace} phase={message.runPhase} /> : message.status === 'error' ? <FailedReply message={message} onRetry={() => void sendMessage(message)} disabled={isPending || connection !== 'online'} />
                 : <div className={`message-text ${message.role === 'assistant' ? 'markdown-body' : ''}`}>{message.role === 'assistant' ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener">{children}</a>, img: ({ alt }) => <span>[{alt || '图片'}]</span> }}>{message.content}</ReactMarkdown> : message.content}</div>}
               {message.role === 'assistant' && message.reviewed && message.status === 'done' && Array.isArray(message.citations) && message.citations.some(c => safeCitationUrl(c.url)) && <div className="source-citations" aria-label="知识来源"><span>参考原文件</span>{message.citations.filter(c => safeCitationUrl(c.url)).map(c => <button key={c.number} type="button" onClick={() => { void openSource(c.url); }} title={`${c.heading || ''} · ${c.version || ''}`}>[{c.number}] {c.source}{c.page ? ` · 第 ${c.page} 页` : c.heading ? ` · ${c.heading}` : ' · HTML'}</button>)}</div>}
               {message.role === 'assistant' && message.reviewed && message.status === 'done' && message.citations?.map(c => <CitationBlock key={c.number} citation={c} />)}
@@ -468,7 +504,7 @@ export default function App({ user }: { user: User }) {
         </div>}
       </div>
       {active.actionRequest?.action_id && !isPending && <div className="chat-action"><ActionCard key={active.actionRequest.action_id} actionId={active.actionRequest.action_id} onContinue={continueAction} /></div>}
-      {active.canResume && !active.actionRequest?.action_id && !isPending && <div className="recovery-notice" role="status"><span>上轮处理尚未完成，可从已保存的进度继续。</span><button onClick={() => void sendMessage(undefined, true)} disabled={connection !== 'online'}><RefreshCw size={14} />恢复上轮处理</button><button onClick={createConversation}>新建对话</button></div>}
+      {active.canResume && !active.actionRequest?.action_id && !isPending && !active.messages.some(m => m.status === 'error' && (m.errorCode === 'RUN_QUEUE_EXPIRED' || m.requestKind === 'resume' && !m.runId)) && <div className="recovery-notice" role="status"><span>上轮处理尚未完成，可从已保存的进度继续。</span><button onClick={() => void sendMessage(undefined, true)} disabled={connection !== 'online'}><RefreshCw size={14} />恢复上轮处理</button><button onClick={createConversation}>新建对话</button></div>}
       <div className="composer-area"><div className={`composer ${isPending ? 'composer-busy' : ''}`}><form onSubmit={e => { e.preventDefault(); submitMessage(); }}>
         <label className="sr-only" htmlFor="message-input">输入消息</label>
         <textarea id="message-input" ref={inputRef} rows={1} maxLength={8000} placeholder={isPending ? '可以先写下你的下一个问题…' : '输入你的问题，例如：我想了解退款政策…'} value={active.draft} onChange={e => updateConversation(active.id, c => ({ ...c, draft: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); submitMessage(); } }} aria-describedby="composer-hint" />

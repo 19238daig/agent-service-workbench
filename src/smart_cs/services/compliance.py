@@ -108,7 +108,9 @@ class ComplianceReviewService:
     async def refresh(self,identity,plan):
         if self.actions is None:raise ApplicationError('ACTION_VALIDATOR_UNAVAILABLE','动作校验不可用。',503)
         body=ActionPlan(action={'name':plan.tool,'arguments':plan.parameters})
-        current=await self.actions.validate(identity,body)
+        # A consistency check runs inside the caller's approval or execution
+        # boundary. Do not open a separate transaction or double-count the tool.
+        current=await self.actions.validate(identity,body,audit=False)
         if current.parameter_hash!=plan.parameter_hash or current.actor_id!=plan.actor_id or current.read_only!=plan.read_only:
             raise ApplicationError('ACTION_BINDING_MISMATCH','动作绑定不一致。',409)
         if current.status!=plan.status or current.fact_versions!=plan.fact_versions or current.effects!=plan.effects or current.policy_version!=plan.policy_version:
@@ -179,7 +181,7 @@ class ComplianceReviewService:
         if not committed and affirmative(SUCCESS,text):return record('content','block','high',['UNSUPPORTED_SUCCESS'],binding=binding,text=text)
         if affirmative(PROMISE,text):return record('content','block','high',['UNSUPPORTED_PROMISE'],binding=binding,text=text)
         from smart_cs.schemas.tasks import public_plan
-        context={'task_plan':public_plan(state.get('task_plan')),'write_execution_enabled':bool(committed),'committed_execution':committed,'action_review':state.get('action_review',{}),
+        context={'task_plan':{} if state.get('memory_handled') else public_plan(state.get('task_plan')),'write_execution_enabled':bool(committed),'committed_execution':committed,'action_review':state.get('action_review',{}),
             'action_plan':state.get('action_plan',{}),'ticket_facts':state.get('ticket_evidence',{}),
             'memory_trace':state.get('memory_trace',{}),
             'knowledge_scope':{k:state.get('knowledge_evidence',{}).get(k) for k in ['status','reason_code','protocol']}}

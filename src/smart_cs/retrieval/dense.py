@@ -1,12 +1,14 @@
 """Exact pgvector search: authorization/version filters precede ORDER BY/LIMIT."""
 import hashlib
 import math
+from contextlib import nullcontext
 from sqlalchemy import select,text
 from pydantic import ValidationError
 from smart_cs.db.models import KnowledgeDocument,KnowledgeChunk,KnowledgeEmbedding,RetrievalIndex,RetrievalIndexDocument,KnowledgeIngestion
 from smart_cs.retrieval.embedding import EmbeddingAdapter
 from smart_cs.retrieval.indexes import PROTOCOL,digest,document_state,chunk_state
 from smart_cs.retrieval.policy import COLLECTIONS,business_date,current_document_ids
+from smart_cs.retrieval.evidence import metadata, validate_citation
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.schemas.retrieval import RetrievalRequest
 
@@ -43,14 +45,8 @@ class DenseRetriever:
     @staticmethod
     def serialize(chunk,document,index,distance):
         if not math.isfinite(float(distance)):raise ApplicationError('INDEX_VECTOR_INVALID','索引向量无效，请核实并重建。',503)
-        meta=document.metadata_json or {}
         return {'id':chunk.id,'content':chunk.content,'source':document.source,'score':1-float(distance),
-            'metadata':{'document_id':document.id,'version':document.version,'page':chunk.source_page,'heading':chunk.heading,
-                'artifact_sha256':document.content_hash,
-                'anchor':chunk.anchor,'kind':chunk.kind,'locator':chunk.locator,'index_id':index.id,'collection':document.domain,
-                'effective_from':document.effective_from,'effective_until':document.effective_until,
-                'source_url':meta.get('source_url') or meta.get('url'),
-                'url':f'/api/knowledge/documents/{document.id}/file'+(f'#page={chunk.source_page}' if chunk.source_page else '')},
+            'metadata':metadata(chunk,document,index.id),
             'retrieval_models':index.model_identity}
 
     async def search(self,query,top_k=20,*,identity=None,collections=COLLECTIONS):
@@ -91,10 +87,10 @@ class DenseRetriever:
                     raise ApplicationError('RETRIEVAL_AUTHORIZATION_CHANGED','资料授权、版本或索引已变化，请重新检索。',409)
                 self.validate_row(*item)
 
-    async def revalidate_citations(self,citations,identity=None):
+    async def revalidate_citations(self,citations,identity=None,*,session=None):
         """Resolve server-rendered quote anchors again at the final release boundary."""
         if not citations:return
-        async with self.database.sessions() as session:
+        async with (nullcontext(session) if session is not None else self.database.sessions()) as session:
             index=await self.active(session)
             rows=(await session.execute(select(KnowledgeChunk,KnowledgeDocument,RetrievalIndexDocument,KnowledgeIngestion).join(
                 KnowledgeDocument,KnowledgeDocument.id==KnowledgeChunk.document_id).join(RetrievalIndexDocument,
@@ -107,13 +103,4 @@ class DenseRetriever:
                 if item is None:raise ApplicationError('RETRIEVAL_AUTHORIZATION_CHANGED','引用资料已不可用，请重新检索。',409)
                 chunk,document,manifest,receipt=item
                 self.validate_row(*item)
-                expected=self.serialize(chunk,document,index,0)['metadata']
-                if any(citation.get(k)!=expected.get(k) for k in ['document_id','version','page','heading','url','source_url','collection','index_id','artifact_sha256','locator','effective_from','effective_until']) or (
-                    citation.get('source')!=document.source or citation.get('chunk_sha256')!=chunk.content_hash):
-                    raise ApplicationError('CITATION_BINDING_CHANGED','引用版本、切片或定位已变化，请重新检索。',409)
-                quotes=citation.get('quotes')
-                if not isinstance(quotes,list) or not quotes:raise ApplicationError('CITATION_QUOTE_INVALID','引用缺少原文锚点。',409)
-                for quote in quotes:
-                    start,end=quote.get('start'),quote.get('end')
-                    if type(start) is not int or type(end) is not int or not 0<=start<end<=len(chunk.content) or chunk.content[start:end]!=quote.get('text'):
-                        raise ApplicationError('CITATION_QUOTE_INVALID','引用原文与切片不符。',409)
+                validate_citation(citation,chunk,document,index.id)

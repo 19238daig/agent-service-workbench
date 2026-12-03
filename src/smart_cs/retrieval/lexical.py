@@ -21,7 +21,8 @@ class ChineseTokenizer:
     def __init__(self):
         jieba.setLogLevel(logging.WARNING)
         self.engine=jieba.Tokenizer();self.engine.initialize()
-        self.engine.load_userdict(str(RESOURCES/'jieba_userdict_v1.txt'))
+        with (RESOURCES/'jieba_userdict_v1.txt').open('rb') as dictionary:
+            self.engine.load_userdict(dictionary)
         self.stopwords=frozenset((RESOURCES/'stopwords_v1.txt').read_text(encoding='utf-8').split())
         self.identity={'protocol':PROTOCOL,'jieba':importlib.metadata.version('jieba'),'rank_bm25':importlib.metadata.version('rank-bm25'),
             'default_dictionary_sha256':hashlib.sha256((Path(jieba.__file__).parent/'dict.txt').read_bytes()).hexdigest(),

@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select,update,func,or_
 from smart_cs.db.models import Ticket,TicketEvent,User,AuthCredential,Order,utcnow
 from smart_cs.schemas.errors import ApplicationError
+from smart_cs.schemas.tickets import ACTIVE_TICKET_STATUSES
 
 
 def visibility(identity):
@@ -74,9 +75,11 @@ class PostgresTicketRepository:
         async with self.database.sessions() as session:
             return await session.scalar(select(Ticket).where(Ticket.id==ticket_id,visibility(identity)))
 
-    async def list(self,identity,limit=50,offset=0,assigned=False,status=None):
+    async def list(self,identity,limit=50,offset=0,assigned=False,status=None,status_group=None):
         scope=Ticket.assignee_id==identity.subject_id if assigned else Ticket.user_id==identity.subject_id
         conditions=[scope]+([Ticket.status==status] if status else [])
+        if status_group=='active':
+            conditions.append(Ticket.status.in_(ACTIVE_TICKET_STATUSES))
         async with self.database.sessions() as session:
             total=await session.scalar(select(func.count()).select_from(Ticket).where(*conditions))
             rows=(await session.scalars(select(Ticket).where(*conditions).order_by(Ticket.updated_at.desc(),Ticket.id).offset(offset).limit(limit))).all()

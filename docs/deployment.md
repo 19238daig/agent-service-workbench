@@ -28,7 +28,9 @@ docker compose @delivery ps
 Invoke-RestMethod 'http://127.0.0.1:18000/health'
 ```
 
-Agent Memory 对应 Alembic 修订 `0017_agent_memory`。此修订新增事件账本和两张派生表。应用版本回退与数据库恢复应分别处理，恢复数据库前先比对备份时间和当前写入进度。
+当前 Alembic 迁移头为 `0019_usage_and_tool_ledger`。迁移 `0017_agent_memory` 增加记忆账本，`0018_session_task_protocol` 增加会话协议字段，`0019_usage_and_tool_ledger` 增加模型额度与工具审计表。
+
+灰度时可设置 `NEW_SESSION_TASK_PROTOCOL=finite-tasks-v1`，让后续新会话使用旧协议。容器部署需要通过服务环境变量传入该配置。已有 v2 会话由同时支持两种协议的应用继续处理。涉及写入的回退应保留工单回执与审计记录，恢复数据库前先核对备份时间和之后的写入进度。
 
 ## 公网试用
 

@@ -227,8 +227,10 @@ class TicketHandlerAgent:
         last_message, history = latest_user_turn(messages)
         if self.tool_service is not None:
             from smart_cs.agents.action_planner import plan_turn
-            plan,evidence,result=await plan_turn(self.llm,self.tool_service,state,last_message,history)
-            return {**state,'action_plan':plan,'ticket_evidence':evidence,'current_agent':'ticket_handler',
+            from smart_cs.agents.references import scoped_references
+            references = scoped_references(state)
+            plan,evidence,result=await plan_turn(self.llm,self.tool_service,state,last_message,history,references=references)
+            return {**state,'resource_references':references,'action_plan':plan,'ticket_evidence':evidence,'current_agent':'ticket_handler',
                 'agent_steps':append_step(state,'ticket_handler'),'agent_models':record_model(state,'ticket_handler',self.llm),
                 'sub_results':{**state.get('sub_results',{}),'ticket_handler':result}}
         details = state.get("intent_details", {})

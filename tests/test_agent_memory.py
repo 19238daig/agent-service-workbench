@@ -77,22 +77,37 @@ class AgentMemoryTests(IsolatedAsyncioTestCase):
             await record_result(s, old, 'completed', reply, 'old-message')
             await change_profile(s, self.owner, 'follow_up', 'suggest', date(2020, 1, 1), 'opt-in')
         tools = AsyncMock()
-        tools.call_read.return_value = {'ticket_id': ticket, 'status': 'resolved'}
+        tools.call_read.side_effect = [
+            {'ticket_id': ticket, 'status': 'closed'},
+            {'tickets': [{'ticket_id': 'TK-20261201-CD1234', 'status': 'processing'}], 'total': 11, 'has_more': True},
+            ApplicationError('TICKET_NOT_FOUND', 'missing', 404),
+        ]
         agent = AgenticMemory(self.db, tools)
         token = principal_context.set(self.actor)
         try:
-            result = await agent.process({'session_id': 'new-session', 'messages': [HumanMessage(content='你好')]})
+            result = await agent.process({'session_id': 'new-session', 'messages': [HumanMessage(content='我上次那张工单怎么样了？')]})
+            greeted = await agent.process({'session_id': 'new-session', 'messages': [HumanMessage(content='你好')]})
+            missing = await agent.process({'session_id': 'new-session', 'messages': [HumanMessage(content='上次那张工单呢？')],
+                                           'task_plan': {'status': 'needs_information'}})
             ordinary = await agent.process({'session_id': 'new-session', 'messages': [HumanMessage(content='退货有什么条件？')]})
             continued = await agent.process({'session_id': self.session_id, 'messages': [
                 HumanMessage(content='旧问题'), AIMessage(content='长' * 2000), HumanMessage(content='你好'),
             ]})
         finally:
             principal_context.reset(token)
-        tools.call_read.assert_awaited_once_with(self.actor, 'ticket_query', {'ticket_id': ticket})
+        self.assertEqual([call.args[1:] for call in tools.call_read.await_args_list], [
+            ('ticket_query', {'ticket_id': ticket}), ('ticket_list', {'status_group': 'active', 'limit': 10}),
+            ('ticket_query', {'ticket_id': ticket}),
+        ])
         self.assertTrue(result['memory_handled'])
         self.assertFalse(ordinary['memory_handled'])
         self.assertFalse(continued['memory_handled'])
-        self.assertIn('已解决', result['sub_results']['memory_agent'])
+        self.assertIn('已关闭', result['sub_results']['memory_agent'])
+        self.assertIn('11 张在办工单', greeted['sub_results']['memory_agent'])
+        self.assertIn('TK-20261201-CD1234', greeted['sub_results']['memory_agent'])
+        self.assertNotIn(ticket, missing['sub_results']['memory_agent'])
+        self.assertEqual(missing['memory_trace']['stop_reason'], 'previous_ticket_unavailable')
+        self.assertNotIn('task_plan', missing)
         self.assertNotIn('旧工单曾经待处理', str(result))
         self.assertEqual(result['memory_trace']['stop_reason'], 'live_ticket_verified')
         async with self.db.sessions() as s:

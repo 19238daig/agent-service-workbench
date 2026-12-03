@@ -8,11 +8,11 @@ from smart_cs.observability.context import RequestCorrelation,request_context,co
 from smart_cs.tracing.otel_config import get_tracer
 
 
-def problem(code,message,status,fields=None):
+def problem(code,message,status,fields=None,*,headers=None):
     ids=correlation()
     body=ErrorResponse(detail=message,error=ErrorDetail(code=code,message=message,request_id=ids.request_id,
         trace_id=ids.trace_id,run_id=ids.run_id,fields=fields or []))
-    return JSONResponse(body.model_dump(),status_code=status)
+    return JSONResponse(body.model_dump(),status_code=status,headers=headers)
 
 
 class CorrelationMiddleware:
@@ -51,7 +51,9 @@ class CorrelationMiddleware:
 
 def install_error_handlers(app):
     @app.exception_handler(ApplicationError)
-    async def app_error(request,error):return problem(error.code,error.message,error.status_code)
+    async def app_error(request,error):
+        headers = {'Retry-After': str(error.retry_after)} if error.retry_after is not None else None
+        return problem(error.code,error.message,error.status_code,headers=headers)
     @app.exception_handler(HTTPException)
     async def http_error(request,error):
         codes={400:'INVALID_REQUEST',401:'UNAUTHENTICATED',403:'FORBIDDEN',404:'NOT_FOUND',409:'CONFLICT',429:'RATE_LIMITED',503:'SERVICE_UNAVAILABLE'}

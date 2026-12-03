@@ -14,7 +14,7 @@ export type Trace = { steps: Step[]; status: 'running' | 'done' | 'error'; durat
 export type WorkflowNode = { id: string; label: string; description: string; role?: string; model: string };
 export type Profile = { ready: boolean; nodes: WorkflowNode[]; edges: { source: string; target: string; conditional: boolean }[] };
 export type WorkflowEvent = Partial<Step> & {
-  type: 'session' | 'node_start' | 'node_end' | 'complete' | 'error' | 'queued' | 'running' | 'model_call_started' | 'model_call_finished' | 'cancellation_requested' | 'subscription_error' | 'stream_end';
+  type: 'session' | 'node_start' | 'node_end' | 'complete' | 'error' | 'queued' | 'running' | 'reconnecting' | 'model_call_started' | 'model_call_finished' | 'cancellation_requested' | 'subscription_error' | 'stream_end';
   run_id?: string; event_id?: number; code?: string;
   session_id?: string;
   message?: string;
@@ -49,7 +49,8 @@ export function facts(step?: Step): string[] {
   switch (step?.node) {
     case 'memory_recall': {
       const labels: Record<string, string> = {
-        live_ticket_verified: '已核验实时工单', no_pending_ticket: '近期无待跟进工单',
+        live_ticket_verified: '已核验上次工单的当前状态', no_pending_ticket: '当前没有在办工单',
+        active_tickets_found: '已查询在办工单', previous_ticket_unavailable: '上次工单暂时无法核验',
         preference_found: '已读取生效偏好', preference_saved: '已保存偏好',
         evidence_unavailable: '记忆暂不可用', clarification_required: '请核对输入',
         no_evidence: '未找到匹配记忆', skill_requires_validation: '技能需要复核', history_found: '已核验近期摘要',
@@ -79,14 +80,20 @@ export function facts(step?: Step): string[] {
 
 /** A run is created once; every later connection is a GET with a cursor. */
 export class RunFailure extends Error {
-  constructor(message: string, public code = 'RUN_FAILED', public runId?: string) { super(message); }
+  constructor(message: string, public code = 'RUN_FAILED', public runId?: string, public retryAt?: number,
+    public retrySubscription = false) { super(message); }
 }
 export type RunDescriptor = { run_id: string; session_id: string; status: string; result_event?: WorkflowEvent };
 
 async function checkReply(response: Response, runId?: string) {
   if (response.ok) return;
   const error = await response.json().catch(() => null);
-  throw new RunFailure(error?.error?.message || '运行接口暂时不可用，请检查服务连接。', error?.error?.code || 'RUN_UNAVAILABLE', runId);
+  const retryAfter = response.status === 429 ? response.headers.get('Retry-After') : null;
+  const seconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : 0;
+  const message = error?.error?.message || '运行接口暂时不可用，请检查服务连接。';
+  throw new RunFailure(seconds > 0 ? `${message} 请在 ${seconds} 秒后重试。` : message,
+    error?.error?.code || 'RUN_UNAVAILABLE', runId, seconds > 0 ? Date.now() + seconds * 1000 : undefined,
+    !!runId && [429, 502, 503, 504].includes(response.status));
 }
 
 export async function subscribeRun(runId: string, onEvent: (event: WorkflowEvent) => void, signal?: AbortSignal, after = 0): Promise<WorkflowEvent> {
@@ -94,6 +101,7 @@ export async function subscribeRun(runId: string, onEvent: (event: WorkflowEvent
   for (let attempt = 0; attempt < 8; attempt++) {
     signal?.throwIfAborted();
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    let retryAt = 0;
     try {
       const response = await apiFetch(`/api/runs/${encodeURIComponent(runId)}/events`, {
         headers: { 'Last-Event-ID': String(cursor) }, cache: 'no-store',
@@ -116,7 +124,8 @@ export async function subscribeRun(runId: string, onEvent: (event: WorkflowEvent
         const event: WorkflowEvent = { ...JSON.parse(data), run_id: runId, event_id: id };
         onEvent(event);
         if (id !== undefined) cursor = id;
-        if (event.type === 'error' || event.type === 'subscription_error') throw new RunFailure(event.message || '运行中断，请核实已有结果后决定是否恢复。', event.code, runId);
+        if (event.type === 'error' || event.type === 'subscription_error') throw new RunFailure(event.message || '运行中断，请核实已有结果后决定是否恢复。',
+          event.code, runId, undefined, event.type === 'subscription_error');
         if (event.type === 'complete') complete = event;
       };
       while (!complete) {
@@ -140,15 +149,19 @@ export async function subscribeRun(runId: string, onEvent: (event: WorkflowEvent
       }
     } catch (error) {
       signal?.throwIfAborted();
-      if (error instanceof RunFailure || error instanceof DOMException && error.name === 'AbortError') throw error;
+      if (error instanceof RunFailure) {
+        if (!error.retrySubscription) throw error;
+        retryAt = error.retryAt ?? 0;
+      } else if (error instanceof DOMException && error.name === 'AbortError') throw error;
       // A network failure retries only GET. A new POST is never sent here.
       if (attempt === 7) throw new RunFailure('订阅连接暂时不可用，后台仍会处理；刷新历史可重新连接。', 'SUBSCRIPTION_DISCONNECTED', runId);
     } finally {
       if (reader) { await reader.cancel().catch(() => {}); reader.releaseLock(); }
     }
+    onEvent({ type: 'reconnecting', run_id: runId });
     await new Promise<void>((resolve, reject) => {
       const done = () => { signal?.removeEventListener('abort', cancel); resolve(); };
-      const timer = setTimeout(done, Math.min(500 * 2 ** attempt, 5000));
+      const timer = setTimeout(done, Math.max(Math.min(500 * 2 ** attempt, 5000), Math.min(retryAt - Date.now(), 30000)));
       const cancel = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel); reject(new DOMException('Subscription closed', 'AbortError')); };
       signal?.addEventListener('abort', cancel, { once: true });
     });
@@ -156,22 +169,39 @@ export async function subscribeRun(runId: string, onEvent: (event: WorkflowEvent
   throw new RunFailure('请刷新历史重新连接已有运行。', 'SUBSCRIPTION_DISCONNECTED', runId);
 }
 
-export async function streamChat(body: object, onEvent: (event: WorkflowEvent) => void, resumeSession?: string): Promise<WorkflowEvent> {
-  const payload = { client_request_id: crypto.randomUUID(), ...body };
-  const path = resumeSession ? `/api/sessions/${encodeURIComponent(resumeSession)}/runs/resume` : '/api/runs';
+export async function findRunByRequest(clientRequestId: string, signal?: AbortSignal): Promise<RunDescriptor | null> {
+  const response = await apiFetch(`/api/runs/by-request/${encodeURIComponent(clientRequestId)}`, { signal, cache: 'no-store' });
+  if (response.status === 404) return null;
+  await checkReply(response);
+  return response.json();
+}
+
+export async function streamChat(body: { client_request_id: string; message?: string; session_id?: string | null },
+    onEvent: (event: WorkflowEvent) => void, resumeSession?: string, resumeFromRun?: string): Promise<WorkflowEvent> {
+  const path = resumeFromRun ? `/api/runs/${encodeURIComponent(resumeFromRun)}/resume`
+    : resumeSession ? `/api/sessions/${encodeURIComponent(resumeSession)}/runs/resume` : '/api/runs';
   let descriptor: RunDescriptor | undefined;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  let uncertain = false;
+  try {
+    const response = await apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+    uncertain = response.status >= 500 || response.ok;
+    await checkReply(response);
+    descriptor = await response.json();
+    if (!descriptor?.run_id || !descriptor.session_id) throw new Error('Invalid run descriptor');
+  } catch (error) {
+    if (error instanceof RunFailure && !uncertain) throw error;
+    onEvent({ type: 'reconnecting' });
     try {
-      const response = await apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload), signal: AbortSignal.timeout(15000) });
-      await checkReply(response);
-      descriptor = await response.json(); break;
-    } catch (error) {
-      if (error instanceof RunFailure || error instanceof DOMException && error.name === 'AbortError' || attempt === 1) throw error;
-      // A lost submission response retries the identical idempotency key/payload.
+      const found = await findRunByRequest(body.client_request_id, AbortSignal.timeout(5000));
+      if (found?.run_id && found.session_id) descriptor = found;
+    } catch { /* The original idempotency key remains available for an explicit retry. */ }
+    if (!descriptor?.run_id || !descriptor.session_id) {
+      if (error instanceof RunFailure && error.code !== 'RUN_UNAVAILABLE') throw error;
+      throw new RunFailure('暂时无法确认是否已受理。可使用原请求重试。', 'RUN_SUBMISSION_UNKNOWN');
     }
   }
-  if (!descriptor?.run_id || !descriptor.session_id) throw new RunFailure('服务未返回有效的运行标识。', 'INVALID_RUN_DESCRIPTOR');
-  onEvent({ type: 'session', run_id: descriptor.run_id, session_id: descriptor.session_id, persistence: 'postgresql' });
+  onEvent({ type: descriptor.status === 'queued' ? 'queued' : 'session', run_id: descriptor.run_id,
+    session_id: descriptor.session_id, persistence: 'postgresql' });
   return subscribeRun(descriptor.run_id, onEvent);
 }

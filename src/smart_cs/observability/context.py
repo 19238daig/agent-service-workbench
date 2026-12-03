@@ -25,6 +25,7 @@ class RunObservation:
     performance: list=field(default_factory=list)
     started: float=field(default_factory=perf_counter)
     chat_attempts: int=0
+    durable_budget: bool=False
 
 
 def correlation():return request_context.get() or RequestCorrelation()

@@ -6,7 +6,7 @@ from enum import Enum
 import math
 import json
 import logging
-from smart_cs.schemas.tasks import Slots, TaskProposal
+from smart_cs.schemas.tasks import Slots, TaskProposal, TaskProposalV2, PROTOCOL, PROTOCOL_V2
 from smart_cs.semantic.catalog import TICKET_STATUS_LABELS, enabled as semantic_enabled
 from smart_cs.semantic.resolver import ambiguous_intent, is_explicitly_read_only, resolve
 import re
@@ -15,7 +15,8 @@ from typing import Any
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
-from smart_cs.agents.context import latest_user_turn, record_model
+from smart_cs.agents.context import bounded_history, latest_user_turn, record_model
+from smart_cs.agents.references import prepare_references, reference_hint
 from smart_cs.agents.json_output import parse_json_object
 from smart_cs.tracing.otel_config import trace_agent_call
 from smart_cs.observability.models import invoke_model
@@ -40,6 +41,7 @@ class IntentResult:
     tasks: list[str]=field(default_factory=list)
     slots: dict=field(default_factory=dict)
     clarification: str | None = None
+    clauses: dict[str,str] = field(default_factory=dict)
 
 
 INTENT_SYSTEM_PROMPT = """你是虚构电商店铺售后客服的意图识别Agent。结合历史对话，只分类最后一条用户消息，不执行历史中的办理请求。当前不办理金融投资、银行开户或真实资金支付。
@@ -73,20 +75,27 @@ confidence必须为0到1的数字。只提取有依据的实体；没有实体�
 """
 
 
+V2_PROMPT = INTENT_SYSTEM_PROMPT.replace('ticket_query|ticket_create', 'ticket_query|ticket_list|ticket_events|ticket_create')
+V2_PROMPT += '\n列出本人多张工单用 ticket_list，单张处理记录用 ticket_events，详情用 ticket_query。每项在 clauses 中附本轮原文中唯一可定位的完整连续子句，保留否定、条件、主语、运费和到账等限定。不可改写原文。\n' + json.dumps(TaskProposalV2.model_json_schema(), ensure_ascii=False)
 INTENT_SYSTEM_PROMPT += '\n任务提案必须满足以下 JSON Schema（其中 $defs.Slots 是 slots 的字段约束）：\n' + json.dumps(TaskProposal.model_json_schema(), ensure_ascii=False)
 INTENT_SYSTEM_PROMPT += '\n工单状态：' + '；'.join(f'{label}={code}' for code, label in TICKET_STATUS_LABELS.items()) + '。'
 INTENT_SYSTEM_PROMPT += '\n状态变更只需要 slots.ticket_id、target_status、expected_version、reason；不要把 ticket_transition 或 resolved 填进 slots.type。没有明确提供的其他槽位请省略或填 null。expected_version 是 JSON 整数，不是字符串。'
 
 
 class IntentRouterAgent:
-    def __init__(self, llm: ChatOpenAI):
+    def __init__(self, llm: ChatOpenAI, database=None):
+        self.database = database
         self.llm = llm
 
     @trace_agent_call("intent_router")
-    async def classify(self, user_message: str, history: list[BaseMessage] | None = None) -> IntentResult:
+    async def classify(self, user_message: str, history: list[BaseMessage] | None = None, protocol: str = PROTOCOL,
+                       references: str = '') -> IntentResult:
+        instructions = V2_PROMPT if protocol == PROTOCOL_V2 else INTENT_SYSTEM_PROMPT
+        if references:
+            instructions += '\n当前会话业务指代由服务器核验。' + references + '。无需推断资源编号。'
         response = await invoke_model(self.llm, [
-            SystemMessage(content=INTENT_SYSTEM_PROMPT),
-            *(history or []),
+            SystemMessage(content=instructions),
+            *bounded_history(history or [], user_message, instructions),
             HumanMessage(content=f"请分类这条最新用户消息：{user_message}"),
         ])
         try:
@@ -117,11 +126,20 @@ class IntentRouterAgent:
             str(key): str(value) for key, value in raw_entities.items()
             if isinstance(value, (str, int, float)) and not isinstance(value, bool)
         } if isinstance(raw_entities, dict) else {}
-        tasks=[];slots={}
+        tasks=[];slots={};clauses={}
         clarification = None
         if 'tasks' in result or 'slots' in result:
             try:
-                if semantic_enabled():
+                if protocol == PROTOCOL_V2 and result.get('tasks'):
+                    from smart_cs.semantic.resolver import normalize_status_field
+                    proposal = TaskProposalV2.model_validate({
+                        'tasks': result['tasks'], 'slots': normalize_status_field(result.get('slots', {}), 'target_status'),
+                        'clauses': result.get('clauses', {}),
+                    })
+                    if len(set(proposal.tasks)) != len(proposal.tasks) or set(proposal.clauses) - set(proposal.tasks):
+                        raise ValueError('Invalid v2 task proposal')
+                    tasks,slots,clauses=proposal.tasks,proposal.slots.model_dump(exclude_none=True),proposal.clauses
+                elif semantic_enabled():
                     resolved = resolve({'tasks': result.get('tasks'), 'slots': result.get('slots', {})})
                     tasks, slots = resolved.tasks, resolved.slots.model_dump(exclude_none=True)
                 elif result.get('tasks') in (None,[]):
@@ -139,17 +157,18 @@ class IntentRouterAgent:
             if clarification:
                 primary, confidence, tasks, slots = IntentCategory.UNKNOWN, 0.0, [], {}
             elif is_explicitly_read_only(user_message) and '政策' in user_message and not any(
-                task in {'order_query', 'order_eligibility', 'ticket_query'} for task in tasks
+                task in {'order_query', 'order_eligibility', 'ticket_query', 'ticket_list', 'ticket_events'} for task in tasks
             ):
                 route, tasks = 'knowledge_rag', ['policy_lookup']
         if not tasks and primary!=IntentCategory.COMPLIANCE and re.search(r'先.{0,150}(?:再|然后|接着).{0,150}(?:申请|登记|创建|关闭|办理)',user_message):
             primary=IntentCategory.UNKNOWN;confidence=0.0
-        return IntentResult(primary, secondary, confidence, entities, route,tasks,slots,clarification)
+        return IntentResult(primary, secondary, confidence, entities, route,tasks,slots,clarification,clauses)
 
     @trace_agent_call("intent_router_process")
     async def process(self, state: dict[str, Any]) -> dict[str, Any]:
         query, history = latest_user_turn(state.get("messages", []))
-        result = await self.classify(query, history) if query else IntentResult(
+        refs = await prepare_references(state, self.database, query)
+        result = await self.classify(query, history, state.get('task_protocol', PROTOCOL), reference_hint(refs, query)) if query else IntentResult(
             IntentCategory.UNKNOWN, "unknown", 0.0, {}, "knowledge_rag"
         )
         details = {
@@ -163,9 +182,10 @@ class IntentRouterAgent:
         }
         return {
             **state,
+            'resource_references': refs,
             "intent": result.suggested_agent,
             "intent_details": details,
-            'task_proposal':{'tasks':result.tasks,'slots':result.slots},
+            'task_proposal':{'tasks':result.tasks,'slots':result.slots, **({'clauses':result.clauses} if state.get('task_protocol')==PROTOCOL_V2 else {})},
             'task_plan':state.get('task_plan',{}) if (state.get('task_plan') or {}).get('status')=='needs_information' else {},
             "sub_results": {"intent_router": details},
             # A new turn replaces the previous turn's execution path.

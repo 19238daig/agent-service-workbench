@@ -21,6 +21,9 @@ from smart_cs.semantic.catalog import enabled as semantic_enabled
 from smart_cs.semantic.contracts import SemanticRequest
 from smart_cs.semantic.service import SemanticService
 from smart_cs.services.access import principal_context
+from smart_cs.retrieval.grounding import GroundedAnswerService
+from smart_cs.retrieval.evidence import unavailable_reason
+from smart_cs.schemas.errors import ApplicationError
 
 
 RAG_SYSTEM_PROMPT = """你是客服知识库问答Agent，只根据本轮提供的公开原始文件回答，默认使用中文。来源包含官方法规参考和开源客服系统手册，需明确适用范围与版本。
@@ -130,30 +133,15 @@ class KnowledgeRAGAgent:
         response = await invoke_model(self.llm, messages)
         return response.content
 
-    @trace_agent_call("knowledge_rag_process")
-    async def process(self, state: dict[str, Any]) -> dict[str, Any]:
-        """
-        完整RAG流程（作为Graph节点）：
-        1. Query改写
-        2. 向量检索
-        3. 重排序
-        4. 生成回答
-        """
-        messages = state.get("messages", [])
-        if not messages:
-            return state
-
-        original_query, history = latest_user_turn(messages)
-
-        local_rag = getattr(self.long_term_memory, 'local_rag', False)
+    async def candidates(self, state, original_query, history, *, verified):
         from smart_cs.performance.rewrite import needs_rewrite
-        rewritten_query = await self.rewrite_query(original_query, history, state.get("intent_details", {})) if needs_rewrite(original_query,history,local=local_rag) else original_query
+        rewritten_query = await self.rewrite_query(original_query, history, state.get("intent_details", {})) if needs_rewrite(original_query,history,local=verified) else original_query
 
-        candidate_k = getattr(self.long_term_memory, 'candidate_k', 20) if local_rag else 5
+        candidate_k = getattr(self.long_term_memory, 'candidate_k', 20) if verified else 5
         context_k = getattr(self.long_term_memory, 'context_k', 3)
         actor = principal_context.get()
         semantic_metadata = {}
-        if local_rag and semantic_enabled() and actor and actor.authenticated:
+        if verified and semantic_enabled() and actor and actor.authenticated:
             semantics = SemanticService(search=self.retrieve_documents, rerank=self.rerank_documents)
             candidates = await semantics.invoke(SemanticRequest(operation='policy_lookup', arguments={
                 'query': rewritten_query, 'candidate_k': candidate_k, 'context_k': context_k,
@@ -164,15 +152,35 @@ class KnowledgeRAGAgent:
             raw_docs = await self.retrieve_documents(rewritten_query, top_k=candidate_k)
             retrieved_count = len(raw_docs)
             reranked_docs = await self.rerank_documents(rewritten_query, raw_docs, top_k=context_k)
+        return retrieved_count, reranked_docs, semantic_metadata
 
-        if local_rag:
-            from smart_cs.retrieval.grounding import GroundedAnswerService
-            style = state.get('memory_context', {}).get('reply_style')
-            grounded = await GroundedAnswerService(self.llm, revalidate=self.long_term_memory.revalidate,
-                                                   reply_style=style).answer(original_query, reranked_docs)
+    @trace_agent_call("knowledge_rag_process")
+    async def process(self, state: dict[str, Any]) -> dict[str, Any]:
+        if not state.get("messages"):
+            return state
+        original_query, history = latest_user_turn(state['messages'])
+        bge = getattr(self.long_term_memory, 'local_rag', False)
+        verified = bge or getattr(self.long_term_memory, 'grounded', False)
+        identity = principal_context.get()
+        strict = verified or state.get('review_protocol') == 'dual-review-v1' or (identity and identity.authenticated)
+        retrieved_count, reranked_docs, semantic_metadata = 0, [], {}
+        if strict:
+            try:
+                if not verified:
+                    raise ApplicationError('UNVERIFIED_RETRIEVER', '缺少可复核的检索来源。', 503)
+                retrieved_count, reranked_docs, semantic_metadata = await self.candidates(state, original_query, history, verified=True)
+                style = state.get('memory_context', {}).get('reply_style')
+                grounded = await GroundedAnswerService(self.llm, revalidate=self.long_term_memory.revalidate,
+                                                       reply_style=style).answer(original_query, reranked_docs)
+            except Exception as error:
+                reason = unavailable_reason(error)
+                if reason is None:
+                    raise
+                grounded = GroundedAnswerService.stopped(reason)
             answer, citations = grounded['answer'], grounded['citations']
         else:
             # This path is the explicitly labelled offline legacy demo only.
+            retrieved_count, reranked_docs, semantic_metadata = await self.candidates(state, original_query, history, verified=False)
             answer = await self.generate_answer(original_query, reranked_docs)
             citations = []
             grounded = {'status': 'legacy_demo', 'reason_code': 'unverified_demo', 'claims': [], 'support_check': 'not_checked', 'protocol': 'legacy_demo'}
@@ -181,13 +189,13 @@ class KnowledgeRAGAgent:
             **state,
             "knowledge_evidence": {
                 **semantic_metadata,
-                "retrieved_count": retrieved_count, "used_count": len(citations) if local_rag else len(reranked_docs),
-                "sources": list(dict.fromkeys(c['source'] for c in citations)) if local_rag else list(dict.fromkeys(doc.get("source", "未知") for doc in reranked_docs)),
+                "retrieved_count": retrieved_count, "used_count": len(citations) if strict else len(reranked_docs),
+                "sources": list(dict.fromkeys(c['source'] for c in citations)) if strict else list(dict.fromkeys(doc.get("source", "未知") for doc in reranked_docs)),
                 'citations':citations,
                 **{key:grounded[key] for key in ['status','reason_code','claims','support_check','protocol']},
                 'retrieval_mode':getattr(self.long_term_memory,'retrieval_mode','legacy_demo'),
-                'embedding_model':'bge-m3 (local GGUF)' if local_rag else '',
-                'reranker_model':'bge-reranker-v2-m3' if local_rag else '',
+                'embedding_model':'bge-m3 (local GGUF)' if bge else '',
+                'reranker_model':'bge-reranker-v2-m3' if bge else '',
                 **({'rerank_configuration':self.long_term_memory.rerank_config.model_dump()}
                    if hasattr(self.long_term_memory,'rerank_config') else {}),
             },

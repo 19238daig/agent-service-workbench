@@ -86,6 +86,91 @@ class DenseRetrievalTests(unittest.IsolatedAsyncioTestCase):
     async def active_id(self):
         async with self.db.sessions() as s:return await s.scalar(select(RetrievalIndex.id).where(RetrievalIndex.active.is_(True)))
 
+    async def test_database_lexical_filters_before_capacity_and_never_revives_old_policy(self):
+        from smart_cs.retrieval.database_lexical import DatabaseLexicalMemory
+        today = date(2026, 11, 14)
+        memory = DatabaseLexicalMemory(self.db, clock=lambda: today, max_chunks=1)
+        await self.document('refund obsolete', family='refund', start='2025-01-01')
+        current = await self.document('refund valid', family='refund', start='2026-01-01')
+        await self.document('refund future', family='refund', start='2027-01-01')
+        await self.document('refund private', scope='private', owner='bob')
+        await self.document('refund simulated', source_type='evaluation')
+        await self.document('refund draft', status='draft')
+
+        hits = await memory.search('refund', identity=self.alice)
+        self.assertEqual([hit['metadata']['document_id'] for hit in hits], [current])
+        with self.assertRaisesRegex(ApplicationError, 'LEXICAL_CAPACITY_EXCEEDED'):
+            await memory.search('refund', identity=self.bob)
+        async with self.db.sessions.begin() as session:
+            await session.execute(update(KnowledgeDocument).where(KnowledgeDocument.id == current)
+                                  .values(status='withdrawn'))
+        self.assertEqual(await memory.search('refund', identity=self.alice), [])
+        with self.assertRaisesRegex(ApplicationError, 'RETRIEVAL_AUTHORIZATION_CHANGED'):
+            await memory.revalidate(hits, self.alice)
+
+    async def test_database_lexical_rechecks_private_quote_and_locator_before_release(self):
+        from copy import deepcopy
+        from smart_cs.retrieval.database_lexical import DatabaseLexicalMemory
+        from smart_cs.retrieval.evidence import revalidate_evidence
+        from smart_cs.retrieval.grounding import GroundedAnswerService
+        from smart_cs.schemas.grounding import AnswerDraft
+        await self.document('refund requires receipt', scope='private', owner='alice')
+        memory = DatabaseLexicalMemory(self.db)
+        hits = await memory.search('refund', identity=self.alice)
+        self.assertEqual(len(hits), 1)
+        draft = AnswerDraft(status='answered', claims=[{'text': 'A receipt is needed.', 'references': [
+            {'chunk_id': hits[0]['id'], 'quote': 'requires receipt'}]}])
+        citations, _ = GroundedAnswerService.anchors(draft, hits)
+        evidence = {'retrieval_mode': memory.retrieval_mode, 'citations': citations}
+        await revalidate_evidence(self.db, evidence, self.alice)
+        with self.assertRaisesRegex(ApplicationError, 'RETRIEVAL_AUTHORIZATION_CHANGED'):
+            await revalidate_evidence(self.db, evidence, self.bob)
+        for field, value in [('artifact_sha256', 'a' * 64), ('locator', {})]:
+            changed = deepcopy(evidence)
+            changed['citations'][0][field] = value
+            with self.assertRaisesRegex(ApplicationError, 'CITATION_BINDING_CHANGED'):
+                await revalidate_evidence(self.db, changed, self.alice)
+        changed = deepcopy(evidence)
+        changed['citations'][0]['quotes'][0]['text'] = 'refund guaranteed'
+        with self.assertRaisesRegex(ApplicationError, 'CITATION_QUOTE_INVALID'):
+            await revalidate_evidence(self.db, changed, self.alice)
+
+    async def test_withdrawal_after_review_scrubs_dependent_draft_and_preserves_independent_read(self):
+        from smart_cs.retrieval.database_lexical import DatabaseLexicalMemory
+        from smart_cs.retrieval.grounding import GroundedAnswerService
+        from smart_cs.retrieval.release import release_state
+        from test_grounded_answers import Model, review
+
+        identifier = await self.document('refund requires receipt')
+        memory = DatabaseLexicalMemory(self.db)
+        hits = await memory.search('refund', identity=self.alice)
+        model = Model({'status': 'answered', 'claims': [{'text': 'A receipt is needed.', 'references': [
+            {'chunk_id': hits[0]['id'], 'quote': 'requires receipt'}]}]}, review())
+        answer = await GroundedAnswerService(model).answer('refund?', hits)
+        policy_text = answer.pop('answer')
+        answer['retrieval_mode'] = memory.retrieval_mode
+        state = {'task_plan': {'protocol': 'finite-tasks-v2', 'tasks': [
+            {'id': 't1', 'kind': 'policy_lookup', 'status': 'completed', 'depends_on': []},
+            {'id': 't2', 'kind': 'order_query', 'status': 'completed', 'depends_on': []},
+            {'id': 't3', 'kind': 'ticket_create', 'status': 'waiting_approval', 'depends_on': ['t1']}]},
+            'sub_results': {'t1': policy_text, 't2': 'Order verified', 't3': 'Proposed draft'},
+            'action_plan': {'read_only': False}, 'action_request': {'action_id': 'synthetic'},
+            'knowledge_evidence': answer, 'content_review': {'status': 'allowed'}}
+        self.assertIs(await release_state(state, self.db, self.alice), state)
+        async with self.db.sessions.begin() as session:
+            await session.execute(update(KnowledgeDocument).where(KnowledgeDocument.id == identifier)
+                                  .values(status='withdrawn'))
+        checked = await release_state(state, self.db, self.alice)
+        self.assertEqual(checked['knowledge_evidence']['reason_code'], 'not_current')
+        self.assertEqual(checked['task_plan']['status'], 'partial')
+        self.assertEqual([task['status'] for task in checked['task_plan']['tasks']],
+                         ['blocked', 'completed', 'blocked'])
+        self.assertEqual(checked['sub_results']['t2'], 'Order verified')
+        self.assertNotIn('t3', checked['sub_results'])
+        self.assertNotIn('A receipt is needed.', str(checked['sub_results']))
+        for field in ('action_request', 'action_plan', 'content_review'):
+            self.assertEqual(checked[field], {})
+
     async def visible(self,identity=None,day=None):
         async with self.db.sessions() as s:return set((await s.scalars(current_document_ids(identity,day or date(2026,11,14)))).all())
 

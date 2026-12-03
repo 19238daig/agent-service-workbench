@@ -7,11 +7,13 @@ from smart_cs.schemas.errors import ApplicationError
 from smart_cs.semantic.catalog import READ_TOOLS, enabled, require_actor
 from smart_cs.semantic.contracts import SemanticRequest
 from smart_cs.semantic.service import SemanticService
+from smart_cs.observability.tools import BusinessCall, read_outcome
 
 
 class ActionPlanService:
     def __init__(self,orders,tickets,*,clock=utcnow):
         self.orders=orders;self.tickets=tickets;self.clock=clock
+        self.database = getattr(getattr(orders, 'repository', None), 'database', None)
         self.semantic = SemanticService(self._assess)
 
     authenticated = staticmethod(require_actor)
@@ -23,10 +25,29 @@ class ActionPlanService:
         return await self._assess(identity, plan, binding=binding)
 
     async def _assess(self,identity,plan:ActionPlan,*,binding=None):
+        operation = plan.action.name
+        call = BusinessCall(operation, 'read' if operation in READ_TOOLS else 'preflight')
+        try:
+            result, data = await self._evaluate(identity, plan, binding=binding)
+        except Exception as error:
+            await call.failure(self.database, error)
+            raise
+        call.action_id = result.action_id if not result.read_only else None
+        reason = (result.reason_codes or (data.get('reason_codes') if isinstance(data, dict) else None) or [None])[0]
+        if result.status in {'rejected', 'needs_information'}:
+            outcome = 'empty' if result.read_only and reason in {'ORDER_NOT_FOUND', 'TICKET_NOT_FOUND'} else 'denied'
+        else:
+            outcome = read_outcome(data) if result.read_only else 'validated'
+        await call.record(self.database, outcome, reason)
+        return result, data
+
+    async def _evaluate(self,identity,plan:ActionPlan,*,binding=None):
         self.authenticated(identity)
         # Revalidate even when an internal caller passes a constructed model.
         plan=ActionPlan.model_validate(plan.model_dump())
         call=plan.action;args=call.arguments;params=args.model_dump(mode='json')
+        if call.name == 'ticket_list' and args.status_group is None:
+            params.pop('status_group')
         fingerprint=canonical_hash({'protocol':plan.protocol,'actor':identity.subject_id,'role':identity.role,'tool':call.name,'parameters':params})
         action_id='act-'+uuid5(NAMESPACE_URL,f'smart-cs:{identity.subject_id}:{binding or uuid4().hex}:{fingerprint}').hex
         result=PlanValidation(action_id=action_id,actor_id=identity.subject_id,tool=call.name,
@@ -45,7 +66,7 @@ class ActionPlanService:
             elif call.name=='ticket_query':
                 ticket=await self.tickets.get(identity,args.ticket_id)
                 data=ticket.model_dump(mode='json');result.fact_versions={f'ticket:{ticket.ticket_id}':ticket.version}
-            elif call.name=='ticket_list':data=await self.tickets.list(identity,args.limit,args.offset,args.assigned,args.status)
+            elif call.name=='ticket_list':data=await self.tickets.list(identity,args.limit,args.offset,args.assigned,args.status,args.status_group)
             elif call.name=='ticket_events':data=await self.tickets.events(identity,args.ticket_id,args.limit,args.offset)
             elif call.name=='ticket_create':
                 if args.type=='refund' and args.requested_amount is not None:
@@ -84,8 +105,9 @@ class ActionPlanService:
             data=None
         return result,data
 
-    async def validate(self,identity,plan,*,binding=None):
-        return (await self.assess(identity,plan,binding=binding))[0]
+    async def validate(self,identity,plan,*,binding=None,audit=True):
+        assess = self.assess if audit else self._evaluate
+        return (await assess(identity,plan,binding=binding))[0]
 
     async def call_read(self,identity,name,arguments):
         self.authenticated(identity)

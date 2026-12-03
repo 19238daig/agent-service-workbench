@@ -1,20 +1,37 @@
 """Bounded administrator aggregates; no prompts, subjects or credentials."""
 from collections import Counter,defaultdict
+from datetime import timedelta
 from sqlalchemy import select
-from smart_cs.db.models import ExecutionRun,ModelCallRecord
+from smart_cs.db.models import ExecutionRun, ModelCallRecord, ModelBudgetAttempt, ToolCallRecord, utcnow
 from smart_cs.evaluation.v2_metrics import percentiles
 
 
 async def snapshot(database,limit=200):
     async with database.sessions() as s:
         runs=(await s.scalars(select(ExecutionRun).order_by(ExecutionRun.created_at.desc()).limit(limit))).all()
-        calls=(await s.scalars(select(ModelCallRecord).where(ModelCallRecord.run_id.in_([r.id for r in runs])))).all() if runs else []
+        run_ids = [r.id for r in runs]
+        calls=(await s.scalars(select(ModelCallRecord).where(ModelCallRecord.run_id.in_(run_ids)))).all() if runs else []
+        attempts = (await s.scalars(select(ModelBudgetAttempt).where(ModelBudgetAttempt.run_id.in_(run_ids)))).all() if runs else []
+        tools = (await s.scalars(select(ToolCallRecord).where(ToolCallRecord.created_at >= utcnow() - timedelta(hours=24))
+                                 .order_by(ToolCallRecord.created_at.desc(), ToolCallRecord.id).limit(2000))).all()
+    tool_groups = defaultdict(list)
+    for tool in tools:
+        tool_groups[(tool.operation, tool.phase)].append(tool)
     snapshots=[r.snapshot for r in runs];groups=defaultdict(list);nodes=defaultdict(list)
     for c in calls:groups[(c.agent_role,c.model,c.kind)].append(c.payload)
     for row in snapshots:
         for n in row.get('nodes',[]):nodes[n['node']].append(n['duration_ms'])
     perf=[r.get('performance',{}) for r in snapshots]
     return {'runs':len(runs),'limit':limit,'statuses':dict(Counter(r.status for r in runs)),
+        'budget': {'attempts': len(attempts), 'occupied_tokens': sum(a.charged_tokens for a in attempts),
+                   'unverified': sum(a.state in {'dispatched', 'unverified'} for a in attempts),
+                   'overage_tokens': sum(a.overage_tokens for a in attempts),
+                   'states': dict(Counter(a.state for a in attempts))},
+        'tool_calls': {'samples': len(tools), 'window_hours': 24, 'limit': 2000,
+                       'operations': [{'operation': operation, 'phase': phase, 'count': len(values),
+                                       'outcomes': dict(Counter(t.outcome for t in values)),
+                                       'latency_ms': percentiles([float(t.duration_ms) for t in values])}
+                                      for (operation, phase), values in sorted(tool_groups.items())]},
         'final_reply_ms':percentiles([r['duration_ms'] for r in snapshots if r.get('duration_ms') is not None]),
         'first_execution_progress_ms':percentiles([p['first_execution_progress_ms'] for p in perf if p.get('first_execution_progress_ms') is not None]),
         'observed_attempts':len(calls),'retries':sum(c.payload.get('attempt',1)>1 for c in calls),

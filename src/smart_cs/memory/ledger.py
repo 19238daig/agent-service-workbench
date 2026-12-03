@@ -131,12 +131,14 @@ async def profile_at(session, user_id, valid_on, known_at=None, field=None):
     return result
 
 
-async def summaries(session, user_id, *, topic=None, other_than=None, session_id=None, limit=3):
+async def summaries(session, user_id, *, topic=None, other_than=None, session_id=None, limit=3, with_ticket=False):
     query = select(MemorySummary, MemoryEvent.source_ref).join(
         MemoryEvent, MemoryEvent.id == MemorySummary.event_id).where(
         MemorySummary.user_id == user_id, MemorySummary.recorded_at >= utcnow()-timedelta(days=30))
     if topic:
         query = query.where(MemorySummary.topic == topic)
+    if with_ticket:
+        query = query.where(MemorySummary.ticket_id.is_not(None))
     if other_than:
         query = query.where(MemorySummary.session_id != other_than)
     if session_id:

@@ -9,24 +9,27 @@ import logging
 import hashlib
 import os
 from contextlib import aclosing,suppress
-from datetime import timedelta
+from datetime import timedelta, timezone
 from time import monotonic
 from uuid import uuid4
 from sqlalchemy import select,or_,and_
 from smart_cs.db.models import RunControl,ExecutionRun,ChatSession,ChatTurn,ChatMessage,RunEvent,ModelCallRecord,utcnow
 from smart_cs.durable.context import run_attempt
-from smart_cs.durable.store import actor,append,EventStore,ACTIVE,fail
+from smart_cs.durable.policy import QueuePolicy
+from smart_cs.durable.store import actor,append,EventStore,ACTIVE,fail,finish_queued
 from smart_cs.observability.context import RequestCorrelation,usage_summary
 from smart_cs.schemas.identity import IdentityContext
 from smart_cs.schemas.chat import ChatRequest
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.services.chat import PreparedRun
+from smart_cs.schemas.tasks import PROTOCOL
 
 class RunExecutor:
-    def __init__(self,database,service_factory,*,concurrency=None,max_seconds=None):
+    def __init__(self,database,service_factory,*,concurrency=None,max_seconds=None,policy=None):
         self.db=database;self.factory=service_factory;self.tasks={};self.loop=None
         self.concurrency=concurrency or int(os.getenv('RUN_EXECUTOR_CONCURRENCY','2'))
         self.max_seconds=max_seconds or int(os.getenv('RUN_MAX_SECONDS','600'))
+        self.policy = policy or QueuePolicy.configured()
         if not 1<=self.concurrency<=4 or not 1<=self.max_seconds<=1800:raise ValueError('Invalid executor limits')
     def start(self):self.loop=asyncio.create_task(self.serve(),name='durable-run-supervisor')
     async def close(self):
@@ -46,15 +49,25 @@ class RunExecutor:
             if task.done():
                 with suppress(asyncio.CancelledError,Exception):task.result()
                 self.tasks.pop(identifier,None)
+        await self.expire_queued()
         slots=self.concurrency-len(self.tasks)
         if slots<=0:return
         async with self.db.sessions() as s:
             due=or_(RunControl.status=='queued',and_(RunControl.status.in_(['running','cancel_requested']),or_(RunControl.lease_until.is_(None),RunControl.lease_until<utcnow())))
-            identifiers=list((await s.scalars(select(RunControl.run_id).where(due).order_by(RunControl.created_at).limit(20))).all())
+            identifiers=list((await s.scalars(select(RunControl.run_id).where(due).order_by(RunControl.created_at,RunControl.run_id).limit(20))).all())
         for identifier in identifiers:
             if slots<=0:break
             if identifier in self.tasks:continue
             self.tasks[identifier]=asyncio.create_task(self.execute(identifier),name='run-'+identifier);slots-=1
+
+    async def expire_queued(self):
+        cutoff = self.policy.cutoff()
+        async with self.db.sessions.begin() as session:
+            due = (select(RunControl).where(RunControl.status == 'queued', RunControl.created_at <= cutoff)
+                   .order_by(RunControl.created_at, RunControl.run_id).limit(8).with_for_update(skip_locked=True))
+            for control in (await session.scalars(due)).all():
+                await finish_queued(session, control, 'RUN_QUEUE_EXPIRED')
+
     async def prepared(self,s,control,service,saver):
         run=await s.get(ExecutionRun,control.run_id);turn=await s.get(ChatTurn,control.turn_id);row=await s.get(ChatSession,control.session_id)
         if not turn or turn.current_run_id!=control.run_id or row.active_run_id!=control.run_id:raise fail('RUN_SUPERSEDED')
@@ -63,7 +76,8 @@ class RunExecutor:
         return PreparedRun(identity,control.session_id,RequestCorrelation(run.request_id,run.trace_id,run.id),run.id,
             persistent=True,thread_id=row.thread_id,turn_id=turn.id,user_message_id=turn.user_message_id,message=message.content,
             kind=control.kind,resumed_from_run_id=run.snapshot.get('resumed_from_run_id'),execution_saver=saver,
-            record=dict(run.snapshot),context_hash=turn.context_fingerprint,durable=True,attempt_token=control.attempt_token or '')
+            record=dict(run.snapshot),context_hash=turn.context_fingerprint,durable=True,attempt_token=control.attempt_token or '',
+            task_protocol=row.task_protocol or PROTOCOL)
     async def execute(self,identifier):
         service=self.factory();runtime=service.conversations
         if runtime is None:return
@@ -77,6 +91,9 @@ class RunExecutor:
                 async with self.db.sessions.begin() as s:
                     control=await s.scalar(select(RunControl).where(RunControl.run_id==identifier).with_for_update())
                     if control.status not in ACTIVE:return
+                    if control.status == 'queued' and control.created_at.replace(tzinfo=timezone.utc) <= self.policy.cutoff():
+                        await finish_queued(s, control, 'RUN_QUEUE_EXPIRED')
+                        return
                     p=await self.prepared(s,control,service,saver)
                     if control.status!='queued':abandoned=True
                     else:
@@ -88,7 +105,7 @@ class RunExecutor:
                             if not reason and p.kind=='new':
                                 from smart_cs.persistence.conversations import model_fingerprint,context_fingerprint
                                 if turn.model_fingerprint!=model_fingerprint(service.workflow):reason='RECOVERY_MODELS_CHANGED'
-                                elif turn.context_fingerprint!=await context_fingerprint(s,p.identity):reason='RECOVERY_CONTEXT_CHANGED'
+                                elif turn.context_fingerprint!=await context_fingerprint(s,p.identity,p.task_protocol):reason='RECOVERY_CONTEXT_CHANGED'
                             if reason:raise fail(reason,'上下文已变化，请核实后显式恢复或新建对话。')
                         except ApplicationError as error:failure=error.code
                         control.status='running';control.heartbeat_at=utcnow();control.lease_until=utcnow()+timedelta(seconds=30)

@@ -72,23 +72,31 @@ class ApprovalService:
     async def task_freshness(self,session,row,identity):
         raw=row.snapshot.get('task_plan')
         if not raw:return
-        from smart_cs.schemas.tasks import TaskPlan
+        from smart_cs.schemas.tasks import PROTOCOL, parse_task_plan
+        from smart_cs.db.models import ChatSession
         from smart_cs.db.models import KnowledgeDocument,RetrievalIndex
         from smart_cs.persistence.conversations import context_fingerprint
-        from smart_cs.retrieval.dense import DenseRetriever
-        plan=TaskPlan.model_validate(raw)
+        from smart_cs.retrieval.evidence import LEXICAL_MODE, revalidate_evidence, lock_publication
+        plan=parse_task_plan(raw)
+        conversation=await session.get(ChatSession,row.session_id)
+        if conversation is None or (conversation.task_protocol or PROTOCOL)!=plan.protocol:raise ValueError()
         waiting=[t for t in plan.tasks if t.status=='waiting_approval']
         completed={t.id for t in plan.tasks if t.status=='completed'}
         if (plan.actor_id!=row.user_id or plan.session_id!=row.session_id or plan.status!='waiting_approval'
             or len(waiting)!=1 or waiting[0].kind!=row.tool or not set(waiting[0].depends_on)<=completed
             or plan.missing_fields or waiting[0].result.get('validation',{}).get('parameter_hash')!=row.parameter_hash):raise ValueError()
-        citations=[c for t in plan.tasks if t.kind=='policy_lookup' for c in t.result.get('knowledge_evidence',{}).get('citations',[])]
+        sources=[t.result['knowledge_evidence'] for t in plan.tasks if t.kind=='policy_lookup' and
+                 t.result.get('knowledge_evidence',{}).get('citations')]
+        citations=[c for source in sources for c in source['citations']]
         ids=sorted({c['document_id'] for c in citations if 'document_id' in c})
         if ids:
+            await lock_publication(session)
             await session.execute(select(KnowledgeDocument.id).where(KnowledgeDocument.id.in_(ids)).order_by(KnowledgeDocument.id).with_for_update(read=True))
+        if ids and any(s.get('retrieval_mode')!=LEXICAL_MODE for s in sources):
             await session.execute(select(RetrievalIndex.id).where(RetrievalIndex.active.is_(True)).order_by(RetrievalIndex.id).with_for_update(read=True))
-        if plan.context_hash!=await context_fingerprint(session,identity):raise ValueError()
-        if citations:await DenseRetriever(self.database).revalidate_citations(citations,identity)
+        if plan.context_hash!=await context_fingerprint(session,identity,plan.protocol):raise ValueError()
+        for source in sources:
+            await revalidate_evidence(self.database,source,identity,session=session)
 
     async def freshness(self, session, row, *, approvals=False):
         """Return errors so expiry/staleness can commit before the caller raises."""

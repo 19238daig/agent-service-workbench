@@ -4,6 +4,8 @@ from typing import Literal,Annotated
 from pydantic import BaseModel,ConfigDict,Field,StringConstraints,field_validator
 
 TicketStatus=Literal['created','processing','pending_review','resolved','closed','escalated']
+TicketStatusGroup=Literal['active']
+ACTIVE_TICKET_STATUSES=frozenset({'created','processing','pending_review','escalated'})
 TicketType=Literal['refund','complaint','general','claim','account_open','account_change']
 Text=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=500)]
 TicketId=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=40,pattern=r'^[A-Za-z0-9_-]+$')]

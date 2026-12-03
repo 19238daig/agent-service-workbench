@@ -9,7 +9,7 @@ from uuid import uuid4
 import httpx
 from sqlalchemy import select
 from smart_cs.observability.context import RunObservation,run_context
-from smart_cs.observability.models import observe
+from smart_cs.observability.models import invoke_model, observe
 from smart_cs.performance.policy import ServingPolicy
 from smart_cs.performance.rewrite import needs_rewrite
 from smart_cs.performance.runtime import summary
@@ -99,10 +99,64 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):await self.call(calls,ServingPolicy())
         self.assertEqual(calls.await_count,1)
 
+    async def test_durable_estimate_counts_the_sent_tools_and_applies_the_same_output_limit(self):
+        from langchain_core.messages import HumanMessage
+        from langchain_openai import ChatOpenAI
+
+        payloads = []
+        reservations = []
+
+        async def provider(request):
+            payloads.append(json.loads(request.content))
+            return httpx.Response(200, json={'id': 'fixture-completion', 'model': 'private-fixture-model',
+                'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': 'fixture'}, 'finish_reason': 'stop'}],
+                'usage': {'prompt_tokens': 9, 'completion_tokens': 3, 'total_tokens': 12}})
+
+        async def sink(phase, call):
+            if phase == 'reserve':
+                reservations.append(call['budget'])
+
+        self.observation.durable_budget = True
+        self.observation.sink = sink
+        tool = {'type': 'function', 'function': {'name': 'ticket_lookup', 'description': '核验售后工单' * 40,
+                                                'parameters': {'type': 'object'}}}
+        async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+            model = ChatOpenAI(model='private-fixture-model', api_key='fixture', base_url='https://provider.invalid/v1',
+                               http_async_client=client, max_retries=0)
+            with patch.object(ServingPolicy, 'deployed', return_value=ServingPolicy(max_output_tokens=128)):
+                await invoke_model(model, [HumanMessage(content='合成用例')], tools=[tool], max_tokens=200)
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(payloads[0]['max_completion_tokens'], 128)
+        self.assertEqual(payloads[0]['tools'], [tool])
+        self.assertEqual((reservations[0]['basis'], reservations[0]['output_limit']), ('utf8_json_envelope', 128))
+        self.assertGreater(reservations[0]['estimated_input'], len(tool['function']['description'].encode('utf-8')))
+        self.assertEqual(self.observation.calls[0]['usage']['total_tokens'], 12)
+
+    async def test_reservation_is_released_if_deadline_passes_before_dispatch(self):
+        phases = []
+
+        async def sink(phase, call):
+            phases.append(phase)
+            if phase == 'reserve':
+                await asyncio.sleep(.05)
+
+        class Model:
+            async def ainvoke(self, messages):
+                raise AssertionError('The SDK must never be called')
+
+        self.observation.durable_budget = True
+        self.observation.sink = sink
+        with patch.object(ServingPolicy, 'deployed', return_value=ServingPolicy(call_seconds=.01)):
+            with self.assertRaisesRegex(ApplicationError, 'ROUND_BUDGET_EXCEEDED'):
+                await invoke_model(Model(), ['fixture'])
+        self.assertEqual(phases, ['reserve', 'release'])
+        self.assertFalse(self.observation.calls)
+
 
 class RedisTests(unittest.IsolatedAsyncioTestCase):
     async def test_actual_redis_ttl_capacity_and_private_namespace(self):
-        if not os.getenv('REDIS_URL'):self.skipTest('Real Redis required')
+        if (os.getenv('REDIS_URL') or 'memory://') == 'memory://':
+            self.skipTest('Real Redis required')
         from redis.asyncio import Redis
         prefix='smartcs:perf:test-'+uuid4().hex;keys=[prefix+':'+str(i) for i in range(3)]
         redis=Redis.from_url(os.environ['REDIS_URL']);backend=RedisRanks()

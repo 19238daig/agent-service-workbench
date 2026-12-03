@@ -5,11 +5,13 @@ are published here, in the same transaction as the turn and run completion.
 """
 import hashlib
 import json
+import os
 from uuid import uuid4
 from sqlalchemy import select
 from smart_cs.db.models import ChatSession,ChatMessage,ChatTurn,ExecutionRun,KnowledgeDocument,RetrievalIndex,Ticket,Order,utcnow
 from smart_cs.persistence.context import GRAPH_VERSION
 from smart_cs.schemas.errors import ApplicationError
+from smart_cs.schemas.tasks import PROTOCOL, PROTOCOL_V2
 from smart_cs.services.access import document_visibility
 from smart_cs.services.sessions import owned_session
 
@@ -25,7 +27,15 @@ def model_fingerprint(workflow):
     return metadata(workflow).get('workflow_model_fingerprint') or digest(metadata(workflow).get('workflow_models',{}))
 
 
-async def context_fingerprint(session,identity):
+def new_session_protocol(workflow):
+    supported = metadata(workflow).get('task_protocols') or [PROTOCOL]
+    preferred = os.getenv('NEW_SESSION_TASK_PROTOCOL') or PROTOCOL_V2
+    if preferred not in {PROTOCOL, PROTOCOL_V2}:
+        raise ApplicationError('TASK_PROTOCOL_CONFIGURATION_INVALID', '新会话的任务协议配置无效。', 503)
+    return preferred if preferred in supported else PROTOCOL
+
+
+async def context_fingerprint(session,identity,task_protocol=PROTOCOL):
     from smart_cs.retrieval.policy import business_date
     from smart_cs.retrieval.hybrid import pipeline_identity
     from smart_cs.retrieval.reranking import pipeline_identity as rerank_identity
@@ -34,7 +44,6 @@ async def context_fingerprint(session,identity):
     from smart_cs.schemas.actions import contract_fingerprint
     from smart_cs.services.compliance import policy_fingerprint as compliance_fingerprint
     from smart_cs.services.approvals import POLICY_VERSION as approval_policy
-    from smart_cs.schemas.tasks import PROTOCOL as task_protocol
     docs=(await session.scalars(select(KnowledgeDocument).where(KnowledgeDocument.status=='published',document_visibility(identity)).order_by(KnowledgeDocument.id))).all()
     indexes=(await session.scalars(select(RetrievalIndex).where(RetrievalIndex.active.is_(True)))).all()
     # Conservatively refuse replay after a visible business fact or assignment changes.
@@ -57,6 +66,8 @@ class ConversationRuntime:
         if row.status!='active':return 'SESSION_ARCHIVED'
         if row.graph_version!=GRAPH_VERSION or not row.thread_id:return 'GRAPH_VERSION_INCOMPATIBLE'
         if metadata(self.workflow).get('graph_version')!=GRAPH_VERSION:return 'GRAPH_VERSION_INCOMPATIBLE'
+        if (row.task_protocol or PROTOCOL) not in (metadata(self.workflow).get('task_protocols') or [PROTOCOL]):
+            return 'TASK_PROTOCOL_INCOMPATIBLE'
         if turn is not None:
             protected=metadata(self.workflow).get('protected_execution_protocol')=='action-execution-v1'
             if metadata(self.workflow).get('agent_writes_enabled',True) and not protected:return 'RECOVERY_WRITES_DISABLED_REQUIRED'
@@ -69,69 +80,82 @@ class ConversationRuntime:
                 committed=await ActionExecutionService(self.database).for_turn(identity,turn.id)
                 if committed:return None
             if turn.model_fingerprint!=model_fingerprint(self.workflow):return 'RECOVERY_MODELS_CHANGED'
-            if turn.context_fingerprint!=await context_fingerprint(session,identity):return 'RECOVERY_CONTEXT_CHANGED'
+            if turn.context_fingerprint!=await context_fingerprint(session,identity,row.task_protocol or PROTOCOL):return 'RECOVERY_CONTEXT_CHANGED'
         return None
 
-    async def prepare(self,request,prepared,resources,resume=False,enqueue=None):
-        identity=prepared.identity
-        row=await owned_session(self.database,prepared.session_id,identity) if request.session_id or resume else None
-        thread_id=row.thread_id if row else 'cs-'+uuid4().hex
-        if row and (not thread_id or row.graph_version!=GRAPH_VERSION):
-            raise ApplicationError('GRAPH_VERSION_INCOMPATIBLE','此会话使用旧版流程，请新建对话；原有历史仍可查看。',409)
-        # Lifetime belongs to the request, including the entire StreamingResponse.
-        prepared.execution_saver=await resources.enter_async_context(self.store.lock(thread_id))
-        prepared.persistent=True;prepared.thread_id=thread_id
+    async def prepare(self, request, prepared, resources, resume=False):
+        identity = prepared.identity
+        row = await owned_session(self.database, prepared.session_id, identity) if request.session_id or resume else None
+        if row and (not row.thread_id or row.graph_version != GRAPH_VERSION):
+            raise ApplicationError('GRAPH_VERSION_INCOMPATIBLE', '此会话使用旧版流程，请新建对话，原有历史仍可查看。', 409)
+        thread_id = row.thread_id if row else 'cs-' + uuid4().hex
+        # Legacy direct execution holds the checkpoint lock until the response closes.
+        prepared.execution_saver = await resources.enter_async_context(self.store.lock(thread_id))
         async with self.database.sessions.begin() as session:
-            if row:
-                row=await session.scalar(select(ChatSession).where(ChatSession.id==row.id,ChatSession.user_id==identity.subject_id).with_for_update())
-            else:
-                row=ChatSession(id=prepared.session_id,user_id=identity.subject_id,title=request.message[:200],
-                    thread_id=thread_id,graph_version=GRAPH_VERSION,source='authenticated_chat')
-                session.add(row);await session.flush()
-            turn=await self.latest(session,row.id)
-            unfinished=turn is not None and turn.status not in {'completed','blocked'}
-            reason=await self.compatibility(session,row,turn if resume else None,identity)
-            if reason:raise ApplicationError(reason,'当前流程或授权上下文已变化，请新建对话；历史已保留。',409)
-            if resume:
-                from smart_cs.db.models import RunControl
-                active=await session.get(RunControl,turn.current_run_id) if turn else None
-                if active and active.status in {'queued','running','cancel_requested'}:
-                    raise ApplicationError('RUN_STILL_ACTIVE','本轮仍在后台处理，请重新订阅事件，不要重复恢复。',409)
-                if not unfinished:raise ApplicationError('TURN_ALREADY_COMPLETED','此轮已处理完成，请刷新历史。',409)
-                from smart_cs.services.approvals import ApprovalService
-                approvals=ApprovalService(self.database)
-                pending=await approvals.for_turn(identity,turn.id)
-                if pending: await approvals.resume_check(identity,pending['action_id'])
-                old_run=await session.get(ExecutionRun,turn.current_run_id)
-                if old_run.status=='running':
-                    old_run.status='failed';old_run.finished_at=utcnow()
-                    old_run.snapshot={**old_run.snapshot,'status':'failed','error_code':'EXECUTION_INTERRUPTED'}
-                prepared.resumed_from_run_id=turn.current_run_id
-                prepared.turn_id=turn.id;prepared.user_message_id=turn.user_message_id;prepared.kind='resume'
-                message=await session.get(ChatMessage,turn.user_message_id)
-                prepared.message=message.content
-            else:
-                if unfinished:raise ApplicationError('TURN_RECOVERY_REQUIRED','上轮尚未完成，请恢复上轮处理，或新建对话。',409)
-                prepared.turn_id=uuid4().hex;prepared.user_message_id=uuid4().hex;prepared.message=request.message
-            prepared.context_hash=turn.context_fingerprint if resume else await context_fingerprint(session,identity)
-            prepared.record=self.record(prepared)
-            await self.repository.start_in_session(session,prepared.record)
-            if resume:
-                turn.current_run_id=prepared.run_id;turn.attempt_count+=1;turn.status='running';turn.assistant_message_id=None;turn.error_code=None;turn.updated_at=utcnow()
-            else:
-                session.add(ChatMessage(id=prepared.user_message_id,session_id=row.id,user_id=identity.subject_id,
-                    sequence=row.next_sequence,role='user',content=request.message,run_id=prepared.run_id,source='authenticated_chat'))
-                row.next_sequence+=1
-                await session.flush()
-                session.add(ChatTurn(id=prepared.turn_id,session_id=row.id,user_id=identity.subject_id,
-                    current_run_id=prepared.run_id,user_message_id=prepared.user_message_id,graph_version=GRAPH_VERSION,
-                    authorization_role=identity.role,context_fingerprint=await context_fingerprint(session,identity),
-                    model_fingerprint=model_fingerprint(self.workflow),status='running'))
-                from smart_cs.memory.ledger import record_input
-                await record_input(session, prepared, request.message)
-            row.active_run_id=prepared.run_id;row.updated_at=utcnow();row.version+=1
+            return await self.prepare_in_session(session, request, prepared, resume=resume, thread_id=thread_id)
+
+    async def prepare_in_session(self, session, request, prepared, *, resume=False, thread_id=None, expected_run_id=None):
+        identity = prepared.identity
+        row = None
+        if request.session_id or resume:
+            row = await session.scalar(select(ChatSession).where(
+                ChatSession.id == prepared.session_id, ChatSession.user_id == identity.subject_id).with_for_update())
+            if row is None:
+                raise ApplicationError('SESSION_NOT_FOUND', '当前账号未找到此会话。', 404)
+        else:
+            row = ChatSession(id=prepared.session_id, user_id=identity.subject_id, title=request.message[:200],
+                thread_id=thread_id or 'cs-' + uuid4().hex, graph_version=GRAPH_VERSION,
+                source='authenticated_chat', task_protocol=new_session_protocol(self.workflow))
+            session.add(row)
             await session.flush()
-            if enqueue is not None:await enqueue(session,prepared)
+        prepared.persistent = True
+        prepared.thread_id = row.thread_id
+        turn=await self.latest(session,row.id)
+        unfinished=turn is not None and turn.status not in {'completed','blocked'}
+        reason=await self.compatibility(session,row,turn if resume else None,identity)
+        if reason:raise ApplicationError(reason,'当前流程或授权上下文已变化，请新建对话；历史已保留。',409)
+        if resume:
+            if expected_run_id and (turn is None or turn.current_run_id != expected_run_id):
+                raise ApplicationError('RUN_NOT_CURRENT', '此运行已被后续运行接管，请查询最新运行。', 409)
+            from smart_cs.db.models import RunControl
+            active=await session.get(RunControl,turn.current_run_id) if turn else None
+            if active and active.status in {'queued','running','cancel_requested'}:
+                raise ApplicationError('RUN_STILL_ACTIVE','本轮仍在后台处理，请重新订阅事件，不要重复恢复。',409)
+            if not unfinished:raise ApplicationError('TURN_ALREADY_COMPLETED','此轮已处理完成，请刷新历史。',409)
+            from smart_cs.services.approvals import ApprovalService
+            approvals=ApprovalService(self.database)
+            pending=await approvals.for_turn(identity,turn.id)
+            if pending: await approvals.resume_check(identity,pending['action_id'])
+            old_run=await session.get(ExecutionRun,turn.current_run_id)
+            if old_run.status=='running':
+                old_run.status='failed';old_run.finished_at=utcnow()
+                old_run.snapshot={**old_run.snapshot,'status':'failed','error_code':'EXECUTION_INTERRUPTED'}
+            prepared.resumed_from_run_id=turn.current_run_id
+            prepared.turn_id=turn.id;prepared.user_message_id=turn.user_message_id;prepared.kind='resume'
+            message=await session.get(ChatMessage,turn.user_message_id)
+            prepared.message=message.content
+        else:
+            if unfinished:raise ApplicationError('TURN_RECOVERY_REQUIRED','上轮尚未完成，请恢复上轮处理，或新建对话。',409)
+            prepared.turn_id=uuid4().hex;prepared.user_message_id=uuid4().hex;prepared.message=request.message
+        prepared.task_protocol=row.task_protocol or PROTOCOL
+        prepared.context_hash=turn.context_fingerprint if resume else await context_fingerprint(session,identity,prepared.task_protocol)
+        prepared.record=self.record(prepared)
+        await self.repository.start_in_session(session,prepared.record)
+        if resume:
+            turn.current_run_id=prepared.run_id;turn.attempt_count+=1;turn.status='running';turn.assistant_message_id=None;turn.error_code=None;turn.updated_at=utcnow()
+        else:
+            session.add(ChatMessage(id=prepared.user_message_id,session_id=row.id,user_id=identity.subject_id,
+                sequence=row.next_sequence,role='user',content=request.message,run_id=prepared.run_id,source='authenticated_chat'))
+            row.next_sequence+=1
+            await session.flush()
+            session.add(ChatTurn(id=prepared.turn_id,session_id=row.id,user_id=identity.subject_id,
+                current_run_id=prepared.run_id,user_message_id=prepared.user_message_id,graph_version=GRAPH_VERSION,
+                authorization_role=identity.role,context_fingerprint=prepared.context_hash,
+                model_fingerprint=model_fingerprint(self.workflow),status='running'))
+            from smart_cs.memory.ledger import record_input
+            await record_input(session, prepared, request.message)
+        row.active_run_id=prepared.run_id;row.updated_at=utcnow();row.version+=1
+        await session.flush()
         return prepared
 
     def record(self,p):
@@ -157,6 +181,8 @@ class ConversationRuntime:
         if snapshot.values.get('turn_id')!=p.turn_id:
             if snapshot.next:raise ApplicationError('CHECKPOINT_TURN_MISMATCH','检查点所属轮次不一致，请新建对话。',409)
             return state,None
+        if (snapshot.values.get('task_protocol') or PROTOCOL) != p.task_protocol:
+            raise ApplicationError('TASK_PROTOCOL_INCOMPATIBLE','检查点与会话的任务协议不同，请新建会话。',409)
         if not snapshot.next:
             if not snapshot.values.get('final_response'):raise ApplicationError('CHECKPOINT_INCOMPATIBLE','检查点缺少完整结果，请新建对话。',409)
             return None,snapshot.values
@@ -172,6 +198,10 @@ class ConversationRuntime:
 
     async def finish(self,p,record,calls,response=None):
         async with self.database.sessions.begin() as session:
+            if response and response.citations:
+                from smart_cs.retrieval.evidence import lock_publication, revalidate_evidence
+                await lock_publication(session)
+                await revalidate_evidence(self.database,p.release_evidence,p.identity,session=session)
             if p.durable:
                 from smart_cs.durable.store import terminal
                 response=await terminal(session,p,record,response)
@@ -217,7 +247,8 @@ class ConversationRuntime:
             'can_continue':not reason and not unfinished,'can_resume':unfinished and not reason and not active,
             'recovery_reason':reason,'turn_status':turn.status if turn else None,'turn_id':turn.id if turn else None,
             'action_request':pending or {},'task_plan':tasks,'active_run_id':control.run_id if active else None,
-            'run_status':control.status if control else None,'last_run_id':turn.current_run_id if turn else None}
+            'run_status':control.status if control else None,'last_run_id':turn.current_run_id if turn else None,
+            'run_error_code':turn.error_code if turn else None}
 
     async def history(self,identifier,identity,limit=100,before=None):
         detail=await self.detail(identifier,identity)

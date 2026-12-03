@@ -23,7 +23,7 @@ def remaining(observation,policy):
 
 def reserve(observation,policy,kind):
     remaining(observation,policy)
-    if observation is None or kind!='chat':return
+    if observation is None or kind!='chat' or observation.durable_budget:return
     if observation.chat_attempts>=policy.max_chat_attempts:
         raise ApplicationError('MODEL_CALL_BUDGET_EXCEEDED','本轮已达到模型调用预算。',429)
     known=sum(c['usage']['total_tokens'] or 0 for c in observation.calls if c['kind']=='chat')
@@ -71,5 +71,5 @@ def summary(observation):
             'queue_wait_ms':round(sum(c.get('queue_ms',0) for c in calls),3),
             'observed_chat_attempts':sum(c['kind']=='chat' for c in calls),
             'unknown_usage_calls':sum(c['kind']=='chat' and c['usage']['status']!='available' for c in calls),
-            'token_limit_basis':'reported_usage_only; unknown usage is not zero; output caps also applied',
+            'token_limit_basis':'durable_turn_reservations' if observation.durable_budget else 'reported_usage_only',
             'events':events[:64]}

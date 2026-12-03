@@ -18,7 +18,7 @@ from verify_core_schema import fingerprints
 
 
 def main(suite_name='test_auth',output_root=None):
-    if suite_name not in {'test_auth','test_orders','test_tickets','test_conversation_persistence','test_ingestion_pipeline','test_dense_retrieval','test_action_plans','test_compliance_reviews','test_approvals','test_action_execution','test_compound_tasks','test_background_jobs','test_durable_runs','test_knowledge_admin','test_hybrid_retrieval','test_reranking','test_performance','test_agent_memory'}:raise ValueError('Unsupported verification suite')
+    if suite_name not in {'test_auth','test_orders','test_tickets','test_conversation_persistence','test_ingestion_pipeline','test_dense_retrieval','test_action_plans','test_compliance_reviews','test_approvals','test_action_execution','test_compound_tasks','test_background_jobs','test_durable_runs','test_knowledge_admin','test_hybrid_retrieval','test_reranking','test_performance','test_agent_memory','test_phase_one_workbench','test_batch_three_workbench'}:raise ValueError('Unsupported verification suite')
     load_dotenv(ENV_PATH)
     url=os.environ['DATABASE_URL']
     if not url.startswith('postgresql+asyncpg://'):raise ValueError('PostgreSQL required')

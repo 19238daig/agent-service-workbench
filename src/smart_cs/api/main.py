@@ -33,6 +33,7 @@ from smart_cs.semantic.contracts import SEMANTIC_VERSION, SemanticCatalog
 from smart_cs.db.models import ChatSession
 from smart_cs.schemas.chat import ChatRequest, ChatResponse, ResumeRequest
 from smart_cs.schemas.errors import ApplicationError, ErrorResponse
+from smart_cs.observability.tools import observe_read
 from smart_cs.schemas.observability import RunRecord
 from smart_cs.schemas.dependencies import DependencyReport
 from smart_cs.schemas.retrieval import RetrievalRequest,RetrievalResponse
@@ -50,11 +51,10 @@ from smart_cs.workflow import workflow_profile
 from smart_cs.memory.working_memory import WorkingMemory
 from smart_cs.memory.short_term import ShortTermMemory
 from smart_cs.memory.long_term import LongTermMemory
-from smart_cs.memory.lexical_knowledge import LexicalKnowledgeMemory
 from smart_cs.db.database import configured_database
 from smart_cs.repositories.tickets import PostgresTicketRepository
 from smart_cs.services.tickets import TicketService, AgentTicketReader
-from smart_cs.schemas.tickets import TicketRegistration,TicketTransition,TicketAssignment,TicketStatus
+from smart_cs.schemas.tickets import TicketRegistration,TicketTransition,TicketAssignment,TicketStatus,TicketStatusGroup
 from smart_cs.db.models import DatasetRelease, User
 from smart_cs.db.models import KnowledgeDocument
 from sqlalchemy import select
@@ -129,7 +129,8 @@ async def lifespan(app: FastAPI):
             long_term_memory=BGEKnowledgeMemory(database)
             await long_term_memory.validate_runtime()
         else:
-            long_term_memory = LexicalKnowledgeMemory(await database.knowledge())
+            from smart_cs.retrieval.database_lexical import DatabaseLexicalMemory
+            long_term_memory = DatabaseLexicalMemory(database)
     else:
         # Explicit offline/test adapter; production .env is configured to PostgreSQL.
         ticket_store = AgentTicketReader(None)
@@ -444,17 +445,18 @@ def order_service():
 
 @app.get('/api/orders',response_model=OrderList)
 async def list_orders(identity=Depends(current_identity), limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0)):
-    return await order_service().list(identity,limit,offset)
+    return await observe_read(database, 'order_query', order_service().list(identity,limit,offset))
 
 
 @app.get('/api/orders/{order_id}')
 async def get_order(order_id: str,identity=Depends(current_identity)):
-    return {'demo_only':True,'order':(await order_service().get(identity,order_id)).model_dump(mode='json')}
+    row = await observe_read(database, 'order_query', order_service().get(identity,order_id))
+    return {'demo_only':True,'order':row.model_dump(mode='json')}
 
 
 @app.get('/api/orders/{order_id}/refund-eligibility',response_model=RefundEligibility)
 async def refund_eligibility(order_id: str,requested_amount: Money | None=None,identity=Depends(current_identity)):
-    return await order_service().eligibility(identity,order_id,requested_amount)
+    return await observe_read(database, 'order_eligibility', order_service().eligibility(identity,order_id,requested_amount))
 
 
 def ticket_service():
@@ -462,8 +464,8 @@ def ticket_service():
 
 
 @app.get('/api/tickets')
-async def list_tickets(identity=Depends(current_identity),limit:int=Query(default=50,ge=1,le=100),offset:int=Query(default=0,ge=0),status:TicketStatus|None=None):
-    return await ticket_service().list(identity,limit,offset,status=status)
+async def list_tickets(identity=Depends(current_identity),limit:int=Query(default=50,ge=1,le=100),offset:int=Query(default=0,ge=0),status:TicketStatus|None=None,status_group:TicketStatusGroup|None=None):
+    return await observe_read(database, 'ticket_list', ticket_service().list(identity,limit,offset,status=status,status_group=status_group))
 
 
 @app.post('/api/tickets',status_code=201)
@@ -474,12 +476,13 @@ async def register_ticket(body:TicketRegistration,identity=Depends(current_ident
 
 @app.get('/api/tickets/{ticket_id}')
 async def get_ticket(ticket_id:str,identity=Depends(current_identity)):
-    return {'demo_only':True,'ticket':(await ticket_service().get(identity,ticket_id)).model_dump(mode='json')}
+    row = await observe_read(database, 'ticket_query', ticket_service().get(identity,ticket_id))
+    return {'demo_only':True,'ticket':row.model_dump(mode='json')}
 
 
 @app.get('/api/tickets/{ticket_id}/events')
 async def ticket_events(ticket_id:str,identity=Depends(current_identity),limit:int=Query(default=50,ge=1,le=100),offset:int=Query(default=0,ge=0)):
-    return await ticket_service().events(identity,ticket_id,limit,offset)
+    return await observe_read(database, 'ticket_events', ticket_service().events(identity,ticket_id,limit,offset))
 
 
 @app.post('/api/tickets/{ticket_id}/assignment')
@@ -498,8 +501,8 @@ async def support_staff(identity=Depends(current_identity)):
 
 
 @app.get('/api/support/tickets')
-async def support_tickets(identity=Depends(current_identity),limit:int=Query(default=50,ge=1,le=100),offset:int=Query(default=0,ge=0),status:TicketStatus|None=None):
-    return await ticket_service().list(identity,limit,offset,assigned=True,status=status)
+async def support_tickets(identity=Depends(current_identity),limit:int=Query(default=50,ge=1,le=100),offset:int=Query(default=0,ge=0),status:TicketStatus|None=None,status_group:TicketStatusGroup|None=None):
+    return await observe_read(database, 'ticket_list', ticket_service().list(identity,limit,offset,assigned=True,status=status,status_group=status_group))
 
 
 @app.get('/api/sessions')
@@ -571,7 +574,7 @@ async def cancel_action_request(action_id:str,body:ActionCancellation,response:R
 @app.get('/api/action-requests/{action_id}/execution',response_model=ExecutionResult)
 async def action_execution_result(action_id:str,response:Response,identity=Depends(current_identity)):
     response.headers['Cache-Control']='no-store'
-    return await execution_service().get(identity,action_id)
+    return await observe_read(database, 'ticket_receipt', execution_service().get(identity,action_id))
 
 
 @app.post('/api/action-requests/{action_id}/execute',response_model=ExecutionResult)

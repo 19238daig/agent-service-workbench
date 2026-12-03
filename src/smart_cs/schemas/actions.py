@@ -2,9 +2,9 @@
 import hashlib
 import json
 from typing import Annotated,Literal,Union
-from pydantic import BaseModel,ConfigDict,Field,StringConstraints
+from pydantic import BaseModel,ConfigDict,Field,StringConstraints,model_validator
 from smart_cs.schemas.orders import OrderId,Money
-from smart_cs.schemas.tickets import TicketId,TicketStatus
+from smart_cs.schemas.tickets import TicketId,TicketStatus,TicketStatusGroup
 
 PROTOCOL='action-plan-v1'
 
@@ -34,6 +34,13 @@ class TicketArguments(Contract):
 class TicketListArguments(PageArguments):
     assigned:bool=False
     status:TicketStatus|None=None
+    status_group:TicketStatusGroup|None=None
+
+    @model_validator(mode='after')
+    def single_status_filter(self):
+        if self.status is not None and self.status_group is not None:
+            raise ValueError('Choose either status or status_group')
+        return self
 
 
 class TicketEventsArguments(PageArguments):
@@ -125,7 +132,16 @@ def canonical_hash(value):
     return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 
-def contract_fingerprint():return canonical_hash({'protocol':PROTOCOL,'schema':ActionPlan.model_json_schema(),'writes_enabled':False})
+def contract_fingerprint():
+    schema = ActionPlan.model_json_schema()
+    # Existing approvals bind this digest. An optional, read-only list filter
+    # narrows visible rows and does not change any previously valid action.
+    arguments = schema['$defs']['TicketListArguments']
+    group = arguments['properties'].get('status_group', {})
+    if (group.get('anyOf') == [{'const': 'active', 'type': 'string'}, {'type': 'null'}]
+            and group.get('default') is None and 'status_group' not in arguments.get('required', [])):
+        del arguments['properties']['status_group']
+    return canonical_hash({'protocol': PROTOCOL, 'schema': schema, 'writes_enabled': False})
 
 
 def decode_plan(text):

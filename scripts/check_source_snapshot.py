@@ -15,6 +15,8 @@ MODULES = [
     'test_compliance_reviews', 'test_approvals', 'test_action_execution',
     'test_compound_tasks', 'test_delivery', 'test_self_service',
     'test_agent_memory', 'test_semantic_layer',
+    'test_finite_tasks_v2', 'test_phase_one_upgrade_samples',
+    'test_dense_retrieval', 'test_performance', 'test_durable_runs',
 ]
 
 

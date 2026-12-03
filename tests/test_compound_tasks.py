@@ -156,10 +156,16 @@ class CompoundTests(ApprovalFixture,unittest.IsolatedAsyncioTestCase):
         else:store=MemoryCheckpointLocks()
         knowledge_calls=[];executions=ActionExecutionService(self.db,clock=lambda:self.now)
         async def knowledge(agent,state):
+            from smart_cs.retrieval.grounding import SCOPE_NOTICE
             knowledge_calls.append(True)
-            return {**state,'knowledge_evidence':{'status':'answered','protocol':'grounded-rag-v1','claims':[],
-                'citations':[{'source':'explicit-test-fixture','url':'/fixture'}],'sources':['explicit-test-fixture']},
-                'sub_results':{**state['sub_results'],'knowledge_rag':'测试资料范围内的政策说明。[1]'},
+            claim='测试资料范围内的政策说明。'
+            return {**state,'knowledge_evidence':{'status':'answered','protocol':'grounded-rag-v1',
+                'claims':[{'number':1,'text':claim,'citation_numbers':[1]}],
+                'support_check':'literal_quote_and_model_review','reason_code':'supported',
+                'citations':[{'document_id':'fixture-policy','chunk_id':'fixture-policy-0','source':'explicit-test-fixture',
+                              'url':'/fixture','quotes':[{'claim':1,'start':0,'end':len(claim),'text':claim}]}],
+                'sources':['explicit-test-fixture']},
+                'sub_results':{**state['sub_results'],'knowledge_rag':claim+' [1]\n\n'+SCOPE_NOTICE},
                 'agent_steps':[*state['agent_steps'],'knowledge_rag'],'agent_models':{**state['agent_models'],'knowledge_rag':'fixture'}}
         initial=self.proposal(amount=not clarify,details=not clarify)
         goal=self.goal if not clarify else f'先解释退款政策，再核验本人订单 {self.order}，符合条件帮我申请退款。'
@@ -181,7 +187,8 @@ class CompoundTests(ApprovalFixture,unittest.IsolatedAsyncioTestCase):
         async def run(message,identifier=None,resume=False):
             req=ChatRequest(message=message,session_id=identifier);p=service.prepare(req,self.a)
             async with AsyncExitStack() as resources:
-                await service.conversations.prepare(req,p,resources,resume=resume)
+                with patch.dict(os.environ,{'NEW_SESSION_TASK_PROTOCOL':'finite-tasks-v1'}):
+                    await service.conversations.prepare(req,p,resources,resume=resume)
                 with patch('smart_cs.services.actions.ActionPlanService',return_value=self.service),patch('smart_cs.services.execution.ActionExecutionService',return_value=executions):
                     events=[e async for e in service.events(req,p)]
             self.assertEqual(events[-1]['type'],'complete',events[-1]);return p,events[-1]

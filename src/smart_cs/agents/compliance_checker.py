@@ -67,10 +67,11 @@ COMPLIANCE_SYSTEM_PROMPT = """你是虚构电商售后客服的合规审查Agent
 class ComplianceCheckerAgent:
     """合规审查Agent"""
 
-    def __init__(self, llm: ChatOpenAI, tool_service=None,execution_service=None):
+    def __init__(self, llm: ChatOpenAI, tool_service=None,execution_service=None, evidence_database=None):
         self.llm = llm
         self.tool_service=tool_service
         self.execution_service=execution_service
+        self.evidence_database=evidence_database
 
     async def review_execution(self,state):
         if not state.get('action_execution'):return {}
@@ -266,6 +267,9 @@ class ComplianceCheckerAgent:
 
     async def process_strict(self,state):
         from smart_cs.services.compliance import ComplianceReviewService,candidate_text,release_allowed
+        from smart_cs.retrieval.release import release_state
+        from smart_cs.services.access import principal_context
+        state=await release_state(state,self.evidence_database,principal_context.get())
         results=dict(state.get('sub_results',{}))
         if not candidate_text(state) and state.get('intent')=='compliance_checker':
             try:results['compliance_reply']=await self.handle_request(state)

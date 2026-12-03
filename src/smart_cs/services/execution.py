@@ -4,6 +4,7 @@ No LLM, network call or output review is inside this transaction. PostgreSQL row
 locks serialize action replays and competing refunds. Fault injection is a Python
 test seam only, never a request field or environment switch in the application.
 """
+import asyncio
 from decimal import Decimal
 from sqlalchemy import select
 from smart_cs.db.models import ActionRequest,ActionExecution,Approval,Ticket,TicketEvent,Order,User,AuthCredential,utcnow
@@ -16,6 +17,7 @@ from smart_cs.repositories.tickets import TicketUnitOfWork,visibility
 from smart_cs.services.actions import ActionPlanService
 from smart_cs.services.orders import OrderService
 from smart_cs.services.tickets import TicketService
+from smart_cs.observability.tools import BusinessCall
 
 
 class TransactionOrderReader:
@@ -73,12 +75,28 @@ class ActionExecutionService:
             return await self.receipt(session,row)
 
     async def execute(self,identity,identifier,parameter_hash):
+        call = BusinessCall('ticket_execution', 'execution')
+        try:
+            result, new_commit = await self._execute(identity, identifier, parameter_hash, call)
+        except asyncio.CancelledError:
+            await call.record(self.database, 'failed', 'RUN_CANCELLED')
+            raise
+        except Exception as error:
+            await call.failure(self.database, error)
+            raise
+        if new_commit:
+            await self.checkpoint('after_commit')
+        return result
+
+    async def _execute(self,identity,identifier,parameter_hash,call):
         result=None;error=None;new_commit=False
         async with self.database.sessions.begin() as session:
             from smart_cs.durable.store import check_attempt
             await check_attempt(session,identity)
             request=await session.scalar(select(ActionRequest).where(ActionRequest.id==identifier).with_for_update())
             ApprovalService.authorize(self,request,identity)
+            call.action_id = request.id
+            call.operation = request.tool
             if parameter_hash!=request.parameter_hash:raise failure('ACTION_BINDING_MISMATCH')
             # Lock all authorizing principals in stable order, before business facts.
             principals=set((await session.scalars(select(Approval.principal_id).where(Approval.action_id==identifier))).all())|{identity.subject_id}
@@ -131,10 +149,12 @@ class ActionExecutionService:
                     session.add(ActionExecution(action_id=identifier,user_id=identity.subject_id,ticket_id=ticket.id,event_id=event.id,
                         tool=plan.tool,parameter_hash=request.parameter_hash,draft_hash=request.draft_hash,result=result,result_hash=canonical_hash(result),committed_at=now))
                     request.status='executed';request.updated_at=now
+                    call.add(session, 'committed')
                     await session.flush();await self.checkpoint('before_commit');new_commit=True
+            else:
+                call.add(session, 'replayed')
         if error:raise error
-        if new_commit:await self.checkpoint('after_commit')
-        return result
+        return result,new_commit
 
 
 def execution_text(result):

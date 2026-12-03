@@ -1,6 +1,6 @@
 """Ticket business rules. The Agent receives only a read port, never this writer."""
 from pydantic import TypeAdapter,ValidationError
-from smart_cs.schemas.tickets import TicketView,TicketEventView,TicketId,TicketRegistration,TicketTransition,TicketAssignment
+from smart_cs.schemas.tickets import ACTIVE_TICKET_STATUSES as ACTIVE, TicketView,TicketEventView,TicketId,TicketRegistration,TicketTransition,TicketAssignment
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.repositories.tickets import missing
 
@@ -10,7 +10,6 @@ TRANSITIONS={
     'pending_review':frozenset({'processing','resolved','escalated'}),
     'escalated':frozenset({'processing','resolved'}),'resolved':frozenset({'closed'}),'closed':frozenset(),
 }
-ACTIVE=frozenset({'created','processing','pending_review','escalated'})
 
 
 def ticket_identifier(value):
@@ -39,11 +38,13 @@ class TicketService:
         if row is None:raise missing()
         return view(row,identity)
 
-    async def list(self,identity,limit=50,offset=0,assigned=False,status=None):
+    async def list(self,identity,limit=50,offset=0,assigned=False,status=None,status_group=None):
         pagination(limit,offset)
         if assigned and identity.role not in {'support','admin'}:raise ApplicationError('FORBIDDEN','此队列仅供客服处理已分派工单。',403)
         if status is not None and status not in TRANSITIONS:raise ApplicationError('INVALID_STATUS','工单状态无效。',422)
-        rows,total=await self.repository.list(identity,limit,offset,assigned,status)
+        if status_group is not None and (status_group != 'active' or status is not None):
+            raise ApplicationError('INVALID_STATUS_GROUP','请指定单个工单状态，或单独选择在办工单。',422)
+        rows,total=await self.repository.list(identity,limit,offset,assigned,status,status_group)
         return {'demo_only':True,'tickets':[view(row,identity).model_dump(mode='json') for row in rows],
             'total':total,'limit':limit,'offset':offset,'has_more':offset+len(rows)<total}
 

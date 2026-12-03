@@ -1,11 +1,13 @@
 """Finite task proposals contain neither dependencies nor execution authority."""
 from typing import Literal
-from pydantic import BaseModel,ConfigDict,Field
+from pydantic import BaseModel,ConfigDict,Field,model_validator
 from smart_cs.schemas.orders import OrderId,Money
 from smart_cs.schemas.tickets import TicketId,TicketStatus
 
 PROTOCOL='finite-tasks-v1'
+PROTOCOL_V2='finite-tasks-v2'
 TaskKind=Literal['policy_lookup','order_query','order_eligibility','ticket_query','ticket_create','ticket_transition']
+TaskKindV2=TaskKind | Literal['ticket_list','ticket_events']
 TaskStatus=Literal['pending','running','completed','needs_information','waiting_approval','blocked']
 
 
@@ -27,6 +29,11 @@ class TaskProposal(BaseModel):
     model_config=ConfigDict(extra='forbid',strict=True)
     tasks:list[TaskKind]=Field(min_length=1,max_length=6)
     slots:Slots=Field(default_factory=Slots)
+
+
+class TaskProposalV2(TaskProposal):
+    tasks:list[TaskKindV2]=Field(min_length=1,max_length=6)
+    clauses:dict[TaskKindV2,str]=Field(default_factory=dict,max_length=6)
 
 
 class Task(BaseModel):
@@ -58,9 +65,44 @@ class TaskPlan(BaseModel):
     active_task_id:str|None=None
 
 
+class TaskSource(BaseModel):
+    model_config=ConfigDict(extra='forbid',strict=True)
+    message_id:str
+    start:int=Field(ge=0)
+    end:int=Field(gt=0)
+    text:str=Field(min_length=1,max_length=8000)
+
+
+class TaskV2(Task):
+    kind:TaskKindV2
+    source:TaskSource
+
+
+class TaskPlanV2(TaskPlan):
+    protocol:Literal['finite-tasks-v2']='finite-tasks-v2'
+    tasks:list[TaskV2]=Field(min_length=1,max_length=6)
+    status:Literal['running','needs_information','waiting_approval','completed','blocked','partial']='running'
+
+    @model_validator(mode='after')
+    def check_references(self):
+        seen=set()
+        for task in self.tasks:
+            source=task.source
+            if (source.end>len(self.goal) or source.text!=self.goal[source.start:source.end]
+                    or not set(task.depends_on)<=seen or task.id in seen):
+                raise ValueError('Invalid task provenance or dependencies')
+            seen.add(task.id)
+        return self
+
+
+def parse_task_plan(raw):
+    model = TaskPlanV2 if raw.get('protocol') == PROTOCOL_V2 else TaskPlan
+    return model.model_validate(raw)
+
+
 def public_plan(raw):
     if not raw:return {}
-    plan=TaskPlan.model_validate(raw)
+    plan=parse_task_plan(raw)
     return {'protocol':plan.protocol,'plan_id':plan.id,'status':plan.status,
         'tasks':[{'id':t.id,'kind':t.kind,'depends_on':t.depends_on,'status':t.status,'reason_code':t.reason_code} for t in plan.tasks],
         'completed_task_ids':[t.id for t in plan.tasks if t.status=='completed'],

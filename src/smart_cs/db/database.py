@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from sqlalchemy import event, func, select, text, inspect
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -7,12 +8,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from smart_cs.db.models import Base, DatasetRelease, DatasetSample, KnowledgeChunk, KnowledgeDocument, Order, Ticket, TicketEvent, User, ChatSession, ChatMessage, ExecutionRun, ModelCallRecord, RetrievalIndex, KnowledgeEmbedding
 from smart_cs.db.models import AuthCredential, AuthSession, AuthLoginAttempt, ChatTurn, KnowledgeIngestion, RetrievalIndexDocument
 from smart_cs.db.models import ActionRequest,Approval,ActionExecution,BackgroundJob,BackgroundJobEvent,RunControl,RunEvent,KnowledgeAdminEvent
-from smart_cs.db.models import MemoryEvent, MemoryProfileVersion, MemorySummary
+from smart_cs.db.models import MemoryEvent, MemoryProfileVersion, MemorySummary, ModelBudgetAttempt, ToolCallRecord
 
 
 class Database:
     def __init__(self, url: str, schema: str | None = None):
         self.schema=schema
+        self.run_admission_lock = asyncio.Lock()
         if not url.startswith(('postgresql+asyncpg://', 'sqlite+aiosqlite://')):
             raise ValueError('Use postgresql+asyncpg or the explicit SQLite test adapter')
         options = {}
@@ -41,7 +43,7 @@ class Database:
         await self.engine.dispose()
 
     async def summary(self):
-        tables = [User, Order, Ticket, TicketEvent, ChatSession, ChatMessage, ChatTurn, KnowledgeDocument, KnowledgeChunk, KnowledgeIngestion, DatasetRelease, DatasetSample,RetrievalIndex,RetrievalIndexDocument,KnowledgeEmbedding,ExecutionRun,ModelCallRecord,AuthCredential,AuthSession,AuthLoginAttempt,ActionRequest,Approval,ActionExecution,BackgroundJob,BackgroundJobEvent,RunControl,RunEvent,KnowledgeAdminEvent,MemoryEvent,MemoryProfileVersion,MemorySummary]
+        tables = [User, Order, Ticket, TicketEvent, ChatSession, ChatMessage, ChatTurn, KnowledgeDocument, KnowledgeChunk, KnowledgeIngestion, DatasetRelease, DatasetSample,RetrievalIndex,RetrievalIndexDocument,KnowledgeEmbedding,ExecutionRun,ModelCallRecord,AuthCredential,AuthSession,AuthLoginAttempt,ActionRequest,Approval,ActionExecution,BackgroundJob,BackgroundJobEvent,RunControl,RunEvent,KnowledgeAdminEvent,MemoryEvent,MemoryProfileVersion,MemorySummary,ModelBudgetAttempt,ToolCallRecord]
         async with self.engine.connect() as connection:
             available=await connection.run_sync(lambda conn:set(inspect(conn).get_table_names(schema=self.schema)))
         async with self.sessions() as session:

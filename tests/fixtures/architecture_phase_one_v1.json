@@ -1,0 +1,460 @@
+{
+  "source_commit": "3b191c58a1d882727505c0a1997276b5b59510c6",
+  "baseline": {
+    "expired_hits": 1,
+    "withdrawn_snapshot_hits": 1,
+    "fresh_document_count": 0,
+    "rewritten_policy": "请依据知识库解释七日无理由退货的适用条件和例外，保留资料来源、条件和适用范围；仅解释政策。",
+    "task_statuses": [
+      "blocked",
+      "blocked"
+    ],
+    "prior_messages_retained": 0,
+    "followup": "no_pending_ticket",
+    "followup_tools": [
+      "ticket_list"
+    ]
+  },
+  "owner": "e599ee1dda-a",
+  "other_owner": "e599ee1dda-b",
+  "order": "e599ee1dda-order-a",
+  "completed_session": "baseline-completed",
+  "pending_plan": {
+    "protocol": "finite-tasks-v1",
+    "id": "tp-5a4cafa89f194312968a4a02da03beb1",
+    "actor_id": "e599ee1dda-a",
+    "session_id": "baseline-pending",
+    "context_hash": "",
+    "goal": "请查询我的订单",
+    "replies": [],
+    "slots": {
+      "order_id": null,
+      "ticket_id": null,
+      "requested_amount": null,
+      "type": null,
+      "priority": "medium",
+      "summary": null,
+      "details": null,
+      "target_status": null,
+      "expected_version": null,
+      "reason": null
+    },
+    "tasks": [
+      {
+        "id": "t1",
+        "kind": "order_query",
+        "depends_on": [],
+        "status": "needs_information",
+        "reason_code": "",
+        "result": {}
+      }
+    ],
+    "status": "needs_information",
+    "missing_fields": [
+      "order_id"
+    ],
+    "steps_used": 0,
+    "max_steps": 8,
+    "clarification_rounds": 0,
+    "active_task_id": null
+  },
+  "approved": {
+    "action_id": "act-3b8d3f7424515366b8d2917e8e5edbb0",
+    "parameter_hash": "8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3",
+    "status": "approved"
+  },
+  "receipt": {
+    "protocol": "action-execution-v1",
+    "action_id": "act-a86692bc49425d48ad121e166d3a1628",
+    "parameter_hash": "8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3",
+    "draft_hash": "1ddf25dd329dc72625aa3f14827f8714db1ab1c91b0d9c21b213ada80044b170",
+    "tool": "ticket_create",
+    "status": "succeeded",
+    "ticket_id": "TK-20261202-A48567",
+    "ticket_version": 1,
+    "ticket_status": "created",
+    "event_id": "af88613ddd02463eb20fd0e768839aa0",
+    "committed_at": "2026-11-14T12:00:00+00:00",
+    "requested_amount": null,
+    "reservation_change": "0.00",
+    "funds_refunded": false
+  },
+  "tables": {
+    "users": [
+      {
+        "id": "e599ee1dda-a",
+        "display_name": "Fixture",
+        "role": "customer",
+        "source": "local_demo",
+        "created_at": "2026-12-02 05:14:31.379424"
+      },
+      {
+        "id": "e599ee1dda-b",
+        "display_name": "Fixture",
+        "role": "customer",
+        "source": "local_demo",
+        "created_at": "2026-12-02 05:14:31.379424"
+      },
+      {
+        "id": "e599ee1dda-s",
+        "display_name": "Fixture",
+        "role": "support",
+        "source": "local_demo",
+        "created_at": "2026-12-02 05:14:31.379424"
+      },
+      {
+        "id": "e599ee1dda-admin",
+        "display_name": "Fixture",
+        "role": "admin",
+        "source": "local_demo",
+        "created_at": "2026-12-02 05:14:31.379424"
+      }
+    ],
+    "orders": [
+      {
+        "id": "e599ee1dda-order-a",
+        "user_id": "e599ee1dda-a",
+        "product_name": "Fixture",
+        "paid_amount": 500,
+        "currency": "CNY",
+        "status": "pending_shipment",
+        "paid_at": "2026-11-13 12:00:00.000000",
+        "source": "synthetic_fixture",
+        "shipped_at": null,
+        "delivered_at": null,
+        "refunded_amount": 100.01,
+        "refund_reserved_amount": 49.99,
+        "return_policy": "standard_7d",
+        "return_condition": "intact",
+        "fact_version": 3
+      },
+      {
+        "id": "e599ee1dda-order-b",
+        "user_id": "e599ee1dda-b",
+        "product_name": "Fixture",
+        "paid_amount": 500,
+        "currency": "CNY",
+        "status": "pending_shipment",
+        "paid_at": "2026-11-13 12:00:00.000000",
+        "source": "synthetic_fixture",
+        "shipped_at": null,
+        "delivered_at": null,
+        "refunded_amount": 100.01,
+        "refund_reserved_amount": 49.99,
+        "return_policy": "standard_7d",
+        "return_condition": "intact",
+        "fact_version": 3
+      }
+    ],
+    "chat_sessions": [
+      {
+        "id": "baseline-completed",
+        "user_id": "e599ee1dda-a",
+        "title": "新对话",
+        "status": "active",
+        "graph_version": "smart-cs-readonly-v2",
+        "thread_id": "baseline-thread",
+        "active_run_id": null,
+        "next_sequence": 3,
+        "version": 1,
+        "source": "local_demo",
+        "created_at": "2026-12-02 05:14:31.449834",
+        "updated_at": "2026-12-02 05:14:31.449834"
+      },
+      {
+        "id": "c50efe78be0644e6b6dec2c0715f2287",
+        "user_id": "e599ee1dda-a",
+        "title": "新对话",
+        "status": "active",
+        "graph_version": "smart-cs-readonly-v2",
+        "thread_id": "c3fc72c16e694316923378d7f012abc7",
+        "active_run_id": null,
+        "next_sequence": 1,
+        "version": 1,
+        "source": "local_demo",
+        "created_at": "2026-12-02 05:14:31.485115",
+        "updated_at": "2026-12-02 05:14:31.485115"
+      },
+      {
+        "id": "dba95187248044409a8e42b6637e0d65",
+        "user_id": "e599ee1dda-a",
+        "title": "新对话",
+        "status": "active",
+        "graph_version": "smart-cs-readonly-v2",
+        "thread_id": "64e2f2124f0448bcae54795938d7de84",
+        "active_run_id": null,
+        "next_sequence": 1,
+        "version": 1,
+        "source": "local_demo",
+        "created_at": "2026-12-02 05:14:31.566917",
+        "updated_at": "2026-12-02 05:14:31.566917"
+      }
+    ],
+    "execution_runs": [
+      {
+        "id": "11111111111111111111111111111111",
+        "request_id": "22222222222222222222222222222222",
+        "trace_id": "33333333333333333333333333333333",
+        "session_id": "baseline-completed",
+        "subject_id": "e599ee1dda-a",
+        "status": "succeeded",
+        "snapshot": "{}",
+        "created_at": "2026-12-02 05:14:31.453536",
+        "finished_at": "2026-11-14 12:00:00.000000"
+      },
+      {
+        "id": "73fc2e27afe045d1ab13bda9f8b45501",
+        "request_id": "16a694cc7a464795b677a5ab8b18ebb2",
+        "trace_id": "6ed2a5ba7210445aac38aa6ac5bede7f",
+        "session_id": "c50efe78be0644e6b6dec2c0715f2287",
+        "subject_id": "e599ee1dda-a",
+        "status": "running",
+        "snapshot": "{}",
+        "created_at": "2026-12-02 05:14:31.488550",
+        "finished_at": null
+      },
+      {
+        "id": "b43d1e88ffa54ef8a84cd48a14ec9cbe",
+        "request_id": "89adb59979c24656878fd6df5e303963",
+        "trace_id": "82b63ebaf9db457a959bc66187709409",
+        "session_id": "dba95187248044409a8e42b6637e0d65",
+        "subject_id": "e599ee1dda-a",
+        "status": "running",
+        "snapshot": "{}",
+        "created_at": "2026-12-02 05:14:31.569402",
+        "finished_at": null
+      }
+    ],
+    "chat_messages": [
+      {
+        "id": "baseline-user-question",
+        "session_id": "baseline-completed",
+        "user_id": "e599ee1dda-a",
+        "sequence": 1,
+        "role": "user",
+        "content": "我的工单有几张？",
+        "source": "local_demo",
+        "run_id": "11111111111111111111111111111111",
+        "metadata_json": null,
+        "created_at": "2026-12-02 05:14:31.457551"
+      },
+      {
+        "id": "baseline-published-reply",
+        "session_id": "baseline-completed",
+        "user_id": "e599ee1dda-a",
+        "sequence": 2,
+        "role": "assistant",
+        "content": "已完成历史查询。",
+        "source": "local_demo",
+        "run_id": "11111111111111111111111111111111",
+        "metadata_json": "{\"compliance_passed\": true}",
+        "created_at": "2026-12-02 05:14:31.458622"
+      },
+      {
+        "id": "77351d87ef24430eb57daf078750db9f",
+        "session_id": "c50efe78be0644e6b6dec2c0715f2287",
+        "user_id": "e599ee1dda-a",
+        "sequence": 1,
+        "role": "user",
+        "content": "fixture",
+        "source": "local_demo",
+        "run_id": "73fc2e27afe045d1ab13bda9f8b45501",
+        "metadata_json": null,
+        "created_at": "2026-12-02 05:14:31.490551"
+      },
+      {
+        "id": "75ec765df76748a3bd1df7e24b432ff4",
+        "session_id": "dba95187248044409a8e42b6637e0d65",
+        "user_id": "e599ee1dda-a",
+        "sequence": 1,
+        "role": "user",
+        "content": "fixture",
+        "source": "local_demo",
+        "run_id": "b43d1e88ffa54ef8a84cd48a14ec9cbe",
+        "metadata_json": null,
+        "created_at": "2026-12-02 05:14:31.570411"
+      }
+    ],
+    "chat_turns": [
+      {
+        "id": "44444444444444444444444444444444",
+        "session_id": "baseline-completed",
+        "user_id": "e599ee1dda-a",
+        "current_run_id": "11111111111111111111111111111111",
+        "user_message_id": "baseline-user-question",
+        "assistant_message_id": "baseline-published-reply",
+        "graph_version": "smart-cs-readonly-v2",
+        "authorization_role": "customer",
+        "context_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "model_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "status": "completed",
+        "attempt_count": 1,
+        "error_code": null,
+        "created_at": "2026-12-02 05:14:31.460631",
+        "updated_at": "2026-12-02 05:14:31.460631"
+      },
+      {
+        "id": "71eea1e057a74b2f945109b46f18a0d8",
+        "session_id": "c50efe78be0644e6b6dec2c0715f2287",
+        "user_id": "e599ee1dda-a",
+        "current_run_id": "73fc2e27afe045d1ab13bda9f8b45501",
+        "user_message_id": "77351d87ef24430eb57daf078750db9f",
+        "assistant_message_id": null,
+        "graph_version": "smart-cs-readonly-v2",
+        "authorization_role": "customer",
+        "context_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "model_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "status": "running",
+        "attempt_count": 1,
+        "error_code": null,
+        "created_at": "2026-12-02 05:14:31.492563",
+        "updated_at": "2026-12-02 05:14:31.492563"
+      },
+      {
+        "id": "677f7bdd52d54e1c872593a12935272d",
+        "session_id": "dba95187248044409a8e42b6637e0d65",
+        "user_id": "e599ee1dda-a",
+        "current_run_id": "b43d1e88ffa54ef8a84cd48a14ec9cbe",
+        "user_message_id": "75ec765df76748a3bd1df7e24b432ff4",
+        "assistant_message_id": null,
+        "graph_version": "smart-cs-readonly-v2",
+        "authorization_role": "customer",
+        "context_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "model_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "status": "running",
+        "attempt_count": 1,
+        "error_code": null,
+        "created_at": "2026-12-02 05:14:31.572811",
+        "updated_at": "2026-12-02 05:14:31.572811"
+      }
+    ],
+    "action_requests": [
+      {
+        "id": "act-3b8d3f7424515366b8d2917e8e5edbb0",
+        "session_id": "c50efe78be0644e6b6dec2c0715f2287",
+        "user_id": "e599ee1dda-a",
+        "turn_id": "71eea1e057a74b2f945109b46f18a0d8",
+        "actor_role": "customer",
+        "tool": "ticket_create",
+        "parameter_hash": "8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3",
+        "draft_hash": "0ce3bbea87f793e2631727039b830290180cc0edb34751f3e5e7c7e6b781a701",
+        "snapshot": "{\"action_plan\": {\"protocol\": \"action-plan-v1\", \"action_id\": \"act-3b8d3f7424515366b8d2917e8e5edbb0\", \"actor_id\": \"e599ee1dda-a\", \"tool\": \"ticket_create\", \"read_only\": false, \"status\": \"draft_validated\", \"parameters\": {\"type\": \"general\", \"order_id\": null, \"requested_amount\": null, \"priority\": \"medium\", \"summary\": \"\\u7533\\u8bf7\\u767b\\u8bb0\", \"details\": \"\\u6d4b\\u8bd5\\u7533\\u8bf7\\u539f\\u56e0\"}, \"parameter_hash\": \"8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3\", \"reason_codes\": [\"WRITE_EXECUTION_DISABLED\"], \"missing_fields\": [], \"fact_versions\": {}, \"effects\": {}, \"policy_version\": null, \"validated_at\": \"2026-11-14T12:00:00+00:00\", \"execution_enabled\": false, \"executed\": false}, \"action_review\": {\"phase\": \"action\", \"decision\": \"require_approval\", \"risk_level\": \"medium\", \"reason_codes\": [\"USER_CONFIRMATION_REQUIRED\"], \"required_approval\": \"user\", \"protocol\": \"dual-review-v1\", \"rule_version\": \"shop-compliance-v1\", \"policy_hash\": \"8220527d7446d832138c60431d950677ed89dbce97060ba3385ceb82f7d2c026\", \"reviewer\": \"rules_and_model\", \"action_id\": \"act-3b8d3f7424515366b8d2917e8e5edbb0\", \"parameter_hash\": \"8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3\", \"binding_hash\": \"fa97dd2f108331eb59d6daff8df187f5219b68f86f6b12662d02cf330d9855c2\", \"content_sha256\": null, \"reviewed_at\": \"2026-12-02T05:14:31.503424+00:00\", \"execution_authorized\": false}, \"content_review\": {\"phase\": \"content\", \"decision\": \"allow\", \"risk_level\": \"low\", \"reason_codes\": [\"CONTENT_ALLOWED\"], \"required_approval\": \"none\", \"protocol\": \"dual-review-v1\", \"rule_version\": \"shop-compliance-v1\", \"policy_hash\": \"8220527d7446d832138c60431d950677ed89dbce97060ba3385ceb82f7d2c026\", \"reviewer\": \"rules_and_model\", \"action_id\": null, \"parameter_hash\": null, \"binding_hash\": \"3e5e5fcf042a3674ad21d085d1a0f963cda630a8836df0e6d9db5cf1388808bd\", \"content_sha256\": \"3705f8c54ec9a26bfe3b1837512c01180f91192793b12f6f8916cb2e86be875a\", \"reviewed_at\": \"2026-12-02T05:14:31.505931+00:00\", \"execution_authorized\": false}, \"sub_results\": {\"ticket\": \"\\u5df2\\u751f\\u6210\\u5de5\\u5355\\u767b\\u8bb0\\u8349\\u7a3f\\uff0c\\u5c1a\\u672a\\u521b\\u5efa\\u6216\\u4fee\\u6539\\u5de5\\u5355\\uff0c\\u4e5f\\u672a\\u9000\\u6b3e\\u3002\\n\\n\\u52a8\\u4f5c ID\\uff1aact-3b8d3f7424515366b8d2917e8e5edbb0\\n\\n\\u8349\\u7a3f\\u53c2\\u6570\\uff1a\\n\\ntype\\uff1ageneral\\n\\npriority\\uff1amedium\\n\\nsummary\\uff1a\\u7533\\u8bf7\\u767b\\u8bb0\\n\\ndetails\\uff1a\\u6d4b\\u8bd5\\u7533\\u8bf7\\u539f\\u56e0\\n\\n\\u6821\\u9a8c\\u7248\\u672c\\uff1a{}\\n\\n\\u52a8\\u4f5c\\u98ce\\u9669\\u5ba1\\u67e5\\u5df2\\u5b8c\\u6210\\uff0c\\u540e\\u7eed\\u4ecd\\u9700\\u7528\\u6237\\u786e\\u8ba4\\u4e0e\\u6267\\u884c\\u524d\\u91cd\\u65b0\\u6821\\u9a8c\\uff1b\\u5f53\\u524d\\u672a\\u83b7\\u5f97\\u5ba1\\u6279\\u6216\\u6267\\u884c\\u6388\\u6743\\u3002\"}, \"knowledge_evidence\": {}, \"compliance_passed\": true, \"final_response\": \"\\u5df2\\u751f\\u6210\\u5de5\\u5355\\u767b\\u8bb0\\u8349\\u7a3f\\uff0c\\u5c1a\\u672a\\u521b\\u5efa\\u6216\\u4fee\\u6539\\u5de5\\u5355\\uff0c\\u4e5f\\u672a\\u9000\\u6b3e\\u3002\\n\\n\\u52a8\\u4f5c ID\\uff1aact-3b8d3f7424515366b8d2917e8e5edbb0\\n\\n\\u8349\\u7a3f\\u53c2\\u6570\\uff1a\\n\\ntype\\uff1ageneral\\n\\npriority\\uff1amedium\\n\\nsummary\\uff1a\\u7533\\u8bf7\\u767b\\u8bb0\\n\\ndetails\\uff1a\\u6d4b\\u8bd5\\u7533\\u8bf7\\u539f\\u56e0\\n\\n\\u6821\\u9a8c\\u7248\\u672c\\uff1a{}\\n\\n\\u52a8\\u4f5c\\u98ce\\u9669\\u5ba1\\u67e5\\u5df2\\u5b8c\\u6210\\uff0c\\u540e\\u7eed\\u4ecd\\u9700\\u7528\\u6237\\u786e\\u8ba4\\u4e0e\\u6267\\u884c\\u524d\\u91cd\\u65b0\\u6821\\u9a8c\\uff1b\\u5f53\\u524d\\u672a\\u83b7\\u5f97\\u5ba1\\u6279\\u6216\\u6267\\u884c\\u6388\\u6743\\u3002\", \"session_id\": \"c50efe78be0644e6b6dec2c0715f2287\", \"turn_id\": \"71eea1e057a74b2f945109b46f18a0d8\"}",
+        "required_approval": "user",
+        "status": "approved",
+        "expires_at": "2026-11-14 12:15:00.000000",
+        "created_at": "2026-11-14 12:00:00.000000",
+        "updated_at": "2026-11-14 12:00:00.000000"
+      },
+      {
+        "id": "act-a86692bc49425d48ad121e166d3a1628",
+        "session_id": "dba95187248044409a8e42b6637e0d65",
+        "user_id": "e599ee1dda-a",
+        "turn_id": "677f7bdd52d54e1c872593a12935272d",
+        "actor_role": "customer",
+        "tool": "ticket_create",
+        "parameter_hash": "8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3",
+        "draft_hash": "1ddf25dd329dc72625aa3f14827f8714db1ab1c91b0d9c21b213ada80044b170",
+        "snapshot": "{\"action_plan\": {\"protocol\": \"action-plan-v1\", \"action_id\": \"act-a86692bc49425d48ad121e166d3a1628\", \"actor_id\": \"e599ee1dda-a\", \"tool\": \"ticket_create\", \"read_only\": false, \"status\": \"draft_validated\", \"parameters\": {\"type\": \"general\", \"order_id\": null, \"requested_amount\": null, \"priority\": \"medium\", \"summary\": \"\\u7533\\u8bf7\\u767b\\u8bb0\", \"details\": \"\\u6d4b\\u8bd5\\u7533\\u8bf7\\u539f\\u56e0\"}, \"parameter_hash\": \"8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3\", \"reason_codes\": [\"WRITE_EXECUTION_DISABLED\"], \"missing_fields\": [], \"fact_versions\": {}, \"effects\": {}, \"policy_version\": null, \"validated_at\": \"2026-11-14T12:00:00+00:00\", \"execution_enabled\": false, \"executed\": false}, \"action_review\": {\"phase\": \"action\", \"decision\": \"require_approval\", \"risk_level\": \"medium\", \"reason_codes\": [\"USER_CONFIRMATION_REQUIRED\"], \"required_approval\": \"user\", \"protocol\": \"dual-review-v1\", \"rule_version\": \"shop-compliance-v1\", \"policy_hash\": \"8220527d7446d832138c60431d950677ed89dbce97060ba3385ceb82f7d2c026\", \"reviewer\": \"rules_and_model\", \"action_id\": \"act-a86692bc49425d48ad121e166d3a1628\", \"parameter_hash\": \"8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3\", \"binding_hash\": \"2f7846a70da2fae53ad7e9853381b444a61a2505a8519a2ad0c77ae9dce2080a\", \"content_sha256\": null, \"reviewed_at\": \"2026-12-02T05:14:31.582810+00:00\", \"execution_authorized\": false}, \"content_review\": {\"phase\": \"content\", \"decision\": \"allow\", \"risk_level\": \"low\", \"reason_codes\": [\"CONTENT_ALLOWED\"], \"required_approval\": \"none\", \"protocol\": \"dual-review-v1\", \"rule_version\": \"shop-compliance-v1\", \"policy_hash\": \"8220527d7446d832138c60431d950677ed89dbce97060ba3385ceb82f7d2c026\", \"reviewer\": \"rules_and_model\", \"action_id\": null, \"parameter_hash\": null, \"binding_hash\": \"21e122d7b6a0f640e31c8f2b8197315be57efe7fa4e455fdd1f96849ccfcb7f7\", \"content_sha256\": \"bbc0a99d7670321e5baeb9c0267d15d55de07a0b4b5c512bb0ec090a950bbc3c\", \"reviewed_at\": \"2026-12-02T05:14:31.583808+00:00\", \"execution_authorized\": false}, \"sub_results\": {\"ticket\": \"\\u5df2\\u751f\\u6210\\u5de5\\u5355\\u767b\\u8bb0\\u8349\\u7a3f\\uff0c\\u5c1a\\u672a\\u521b\\u5efa\\u6216\\u4fee\\u6539\\u5de5\\u5355\\uff0c\\u4e5f\\u672a\\u9000\\u6b3e\\u3002\\n\\n\\u52a8\\u4f5c ID\\uff1aact-a86692bc49425d48ad121e166d3a1628\\n\\n\\u8349\\u7a3f\\u53c2\\u6570\\uff1a\\n\\ntype\\uff1ageneral\\n\\npriority\\uff1amedium\\n\\nsummary\\uff1a\\u7533\\u8bf7\\u767b\\u8bb0\\n\\ndetails\\uff1a\\u6d4b\\u8bd5\\u7533\\u8bf7\\u539f\\u56e0\\n\\n\\u6821\\u9a8c\\u7248\\u672c\\uff1a{}\\n\\n\\u52a8\\u4f5c\\u98ce\\u9669\\u5ba1\\u67e5\\u5df2\\u5b8c\\u6210\\uff0c\\u540e\\u7eed\\u4ecd\\u9700\\u7528\\u6237\\u786e\\u8ba4\\u4e0e\\u6267\\u884c\\u524d\\u91cd\\u65b0\\u6821\\u9a8c\\uff1b\\u5f53\\u524d\\u672a\\u83b7\\u5f97\\u5ba1\\u6279\\u6216\\u6267\\u884c\\u6388\\u6743\\u3002\"}, \"knowledge_evidence\": {}, \"compliance_passed\": true, \"final_response\": \"\\u5df2\\u751f\\u6210\\u5de5\\u5355\\u767b\\u8bb0\\u8349\\u7a3f\\uff0c\\u5c1a\\u672a\\u521b\\u5efa\\u6216\\u4fee\\u6539\\u5de5\\u5355\\uff0c\\u4e5f\\u672a\\u9000\\u6b3e\\u3002\\n\\n\\u52a8\\u4f5c ID\\uff1aact-a86692bc49425d48ad121e166d3a1628\\n\\n\\u8349\\u7a3f\\u53c2\\u6570\\uff1a\\n\\ntype\\uff1ageneral\\n\\npriority\\uff1amedium\\n\\nsummary\\uff1a\\u7533\\u8bf7\\u767b\\u8bb0\\n\\ndetails\\uff1a\\u6d4b\\u8bd5\\u7533\\u8bf7\\u539f\\u56e0\\n\\n\\u6821\\u9a8c\\u7248\\u672c\\uff1a{}\\n\\n\\u52a8\\u4f5c\\u98ce\\u9669\\u5ba1\\u67e5\\u5df2\\u5b8c\\u6210\\uff0c\\u540e\\u7eed\\u4ecd\\u9700\\u7528\\u6237\\u786e\\u8ba4\\u4e0e\\u6267\\u884c\\u524d\\u91cd\\u65b0\\u6821\\u9a8c\\uff1b\\u5f53\\u524d\\u672a\\u83b7\\u5f97\\u5ba1\\u6279\\u6216\\u6267\\u884c\\u6388\\u6743\\u3002\", \"session_id\": \"dba95187248044409a8e42b6637e0d65\", \"turn_id\": \"677f7bdd52d54e1c872593a12935272d\"}",
+        "required_approval": "user",
+        "status": "executed",
+        "expires_at": "2026-11-14 12:15:00.000000",
+        "created_at": "2026-11-14 12:00:00.000000",
+        "updated_at": "2026-11-14 12:00:00.000000"
+      }
+    ],
+    "approvals": [
+      {
+        "id": "41713c93bab64144a986e0d55875aede",
+        "action_id": "act-3b8d3f7424515366b8d2917e8e5edbb0",
+        "stage": "user",
+        "principal_id": "e599ee1dda-a",
+        "principal_role": "customer",
+        "decision": "approve",
+        "parameter_hash": "8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3",
+        "draft_hash": "0ce3bbea87f793e2631727039b830290180cc0edb34751f3e5e7c7e6b781a701",
+        "note": "",
+        "expires_at": "2026-11-14 12:05:00.000000",
+        "created_at": "2026-11-14 12:00:00.000000"
+      },
+      {
+        "id": "4a6f8ba6da3a4cfa95a2079ebc70b992",
+        "action_id": "act-a86692bc49425d48ad121e166d3a1628",
+        "stage": "user",
+        "principal_id": "e599ee1dda-a",
+        "principal_role": "customer",
+        "decision": "approve",
+        "parameter_hash": "8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3",
+        "draft_hash": "1ddf25dd329dc72625aa3f14827f8714db1ab1c91b0d9c21b213ada80044b170",
+        "note": "",
+        "expires_at": "2026-11-14 12:05:00.000000",
+        "created_at": "2026-11-14 12:00:00.000000"
+      }
+    ],
+    "tickets": [
+      {
+        "id": "e599ee1dda-ticket",
+        "user_id": "e599ee1dda-a",
+        "order_id": "e599ee1dda-order-a",
+        "type": "refund",
+        "priority": "medium",
+        "status": "processing",
+        "summary": "Fixture",
+        "details": "Fixture",
+        "requested_amount": null,
+        "source": "agent",
+        "created_at": "2026-12-02 05:14:31.389407",
+        "updated_at": "2026-12-02 05:14:31.389407",
+        "version": 2,
+        "assignee_id": "e599ee1dda-s"
+      },
+      {
+        "id": "TK-20261202-A48567",
+        "user_id": "e599ee1dda-a",
+        "order_id": null,
+        "type": "general",
+        "priority": "medium",
+        "status": "created",
+        "summary": "申请登记",
+        "details": "测试申请原因",
+        "requested_amount": null,
+        "source": "approved_action",
+        "created_at": "2026-12-02 05:14:31.645619",
+        "updated_at": "2026-12-02 05:14:31.645619",
+        "version": 1,
+        "assignee_id": null
+      }
+    ],
+    "ticket_events": [
+      {
+        "id": "af88613ddd02463eb20fd0e768839aa0",
+        "ticket_id": "TK-20261202-A48567",
+        "actor_id": "e599ee1dda-a",
+        "event_type": "created",
+        "action_id": "act-a86692bc49425d48ad121e166d3a1628",
+        "from_status": null,
+        "to_status": "created",
+        "created_at": "2026-12-02 05:14:31.645619",
+        "ticket_version": 1,
+        "actor_role": "customer",
+        "source": "approved_action",
+        "note": "已确认动作登记申请",
+        "assignee_before": null,
+        "assignee_after": null
+      }
+    ],
+    "action_executions": [
+      {
+        "action_id": "act-a86692bc49425d48ad121e166d3a1628",
+        "user_id": "e599ee1dda-a",
+        "ticket_id": "TK-20261202-A48567",
+        "event_id": "af88613ddd02463eb20fd0e768839aa0",
+        "tool": "ticket_create",
+        "parameter_hash": "8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3",
+        "draft_hash": "1ddf25dd329dc72625aa3f14827f8714db1ab1c91b0d9c21b213ada80044b170",
+        "result": "{\"protocol\": \"action-execution-v1\", \"action_id\": \"act-a86692bc49425d48ad121e166d3a1628\", \"parameter_hash\": \"8ee312b8f04a12f81d9d94687602cff30e5d73f8e3f06d134445951f34f5fbf3\", \"draft_hash\": \"1ddf25dd329dc72625aa3f14827f8714db1ab1c91b0d9c21b213ada80044b170\", \"tool\": \"ticket_create\", \"status\": \"succeeded\", \"ticket_id\": \"TK-20261202-A48567\", \"ticket_version\": 1, \"ticket_status\": \"created\", \"event_id\": \"af88613ddd02463eb20fd0e768839aa0\", \"committed_at\": \"2026-11-14T12:00:00+00:00\", \"requested_amount\": null, \"reservation_change\": \"0.00\", \"funds_refunded\": false}",
+        "result_hash": "25b4aecbdd400d2725fb62c5cdd9f43781b9aa2a1193bcc1ed4331cffcdd9b18",
+        "committed_at": "2026-11-14 12:00:00.000000"
+      }
+    ]
+  }
+}

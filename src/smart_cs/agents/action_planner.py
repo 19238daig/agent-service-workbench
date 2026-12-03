@@ -6,6 +6,8 @@ from pydantic import ValidationError
 from langchain_core.messages import HumanMessage,SystemMessage
 from smart_cs.schemas.actions import ActionPlan,decode_plan
 from smart_cs.schemas.orders import OrderFacts,RefundEligibility
+from smart_cs.agents.context import bounded_history
+from smart_cs.agents.references import RESOURCE_BY_TOOL, bind_reference, scoped_references, remember_tool_result
 from smart_cs.services.actions import format_plan
 from smart_cs.services.orders import format_order
 from smart_cs.services.access import principal_context
@@ -29,6 +31,21 @@ MY_TICKET_LIST = re.compile(
     r'(?:我(?:自己)?(?:名下|的|所有)?(?:的)?|本人(?:名下)?(?:的)?)\s*'
     r'(?:所有)?工单(?:列表)?[。！!？?\s]*'
 )
+EXPLICIT_ORDER_REQUEST = re.compile(
+    r'^\s*(?:为)?(?:本人|我(?:的)?)?订单\s+[A-Za-z0-9_-]+\s*[,，]?\s*'
+    r'(?:申请|登记|提交|创建|办理)'
+)
+
+
+def format_ticket_list(data):
+    tickets = data['tickets']
+    rows = '\n'.join(f"{t['ticket_id']} · {t['status']} · {t['summary']}" for t in tickets)
+    return f"已授权工单列表：\n\n{rows}\n\n共 {data['total']} 条；本页 {len(tickets)} 条。" if rows else f"本页没有工单，共 {data['total']} 条。"
+
+
+def format_ticket_events(data):
+    rows='\n'.join(f"{e['event_type']} · {e['created_at']} · {e['note']}" for e in data['events'])
+    return '工单事件记录：\n\n'+rows if rows else '本页没有工单事件记录。'
 
 
 def explicit_amounts(messages):
@@ -36,24 +53,56 @@ def explicit_amounts(messages):
 
 
 @trace_agent_call('ticket_action_plan')
-async def plan_turn(llm,service,state,query,history):
+async def plan_turn(llm,service,state,query,history,*,references=None):
     identity=principal_context.get()
     if identity is None or not identity.authenticated:raise ApplicationError('UNAUTHENTICATED','计划需要服务端认证身份。',401)
-    if MY_TICKET_LIST.fullmatch(query):
+    refs = scoped_references(state) if references is None else references
+    suggested = (state.get('task_proposal') or {}).get('tasks') or []
+    operation = suggested[0] if len(suggested) == 1 else (state.get('intent_details') or {}).get('secondary')
+    operation = {'ticket_progress': 'ticket_query', 'refund_eligibility': 'order_eligibility'}.get(operation, operation)
+    kind = RESOURCE_BY_TOOL.get(operation)
+    pointed, resource = bind_reference(refs, kind, query) if kind else (False, None)
+    clarification = '请提供或选择本次要查询的订单号或工单号，以便核验最新状态。'
+    if pointed and not resource:
+        return {}, {'action':'clarify','reason_code':'RESOURCE_REFERENCE_UNRESOLVED'}, clarification
+    if pointed and operation in {'order_query','ticket_query','ticket_events'}:
+        plan = ActionPlan(action={'name': operation, 'arguments': {kind + '_id': resource}})
+    elif MY_TICKET_LIST.fullmatch(query):
         plan = ActionPlan(action={'name': 'ticket_list', 'arguments': {}})
     else:
-        response=await invoke_model(llm,[SystemMessage(content=PLANNER_PROMPT+'\nJSON Schema:\n'+json.dumps(ActionPlan.model_json_schema())),
-            *history,HumanMessage(content=json.dumps({'question':query,'intent_suggestion':state.get('intent_details',{})},ensure_ascii=False))])
+        instructions = PLANNER_PROMPT+'\nJSON Schema:\n'+json.dumps(ActionPlan.model_json_schema())
+        current = json.dumps({'question':query,'intent_suggestion':state.get('intent_details',{})},ensure_ascii=False)
+        response=await invoke_model(llm,[SystemMessage(content=instructions),
+            *bounded_history(history,current,instructions),HumanMessage(content=current)])
         try:plan=decode_plan(response.content)
         except (ValueError,TypeError,ValidationError):return {},{'action':'clarify','reason_code':'INVALID_ACTION_PLAN'},'计划格式未通过校验。请提供完整订单号或工单号、具体需求；尚未创建或修改工单。'
     call=plan.action;arguments=call.arguments
-    messages=[*history,HumanMessage(content=query)];text='\n'.join(str(m.content) for m in messages)
+    # History can explain a request but cannot supply an amount, a command, or
+    # permission to choose one resource from several. The current turn binds IDs.
+    actual_kind = RESOURCE_BY_TOOL.get(call.name)
+    if actual_kind:
+        field = actual_kind + '_id'
+        used, selected = bind_reference(refs, actual_kind, query, getattr(arguments, field, None))
+        if used:
+            if not selected:
+                return {}, {'action':'clarify','reason_code':'RESOURCE_REFERENCE_UNRESOLVED'}, clarification
+            setattr(arguments, field, selected)
     for field in ['order_id','ticket_id']:
         identifier=getattr(arguments,field,None)
-        if identifier and not has_literal(identifier,text):return {},{'action':'clarify','reason_code':'UNSUPPORTED_MODEL_RESOURCE'},'计划中的资源编号没有出现在对话中，请明确提供本人订单号或工单号；尚未执行操作。'
+        if identifier and not has_literal(identifier,query) and not (actual_kind and used and field == actual_kind + '_id'):
+            return {},{'action':'clarify','reason_code':'UNSUPPORTED_MODEL_RESOURCE'},'请明确提供本人订单号或工单号，再继续核验。'
     amount=getattr(arguments,'requested_amount',None)
-    if amount is not None and Decimal(amount) not in explicit_amounts(messages):
+    amount_sources = [str(m.content) for m in history if isinstance(m, HumanMessage)] if state.get('validated_task_draft') else [query]
+    if amount is not None and Decimal(amount) not in amounts_in(amount_sources):
         return {},{'action':'clarify','reason_code':'UNSUPPORTED_MODEL_AMOUNT'},'请明确说明本次申请金额，不能把查询到的可申请上限当作您的申请金额；尚未执行操作。'
+    if call.name in {'ticket_create','ticket_transition'}:
+        from smart_cs.services.tasks import cancelled, declines_write, wants_write
+        explicit_request = not (cancelled(query) or declines_write(query)) and (
+            wants_write(query) or EXPLICIT_ORDER_REQUEST.match(query)
+            or re.match(r'^(?:(?:给我|为\s*[A-Za-z0-9_-]+)\s*)?(?:申请|登记|提交|创建|关闭|修改)', query)
+        )
+        if not explicit_request and not state.get('validated_task_draft'):
+            return {},{'action':'clarify','reason_code':'READ_INTENT_WRITE_PROPOSAL'},'如需登记或修改工单，请在本轮明确提出申请。'
     read_intent=state.get('intent_details',{}).get('secondary') in {'order_query','refund_eligibility','ticket_query','ticket_progress','ticket_events','ticket_list'} or bool(
         re.search(r'不要.{0,3}(?:创建|新建|修改)|不建单|只读|只(?:查询|查|核验)|仅(?:查询|查|核验)',query))
     if semantic_enabled():
@@ -65,6 +114,7 @@ async def plan_turn(llm,service,state,query,history):
         'found':data is not None,'write_blocked':not result.read_only,'action_id':result.action_id,'plan_status':result.status}
     if result.status!='read_ready':return result.model_dump(mode='json'),evidence,format_plan(result)
     result.executed=True
+    remember_tool_result(refs, call.name, data, result.parameters, state)
     if call.name in {'order_query','order_eligibility'}:
         if call.name=='order_eligibility':
             eligibility=RefundEligibility.model_validate(data);facts=eligibility.facts
@@ -81,7 +131,6 @@ async def plan_turn(llm,service,state,query,history):
     elif call.name=='ticket_list':
         tickets = data['tickets']
         evidence.update(total=data['total'], tickets=[{'ticket_id': t['ticket_id'], 'status': t['status']} for t in tickets])
-        rows = '\n'.join(f"{t['ticket_id']} · {t['status']} · {t['summary']}" for t in tickets)
-        answer = f"已授权工单列表：\n\n{rows}\n\n共 {data['total']} 条；本页 {len(tickets)} 条。" if rows else f"本页没有工单，共 {data['total']} 条。"
-    else:answer='工单事件记录：\n\n'+'\n'.join(f"{e['event_type']} · {e['created_at']} · {e['note']}" for e in data['events'])
+        answer = format_ticket_list(data)
+    else:answer=format_ticket_events(data)
     return result.model_dump(mode='json'),evidence,answer

@@ -22,6 +22,10 @@
 .workflow-detail { margin: 14px 18px; font-size: 12px; color: #3f5c53; }
 .workflow-detail h3 { font-size: 13px; }.workflow-detail ol { padding-left: 18px; }.workflow-detail li { padding: 6px 0; }.workflow-detail li strong { float: right; font-weight: 500; margin-left: 10px; }
 .workflow-detail summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.task-card .task-results, .workflow-detail .task-results { list-style: none; padding: 0; margin: 0; }
+.task-card .task-results li, .workflow-detail .task-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; }
+.task-results small { grid-column: 1 / -1; font-size: 12px; line-height: 1.5; color: var(--text-2); }
+.task-results .desk-status[data-state="blocked"], .task-results .desk-status[data-state="needs_information"] { color: #79470b; background: #fff0d6; }
 
 @media(min-width:1101px){.desk-main>.topbar{padding-left:32px;padding-right:32px}}
 @media(min-width:801px) and (max-width:1100px){.desk-main>.topbar{padding-left:24px;padding-right:24px}}
