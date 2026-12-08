@@ -19,7 +19,7 @@ try:
         assert initial['retrieval_mode'] == 'lexical_bootstrap_bm25'
         assert len(client.get(base + '/api/orders', params={'user_id': 'demo-user-001'}).json()['orders']) == 10
         assert len(client.get(base + '/api/demo/users').json()['users']) == 20
-        for private in ['/.env', '/data/synthetic-after-sales-v1/intent/test.jsonl']:
+        for private in ['/.env', '/data/fixtures-synthetic-after-sales-v1/intent/test.jsonl']:
             assert client.get(base + private).status_code == 404
         events = []
         with client.stream('POST', base + '/api/chat/stream', json={

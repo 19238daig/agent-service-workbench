@@ -40,6 +40,7 @@ class ChatResponse(BaseModel):
     recording_status: str=''
     turn_id: str=''
     graph_version: str=''
+    prompt_versions: dict[str,str]=Field(default_factory=dict)
     persistence: str=''
 
 

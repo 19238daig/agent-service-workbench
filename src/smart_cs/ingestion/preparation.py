@@ -10,6 +10,8 @@ from smart_cs.ingestion.errors import IngestionError
 PARSER_VERSION='native-structure-v3'
 CLEANER_VERSION='unicode-nfc-control-v1'
 CHUNKER_VERSION='structural-char-v1'
+ARTICLE_CHUNKER_VERSION='article-merge-v1'
+ARTICLE_TEXT_KINDS={'paragraph', 'list'}
 
 
 def normalize(value):
@@ -17,6 +19,60 @@ def normalize(value):
     value=value.replace('\u00a0',' ').replace('\u200b','').replace('\ufeff','').replace('\u00ad','')
     value=''.join(c for c in value if c in '\n\t' or unicodedata.category(c)!='Cc')
     return '\n'.join(line.rstrip() for line in value.splitlines()).strip()
+
+
+def structural_chunks(blocks, max_chars, overlap_chars):
+    for source_index, block in blocks:
+        start = 0
+        while start < len(block.text):
+            end = min(start + max_chars, len(block.text))
+            if end < len(block.text):
+                midpoint = start + max_chars // 2
+                boundaries = list(re.finditer(r'[\n。！？.!?；;]', block.text[midpoint:end]))
+                if boundaries:
+                    end = midpoint + boundaries[-1].end()
+            content = block.text[start:end]
+            if content.strip():
+                yield {'content': content, 'page': block.page, 'heading': block.heading,
+                       'kind': block.kind, 'anchor': block.anchor, 'token_count': None,
+                       'content_hash': hashlib.sha256(content.encode()).hexdigest(),
+                       'locator': {'precision': 'normalized_block_offsets', 'block_indices': [source_index],
+                                   'char_start': start, 'char_end': end,
+                                   'line_start': block.line_start, 'line_end': block.line_end}}
+            if end == len(block.text):
+                break
+            start = max(start + 1, end - overlap_chars)
+
+
+def source_segment(locator, chunk_start):
+    return {'block_index': locator['block_indices'][0],
+            **{key: locator[key] for key in ('char_start', 'char_end', 'line_start', 'line_end')},
+            'chunk_start': chunk_start, 'chunk_end': chunk_start + locator['char_end'] - locator['char_start']}
+
+
+def merge_article_chunks(chunks, max_chars):
+    merged = []
+    for chunk in chunks:
+        previous = merged[-1] if merged else None
+        locator = chunk['locator']
+        if not (previous and chunk['heading'] and chunk['kind'] in ARTICLE_TEXT_KINDS
+                and previous['kind'] in ARTICLE_TEXT_KINDS
+                and all(previous[key] == chunk[key] for key in ('page', 'heading', 'anchor'))
+                and locator['block_indices'][0] == previous['locator']['block_indices'][-1] + 1
+                and len(previous['content']) + 1 + len(chunk['content']) <= max_chars):
+            merged.append(chunk)
+            continue
+        old = previous['locator']
+        segments = old['segments'] if 'segments' in old else [source_segment(old, 0)]
+        offset = len(previous['content']) + 1
+        previous['content'] += '\n' + chunk['content']
+        previous['locator'] = {
+            'precision': 'normalized_block_segments',
+            'block_indices': [*old['block_indices'], *locator['block_indices']],
+            'segments': [*segments, source_segment(locator, offset)],
+        }
+        previous['content_hash'] = hashlib.sha256(previous['content'].encode()).hexdigest()
+    return merged
 
 
 def prepare_document(path,options,models=None):
@@ -48,22 +104,8 @@ def prepare_document(path,options,models=None):
                 'line_start':min((b.line_start for _,b in candidates if b.line_start is not None),default=None),
                 'line_end':max((b.line_end for _,b in candidates if b.line_end is not None),default=None)}
     else:
-        for source_index,block in blocks:
-            start=0
-            while start<len(block.text):
-                end=min(start+options.max_chars,len(block.text))
-                if end<len(block.text):
-                    # Prefer nearby paragraph/sentence boundaries without dropping text.
-                    matches=list(re.finditer(r'[\n。！？.!?；;]',block.text[start+options.max_chars//2:end]))
-                    if matches:end=start+options.max_chars//2+matches[-1].end()
-                content=block.text[start:end]
-                if content.strip():
-                    chunks.append({'content':content,'page':block.page,'heading':block.heading,'kind':block.kind,'anchor':block.anchor,
-                        'token_count':None,'content_hash':hashlib.sha256(content.encode()).hexdigest(),
-                        'locator':{'precision':'normalized_block_offsets','block_indices':[source_index],
-                            'char_start':start,'char_end':end,'line_start':block.line_start,'line_end':block.line_end}})
-                if end==len(block.text):break
-                start=max(start+1,end-options.overlap_chars)
+        pieces = structural_chunks(blocks, options.max_chars, options.overlap_chars)
+        chunks = merge_article_chunks(pieces, options.max_chars) if options.chunker=='article-merge' else list(pieces)
     if len(chunks)>10_000:raise IngestionError('CHUNK_LIMIT','单个文件切片超过一万条。')
     if not chunks:raise IngestionError('EMPTY_DOCUMENT','未能生成有效切片。')
     return {'content':'\n\n'.join(b.text for _,b in blocks),'chunks':chunks,

@@ -1,50 +1,150 @@
-# 无私有数据的部署
+# Python 部署指南
 
-1. 安装根目录锁定的 Python 依赖，并执行 `pip install -e . --no-deps`。
-2. 从 `.env.example` 创建根目录 `.env`，填写自己的模型服务配置。
-3. 执行 `python scripts/prepare_delivery.py`，在 `.local/delivery/environment.env` 生成独立的本地部署凭据。
-4. 后续命令统一使用：
+## 本地开发
 
-```powershell
-docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml build app
-docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml up -d --wait postgres redis job-redis
-docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml run --rm init
-docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml run --rm app python scripts/manage_accounts.py bootstrap
-docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml up -d app
-```
-
-页面默认位于 `http://127.0.0.1:18000/`。账号生成结果按脚本提示在持久化的本地卷中查看。镜像和初始化流程不包含数据集；`data` 卷初始为空。需要自行录入业务资料、导入有权使用的 PDF/HTML 并构建检索索引，才可演示真实知识问答和工单业务。
-
-## 更新现有部署
-
-备份 PostgreSQL 和部署环境文件后，准备部署使用的应用镜像。沿用同一个 Compose 项目、配置文件和持久卷。先用新镜像执行 `init`，再更新 `app`。
+所有命令从项目根目录执行，环境和配置分别是 `.venv/`、`.env`。
 
 ```powershell
-$delivery = @('--project-directory', '.', '--env-file', '.local/delivery/environment.env', '-f', 'deploy/compose.delivery.yml')
-docker compose @delivery build app
-docker compose @delivery run --rm --no-deps --pull never init
-docker compose @delivery up -d --no-deps --no-build --pull never --wait app
-docker compose @delivery ps
-Invoke-RestMethod 'http://127.0.0.1:18000/health'
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
+.\.venv\Scripts\python.exe -m pip install --no-deps -e .
+# 已有 .env 时不要覆盖。
+Copy-Item .env.example .env
+Set-Location frontend
+npm ci
+npm run build
+Set-Location ..
+.\.venv\Scripts\python.exe start.py --open-browser
 ```
 
-当前 Alembic 迁移头为 `0019_usage_and_tool_ledger`。迁移 `0017_agent_memory` 增加记忆账本，`0018_session_task_protocol` 增加会话协议字段，`0019_usage_and_tool_ledger` 增加模型额度与工具审计表。
+已配置的电脑可直接双击根目录“启动智能客服.cmd”。聊天页面是 <http://127.0.0.1:8000/>，接口文档在 `/docs`。
+虚拟环境只在当前电脑使用，不要直接搬动；更换机器时按固定依赖重建。
 
-灰度时可设置 `NEW_SESSION_TASK_PROTOCOL=finite-tasks-v1`，让后续新会话使用旧协议。容器部署需要通过服务环境变量传入该配置。已有 v2 会话由同时支持两种协议的应用继续处理。涉及写入的回退应保留工单回执与审计记录，恢复数据库前先核对备份时间和之后的写入进度。
+## 容器交付（第27步）
 
-## 公网试用
+完整的新环境安装、隔离恢复和验收命令见[第27步实施记录](implementation-history/27-deployment-and-restore.md)。推荐使用独立交付Compose，避免与当前8000端口和数据库卷混用：
 
-反向代理以 HTTPS 接入，转发到部署主机的 `127.0.0.1:18000`。设置下列 Compose 环境变量，替换示例域名并填入实际可信代理地址。Origin 只填写协议与主机名，使用非标准 HTTPS 端口时也要填写端口。
+```powershell
+.\.venv\Scripts\python.exe scripts/prepare_delivery.py
+docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml -p smart-cs-delivery build app worker
+docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml -p smart-cs-delivery up -d --wait postgres redis job-redis
+.\.venv\Scripts\python.exe scripts/delivery_drill.py fresh
+```
+
+交付环境默认使用18000端口和65432数据库端口，命名卷与原项目隔离。配置位于`.local/delivery/environment.env`，不会改写根目录`.env`；有本机模型配置时只复制必要模型项到运行时配置，不写入镜像。账号保存在私密文件中，不在终端打印密码。首次空库默认RAG关闭，须按第12步导入真实资料并建索引后再开启；从已有备份恢复可继续使用原索引。
+
+### 首批用户试用
+
+试用使用单独的 Compose 项目名和空数据库卷。镜像不含 `data/`，`init` 只运行迁移、初始化检查点和授权。原来的演示演练仍通过只读挂载本地演示数据显式加种，试用模式拒绝 `--seed`。
+
+在部署环境的 `.local/delivery/environment.env` 中设置以下选项。域名换成反向代理实际对用户提供的地址，包含协议和非默认端口，不带结尾斜杠。模型配置和部署密钥也保存在该文件。
 
 ```dotenv
 DELIVERY_APP_MODE=pilot
 DELIVERY_APP_ORIGINS=https://support.example.com
 DELIVERY_AUTH_COOKIE_SECURE=true
-DELIVERY_FORWARDED_ALLOW_IPS=<trusted-proxy-ip>
+DELIVERY_RAG_ENABLED=false
 ```
 
-公网安全组按反向代理的实际需求开放 HTTP 和 HTTPS，应用端口、数据库与 Redis 保持私有。用该域名从外部网络访问，验证登录、查询与 SSE 聊天。可用 `python scripts/manage_accounts.py create --role customer --login visitor01` 在应用容器内部生成独立试用账号，按命令输出的位置私下读取初始密码。
+在新环境依次执行 `docker compose … build app`、`docker compose … up -d --wait postgres redis`、`docker compose … run --rm init`、`docker compose … up -d --wait app`。用 `docker compose … exec app python scripts/manage_accounts.py create --login <登录名> --role customer` 为首批用户逐个创建账号。管理员和客服分别使用相应角色。密码文件仅供部署人员读取，通过私密渠道交付给对应用户。
 
-原项目的全量回归、备份恢复演练和评测脚本保留在 scripts 中，其中涉及固定候选集、订单场景或知识资料的流程需要另外准备本地数据；本源码仓库的 CI 运行不依赖这些私有文件的契约检查和前端构建。
+反向代理终止 HTTPS 后转发到主机的 `127.0.0.1:18000`。对 SSE 禁用缓冲，保持长连接，并覆盖来自客户端的转发头。部署时用 `DELIVERY_FORWARDED_ALLOW_IPS` 填写从应用容器实际看到的受信代理地址，核对登录限流看到的是客户端地址。PostgreSQL、Redis 和应用原始端口保持内网或回环访问。试用模式仅接受配置的浏览器来源、使用 Secure 登录 Cookie，并关闭演示信息接口和 API 文档。
 
-模型权重、凭据、数据库卷、备份、用户文件和评测结果应存放于源码之外或被忽略的本地目录。用自己的业务规则及授权数据完成验收。
+放量前用实际 HTTPS 域名完成登录、投诉登记、确认和重查历史，验证模型供应商、SSE、反向代理限流、备份恢复及资源余量。将合成订单与评测数据留在演练环境。上线前需独立核对真实政策、资料授权、人工客服接手和数据保留规则；当前工单只登记申请，不接通实际支付。知识库需要授权语料和兼容的嵌入、重排、索引。需要从界面后台入库时，再部署并验证独立任务 Redis、Worker 和 dispatcher。
+
+镜像排除`.env`、`.venv`、本地备份与原始PDF/HTML/上传附件，以非root用户运行，包含构建好的React。原文件在命名卷中持久化；备份必须同时包含数据库、`data/`及`.local/background-jobs/`，不靠重新生成向量代替恢复。
+
+根目录`docker-compose.yml`默认仅启动PostgreSQL和Redis；`app`需要显式`--profile app`，后台服务需要`--profile jobs`。宿主启动器已占用8000时，先停止它或设置`APP_PORT`为其他端口。`APP_ORIGINS`只接受精确来源，Compose会根据端口配置浏览器允许来源。Linux容器通过`host.docker.internal`访问本机BGE服务；宿主启动方式不变。
+
+需要追踪界面时：
+
+```powershell
+docker compose --profile tracing up -d
+```
+
+另在 Compose override 中把 app 的 `OTEL_EXPORTER_OTLP_ENDPOINT` 设为 `http://jaeger:4317` 并重建 app。
+Jaeger 页面为 <http://127.0.0.1:16686>。默认不启动追踪收集器。
+
+## 入口
+
+| 接口 | 功能 |
+| --- | --- |
+| `POST /api/chat` | 问答及工单请求 |
+| `GET /api/history/{session_id}` | 会话历史 |
+| `GET /api/tools` | 工具列表 |
+| `POST /api/tools/call` | 调用示例工具 |
+| `GET /api/metrics` | 指标及工具日志 |
+| `GET /health` | 服务和模型配置状态 |
+
+## 环境变量
+
+| 名称 | 用途 |
+| --- | --- |
+| `OPENAI_API_KEY` | 模型密钥 |
+| `OPENAI_BASE_URL` | OpenAI 兼容服务地址 |
+| `MODEL_NAME` | 所有 Agent 的公共默认模型 |
+| `INTENT_MODEL_NAME` | 意图识别模型，空时继承默认模型 |
+| `KNOWLEDGE_MODEL_NAME` | 知识检索/答复模型 |
+| `TICKET_MODEL_NAME` | 工单分析模型 |
+| `COMPLIANCE_MODEL_NAME` | 合规审查/风险咨询模型 |
+| `MODEL_USE_SYSTEM_PROXY` | 为 true 时使用系统代理，默认 false |
+| `REDIS_URL` | 短期记忆 Redis，无法连接时使用内存 |
+| `FAISS_INDEX_PATH` | 相对项目根目录的索引路径或绝对路径 |
+| `HOST` / `PORT` | 监听地址和端口 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | 可选追踪收集器 |
+| `SMART_CS_PROJECT_ROOT` | 非源码安装 / 容器中的项目根目录，容器为 `/app` |
+| `RUN_MAX_ACTIVE_PER_USER` | 单账号最多同时占用 2 个活动运行，包括排队、执行和正在取消。 |
+| `RUN_MAX_QUEUED` | 所有账号共用的等待队列，默认最多 8 个运行。 |
+| `RUN_MAX_QUEUE_SECONDS` | 运行最多等待 60 秒。领取后使用已有执行时限。 |
+
+同一 PostgreSQL 库的所有 API 进程和执行器应使用相同的队列配置。达到配额时接口返回 `429` 并带 `Retry-After`。这些默认值是试用起点，实际容量要在 ECS 上测量。 [队列与重连验收](implementation-history/20-durable-runs.md#批次-4-统一受理与排队期限)
+
+更新到批次 5 时，先用交付栈的 `init` 执行迁移 `0019_usage_and_tool_ledger`，再启动包含新代码的应用进程。按轮额度默认采用 `performance/profile.json` 的 50,000 Token、16 次模型尝试和单次输出 3,072 Token。 [批次 5 额度及审计](implementation-history/25-performance.md#批次-5-模型额度与业务工具审计)
+
+## 验证
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe scripts/verify_local.py
+.\.venv\Scripts\python.exe scripts/verify_local.py --chat
+```
+
+真实联调会产生模型请求；报告保存为根目录 `.local/verification.json`。
+当前为本地演示部署：已接入认证、资源归属、审批、事务幂等、PostgreSQL图检查点、后台Worker和SSE续读。订单规则及资金场景仍是合成演示，不对接真实支付；质量标签待人工复核，不能据工程检查通过宣称生产业务准确率。数据服务初始化见[第一步数据基础](implementation-history/01-data-foundation.md)，完整交付边界见[第二十七步部署与恢复](implementation-history/27-deployment-and-restore.md)。
+
+
+## 本地镜像构建验证（2026-12-08）
+
+```powershell
+docker build --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple -t smart-cs-local-test .
+docker build --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple -f Dockerfile.worker -t smart-cs-worker-test .
+```
+
+| 检查 | 结果 |
+|---|---|
+| 主镜像构建 | 成功（约 1.15 GB） |
+| Worker 镜像构建 | 成功 |
+| 主镜像 `prompt_manifest()` | 6 个 Prompt |
+| 主镜像业务模块导入 | `smart_cs.api.main` / `agents.supervisor` / `delivery` 均通过 |
+| Worker 镜像 `prompt_manifest()` | 6 个 Prompt |
+| Worker 镜像导入 | `smart_cs.background.handlers` 通过 |
+
+构建期通过 `PIP_INDEX_URL` build-arg 使用镜像源；Dockerfile 默认仍是 `https://pypi.org/simple`，不把镜像源写死。Docker 镜像需要能访问基础镜像仓库和 Python 包源。
+
+## React 聊天界面
+
+前端源码位于 `frontend/src`，使用 React、TypeScript 和 Vite，后端继续使用 FastAPI。
+构建后的页面由 FastAPI 从 `frontend/dist` 提供，日常只需启动根目录 `start.py`，不需要额外运行前端开发服务。
+首次安装或修改前端后，先在 `frontend` 执行 `npm ci`、`npm run build`。
+开发时执行 `npm run dev`，开发服务会把 `/api` 和 `/health` 转发到 8000 端口。
+聊天页支持连续对话、新建和搜索会话、Markdown 回复、复制、删除记录、发送反馈及失败重试。
+第十步后，历史正文与图检查点保存在 PostgreSQL，页面从服务器同步本人会话；中断流程需显式恢复。旧版本会话继续发送时新建线程，见 [第十步实施记录](implementation-history/10-conversations.md)。
+密钥只在根目录 `.env` 中使用，前端不包含模型密钥。
+完整开发与验证说明见 `frontend/README.md`。
+
+各角色可独立选择模型；修改 `.env` 后重启服务。完整规则与测试记录见 [模型配置](agent-models.md)。
+
+
+## 真实 RAG 的索引准备（第十二步）
+
+首次空知识库启动前，按 [第十二步实施记录](implementation-history/12-dense-retrieval.md) 配置本地模型、导入已下载的原始 PDF/HTML、显式发布，再运行 `python -m smart_cs.rag_cli index --activate`。已有资料的环境直接重建数据库切片索引，不能重复发布相同 public 原文件。服务启动只验证兼容的完整活动索引，不会退回随机向量。检索接口 `POST /api/knowledge/search` 需要登录。

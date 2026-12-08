@@ -78,7 +78,7 @@ def readable(comparison,checks):
             '直接知识Agent的相同后续问题对照：3→2次聊天调用，两次均带引用回答；其范围不包含意图与出站合规。','',
             f"受影响后端检查{checks['tests_run']}项，其中跳过{checks['skipped']}项；另有20项真实PostgreSQL/Redis专项及32项浏览器交互回归。",'',
             '52条角色模型试验不足自动更换角色模型。原始失败、路由澄清、测试前修订、逐次用量均保留。','',
-            '详见 ../../docs/phase-twenty-five-performance.md；下一步26进行完整质量与单Agent/多Agent对照。']
+            '详见 ../../docs/implementation-history/25-performance.md；下一步26进行完整质量与单Agent/多Agent对照。']
     (OUT/'B4-report.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
     (OUT/'failure-review.md').write_text('# 第25步失败及限制复核\n\n- 冷缓存增加检索开销；生产命中率未知。\n- B4后续问题被意图模型以0.62置信度澄清，不能算任务成功或改写节省。见 live-B4-2.json。\n- 真实整轮重复问题的时间没有缩短，保留全部6次测量。\n- 模型试验存在候选契约未命中，52条不是52条正确。见 model-pilot/。\n- 原后端超时类型兼容失败已修复；原日志及定向重跑均保存。\n- 人工金标准仍未通过，端到端非劣效未证明。\n\n[ ] 复核模型输入/候选标签；[ ] 复核路由澄清；[ ] 在第26步建立完整质量与成本对照；[ ] 对新业务和新资料另设保留集。\n',encoding='utf-8')
 

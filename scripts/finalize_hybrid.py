@@ -106,7 +106,7 @@ def readable_reports(comparison, selection, backend):
               '延迟：`' + json.dumps(comparison['runtime_latency_test'], ensure_ascii=False) + '`。', '',
               f"全量正例改善 {len(comparison['improved_cases'])} 条，退步 {len(comparison['regressed_cases'])} 条；不能只报告改善样例。", '',
               f"后端汇总：{backend['tests_run']}项，跳过{backend['skipped']}项；原始运行和失败模块重跑均保留。", '',
-              '详见 ../../docs/phase-twenty-three-hybrid-retrieval.md；完整数值见 comparison.json。']
+              '详见 ../../docs/implementation-history/23-hybrid-retrieval.md；完整数值见 comparison.json。']
     (OUT / 'B2-report.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     lines = ['# B2 改善与退步样例复核', '', '逐条记录保留完整候选ID、证据覆盖与支路排名。以下仅为候选标签评分变化，根因未人工确认。', '']
     for label, key in [('退步', 'regressed_cases'), ('改善', 'improved_cases')]:

@@ -3,6 +3,7 @@
 No HTTP uploads, URL fetching, embedding generation or index activation here.
 """
 import argparse
+from typing import get_args
 import asyncio
 import json
 from pathlib import Path
@@ -13,7 +14,7 @@ from sqlalchemy import select,func
 from smart_cs.db.database import configured_database
 from smart_cs.db.models import KnowledgeDocument,KnowledgeChunk,KnowledgeIngestion
 from smart_cs.ingestion.pipeline import IngestionPipeline,IngestionError
-from smart_cs.schemas.ingestion import DocumentSpec,IngestionOptions
+from smart_cs.schemas.ingestion import Chunker, DocumentSpec, IngestionOptions
 from smart_cs.settings import ENV_PATH,PROJECT_ROOT
 
 
@@ -49,7 +50,7 @@ def main(argv=None):
     for name in ['inspect','import']:
         sub=commands.add_parser(name);sub.add_argument('file');sub.add_argument('--metadata',required=True)
         sub.add_argument('--options',help='Optional IngestionOptions JSON')
-        sub.add_argument('--chunker',choices=['structural','bge-semantic'])
+        sub.add_argument('--chunker',choices=get_args(Chunker))
         if name=='import':sub.add_argument('--publish',action='store_true',help='Explicitly publish after import; default is draft')
     sub=commands.add_parser('batch');sub.add_argument('manifest');sub.add_argument('--publish',action='store_true')
     sub=commands.add_parser('list');sub.add_argument('--limit',type=int,default=50)

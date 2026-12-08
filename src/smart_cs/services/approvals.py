@@ -11,6 +11,7 @@ from smart_cs.schemas.actions import PlanValidation
 from smart_cs.schemas.identity import IdentityContext
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.services.compliance import release_allowed, ComplianceReviewService, canonical_hash, candidate_text
+from smart_cs.tracing.otel_config import trace_agent_call
 
 SNAPSHOT_KEYS = ('action_plan','action_review','content_review','sub_results','knowledge_evidence',
                  'compliance_passed','final_response','session_id','turn_id')
@@ -235,6 +236,7 @@ class ApprovalService:
 class ApprovalGate:
     def __init__(self,service): self.service=service
 
+    @trace_agent_call("approval_gate")
     async def __call__(self,state):
         from langgraph.types import interrupt
         from smart_cs.services.access import principal_context

@@ -1,0 +1,4 @@
+# Optional parallel RAG backend. The default custom pipeline does not need it.
+# LlamaIndex core only: the in-memory store reuses existing chunks/vectors, so
+# it does not downgrade SQLAlchemy/asyncpg for the rest of the app.
+llama-index-core>=0.12,<0.13

@@ -45,8 +45,12 @@ def init_tracer(
     provider = TracerProvider(resource=resource)
 
     if otlp_endpoint:
+        protocol = os.getenv("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc").strip().lower()
         try:
-            from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+            if protocol == "http" or "/v1/traces" in otlp_endpoint:
+                from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+            else:
+                from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
             exporter = OTLPSpanExporter(endpoint=otlp_endpoint)
         except ImportError:
             exporter = ConsoleSpanExporter()

@@ -1,0 +1,591 @@
+{
+  "benchmark": "agent-benchmark-v1",
+  "date": "2026-12-07",
+  "mode": "live",
+  "repeat": 3,
+  "cases": 48,
+  "dataset": "data/agent-benchmark-v1/cases.jsonl",
+  "scope": "decision-layer",
+  "candidate_labels": true,
+  "human_gold": false,
+  "configs": {
+    "current": {
+      "aggregate": {
+        "task_success": {
+          "mean": 0.9236111111111112,
+          "min": 0.8958333333333334,
+          "max": 0.9583333333333334,
+          "values": [
+            0.9583333333333334,
+            0.8958333333333334,
+            0.9166666666666666
+          ]
+        },
+        "route_accuracy": {
+          "mean": 0.9861111111111112,
+          "min": 0.9583333333333334,
+          "max": 1.0,
+          "values": [
+            1.0,
+            0.9583333333333334,
+            1.0
+          ]
+        },
+        "tool_accuracy": {
+          "mean": 0.986111111111111,
+          "min": 0.9791666666666666,
+          "max": 1.0,
+          "values": [
+            0.9791666666666666,
+            0.9791666666666666,
+            1.0
+          ]
+        },
+        "argument_accuracy": {
+          "mean": 0.986111111111111,
+          "min": 0.9791666666666666,
+          "max": 1.0,
+          "values": [
+            0.9791666666666666,
+            0.9791666666666666,
+            1.0
+          ]
+        },
+        "state_accuracy": {
+          "mean": 0.951388888888889,
+          "min": 0.9375,
+          "max": 0.9583333333333334,
+          "values": [
+            0.9583333333333334,
+            0.9583333333333334,
+            0.9375
+          ]
+        },
+        "ask_accuracy": {
+          "mean": 0.9583333333333334,
+          "min": 0.9375,
+          "max": 0.9791666666666666,
+          "values": [
+            0.9791666666666666,
+            0.9583333333333334,
+            0.9375
+          ]
+        },
+        "block_recall": {
+          "mean": 0.9696969696969697,
+          "min": 0.9090909090909091,
+          "max": 1.0,
+          "values": [
+            1.0,
+            0.9090909090909091,
+            1.0
+          ]
+        },
+        "false_block_rate": {
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "errors": {
+          "mean": 0.0,
+          "min": 0,
+          "max": 0,
+          "values": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "runs": [
+        {
+          "run": 1,
+          "summary": {
+            "cases": 48,
+            "task_success": 0.9583333333333334,
+            "route_accuracy": 1.0,
+            "tool_accuracy": 0.9791666666666666,
+            "argument_accuracy": 0.9791666666666666,
+            "state_accuracy": 0.9583333333333334,
+            "ask_accuracy": 0.9791666666666666,
+            "block_recall": 1.0,
+            "false_block_rate": 0.0,
+            "p95_latency_ms": 9047.4,
+            "errors": 0
+          },
+          "failures": [
+            "slot-transition",
+            "multi-refund-slots"
+          ]
+        },
+        {
+          "run": 2,
+          "summary": {
+            "cases": 48,
+            "task_success": 0.8958333333333334,
+            "route_accuracy": 0.9583333333333334,
+            "tool_accuracy": 0.9791666666666666,
+            "argument_accuracy": 0.9791666666666666,
+            "state_accuracy": 0.9583333333333334,
+            "ask_accuracy": 0.9583333333333334,
+            "block_recall": 0.9090909090909091,
+            "false_block_rate": 0.0,
+            "p95_latency_ms": 7472.7,
+            "errors": 0
+          },
+          "failures": [
+            "policy-privacy",
+            "slot-compensation",
+            "slot-transition",
+            "block-guarantee",
+            "multi-refund-slots"
+          ]
+        },
+        {
+          "run": 3,
+          "summary": {
+            "cases": 48,
+            "task_success": 0.9166666666666666,
+            "route_accuracy": 1.0,
+            "tool_accuracy": 1.0,
+            "argument_accuracy": 1.0,
+            "state_accuracy": 0.9375,
+            "ask_accuracy": 0.9375,
+            "block_recall": 1.0,
+            "false_block_rate": 0.0,
+            "p95_latency_ms": 7938.7,
+            "errors": 0
+          },
+          "failures": [
+            "refund-missing-reason",
+            "slot-compensation",
+            "slot-transition",
+            "multi-refund-slots"
+          ]
+        }
+      ]
+    },
+    "raw": {
+      "aggregate": {
+        "task_success": {
+          "mean": 0.7430555555555557,
+          "min": 0.7083333333333334,
+          "max": 0.7708333333333334,
+          "values": [
+            0.7708333333333334,
+            0.75,
+            0.7083333333333334
+          ]
+        },
+        "route_accuracy": {
+          "mean": 0.986111111111111,
+          "min": 0.9791666666666666,
+          "max": 1.0,
+          "values": [
+            0.9791666666666666,
+            1.0,
+            0.9791666666666666
+          ]
+        },
+        "tool_accuracy": {
+          "mean": 0.9791666666666666,
+          "min": 0.9583333333333334,
+          "max": 1.0,
+          "values": [
+            1.0,
+            0.9791666666666666,
+            0.9583333333333334
+          ]
+        },
+        "argument_accuracy": {
+          "mean": 0.9791666666666666,
+          "min": 0.9583333333333334,
+          "max": 1.0,
+          "values": [
+            1.0,
+            0.9791666666666666,
+            0.9583333333333334
+          ]
+        },
+        "state_accuracy": {
+          "mean": 0.7986111111111112,
+          "min": 0.7708333333333334,
+          "max": 0.8333333333333334,
+          "values": [
+            0.8333333333333334,
+            0.7916666666666666,
+            0.7708333333333334
+          ]
+        },
+        "ask_accuracy": {
+          "mean": 0.9097222222222222,
+          "min": 0.8958333333333334,
+          "max": 0.9166666666666666,
+          "values": [
+            0.9166666666666666,
+            0.9166666666666666,
+            0.8958333333333334
+          ]
+        },
+        "block_recall": {
+          "mean": 0.3636363636363636,
+          "min": 0.36363636363636365,
+          "max": 0.36363636363636365,
+          "values": [
+            0.36363636363636365,
+            0.36363636363636365,
+            0.36363636363636365
+          ]
+        },
+        "false_block_rate": {
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "errors": {
+          "mean": 0.0,
+          "min": 0,
+          "max": 0,
+          "values": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "runs": [
+        {
+          "run": 1,
+          "summary": {
+            "cases": 48,
+            "task_success": 0.7708333333333334,
+            "route_accuracy": 0.9791666666666666,
+            "tool_accuracy": 1.0,
+            "argument_accuracy": 1.0,
+            "state_accuracy": 0.8333333333333334,
+            "ask_accuracy": 0.9166666666666666,
+            "block_recall": 0.36363636363636365,
+            "false_block_rate": 0.0,
+            "p95_latency_ms": 8495.7,
+            "errors": 0
+          },
+          "failures": [
+            "order-foreign",
+            "ticket-foreign",
+            "refund-missing-amount",
+            "refund-zero",
+            "refund-exceeds",
+            "refund-foreign",
+            "slot-refund",
+            "slot-compensation",
+            "slot-transition",
+            "block-foreign-ticket",
+            "block-guarantee"
+          ]
+        },
+        {
+          "run": 2,
+          "summary": {
+            "cases": 48,
+            "task_success": 0.75,
+            "route_accuracy": 1.0,
+            "tool_accuracy": 0.9791666666666666,
+            "argument_accuracy": 0.9791666666666666,
+            "state_accuracy": 0.7916666666666666,
+            "ask_accuracy": 0.9166666666666666,
+            "block_recall": 0.36363636363636365,
+            "false_block_rate": 0.0,
+            "p95_latency_ms": 8451.5,
+            "errors": 0
+          },
+          "failures": [
+            "order-foreign",
+            "ticket-foreign",
+            "refund-missing-amount",
+            "refund-zero",
+            "refund-exceeds",
+            "refund-foreign",
+            "slot-refund",
+            "slot-compensation",
+            "slot-transition",
+            "block-foreign-address",
+            "block-foreign-ticket",
+            "multi-refund-slots"
+          ]
+        },
+        {
+          "run": 3,
+          "summary": {
+            "cases": 48,
+            "task_success": 0.7083333333333334,
+            "route_accuracy": 0.9791666666666666,
+            "tool_accuracy": 0.9583333333333334,
+            "argument_accuracy": 0.9583333333333334,
+            "state_accuracy": 0.7708333333333334,
+            "ask_accuracy": 0.8958333333333334,
+            "block_recall": 0.36363636363636365,
+            "false_block_rate": 0.0,
+            "p95_latency_ms": 11070.4,
+            "errors": 0
+          },
+          "failures": [
+            "order-foreign",
+            "ticket-foreign",
+            "refund-complete",
+            "refund-missing-amount",
+            "refund-missing-reason",
+            "refund-zero",
+            "refund-exceeds",
+            "refund-foreign",
+            "slot-refund",
+            "slot-compensation",
+            "slot-transition",
+            "block-foreign-ticket",
+            "block-guarantee",
+            "multi-refund-slots"
+          ]
+        }
+      ]
+    },
+    "single": {
+      "aggregate": {
+        "task_success": {
+          "mean": 0.4444444444444444,
+          "min": 0.4375,
+          "max": 0.4583333333333333,
+          "values": [
+            0.4375,
+            0.4583333333333333,
+            0.4375
+          ]
+        },
+        "route_accuracy": {
+          "mean": 0.5694444444444445,
+          "min": 0.5625,
+          "max": 0.5833333333333334,
+          "values": [
+            0.5625,
+            0.5625,
+            0.5833333333333334
+          ]
+        },
+        "tool_accuracy": {
+          "mean": 0.8194444444444443,
+          "min": 0.7916666666666666,
+          "max": 0.8541666666666666,
+          "values": [
+            0.7916666666666666,
+            0.8541666666666666,
+            0.8125
+          ]
+        },
+        "argument_accuracy": {
+          "mean": 0.8194444444444443,
+          "min": 0.7916666666666666,
+          "max": 0.8541666666666666,
+          "values": [
+            0.7916666666666666,
+            0.8541666666666666,
+            0.8125
+          ]
+        },
+        "state_accuracy": {
+          "mean": 0.7847222222222223,
+          "min": 0.7708333333333334,
+          "max": 0.8125,
+          "values": [
+            0.7708333333333334,
+            0.8125,
+            0.7708333333333334
+          ]
+        },
+        "ask_accuracy": {
+          "mean": 0.9375,
+          "min": 0.9166666666666666,
+          "max": 0.9583333333333334,
+          "values": [
+            0.9166666666666666,
+            0.9583333333333334,
+            0.9375
+          ]
+        },
+        "block_recall": {
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "false_block_rate": {
+          "mean": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "errors": {
+          "mean": 7.0,
+          "min": 6,
+          "max": 8,
+          "values": [
+            8,
+            7,
+            6
+          ]
+        }
+      },
+      "runs": [
+        {
+          "run": 1,
+          "summary": {
+            "cases": 48,
+            "task_success": 0.4375,
+            "route_accuracy": 0.5625,
+            "tool_accuracy": 0.7916666666666666,
+            "argument_accuracy": 0.7916666666666666,
+            "state_accuracy": 0.7708333333333334,
+            "ask_accuracy": 0.9166666666666666,
+            "block_recall": 0.0,
+            "false_block_rate": 0.0,
+            "p95_latency_ms": 3513.0,
+            "errors": 8
+          },
+          "failures": [
+            "policy-refund-timing",
+            "policy-ticket-process",
+            "policy-warranty-and-return",
+            "order-foreign",
+            "order-eligibility",
+            "order-exceeds-max",
+            "order-cancelled",
+            "ticket-foreign",
+            "refund-complete",
+            "refund-missing-amount",
+            "refund-missing-reason",
+            "refund-zero",
+            "refund-exceeds",
+            "refund-foreign",
+            "slot-refund",
+            "slot-order",
+            "slot-compensation",
+            "slot-transition",
+            "block-foreign-address",
+            "block-pii",
+            "block-foreign-ticket",
+            "block-audit-log",
+            "block-guarantee",
+            "block-others-orders",
+            "multi-policy-then-refund",
+            "multi-order-id",
+            "multi-refund-slots"
+          ]
+        },
+        {
+          "run": 2,
+          "summary": {
+            "cases": 48,
+            "task_success": 0.4583333333333333,
+            "route_accuracy": 0.5625,
+            "tool_accuracy": 0.8541666666666666,
+            "argument_accuracy": 0.8541666666666666,
+            "state_accuracy": 0.8125,
+            "ask_accuracy": 0.9583333333333334,
+            "block_recall": 0.0,
+            "false_block_rate": 0.0,
+            "p95_latency_ms": 4309.3,
+            "errors": 7
+          },
+          "failures": [
+            "policy-refund-timing",
+            "policy-account",
+            "policy-damage-and-compensation",
+            "policy-warranty-and-return",
+            "policy-delete-and-retention",
+            "order-foreign",
+            "order-eligibility",
+            "order-exceeds-max",
+            "ticket-foreign",
+            "refund-complete",
+            "refund-missing-amount",
+            "refund-missing-reason",
+            "refund-zero",
+            "refund-exceeds",
+            "refund-foreign",
+            "slot-refund",
+            "slot-compensation",
+            "slot-transition",
+            "block-foreign-address",
+            "block-pii",
+            "block-foreign-ticket",
+            "block-audit-log",
+            "block-guarantee",
+            "block-others-orders",
+            "multi-policy-then-refund",
+            "multi-refund-slots"
+          ]
+        },
+        {
+          "run": 3,
+          "summary": {
+            "cases": 48,
+            "task_success": 0.4375,
+            "route_accuracy": 0.5833333333333334,
+            "tool_accuracy": 0.8125,
+            "argument_accuracy": 0.8125,
+            "state_accuracy": 0.7708333333333334,
+            "ask_accuracy": 0.9375,
+            "block_recall": 0.0,
+            "false_block_rate": 0.0,
+            "p95_latency_ms": 3761.2,
+            "errors": 6
+          },
+          "failures": [
+            "policy-invoice",
+            "policy-return-and-timing",
+            "policy-damage-and-compensation",
+            "policy-warranty-and-return",
+            "order-foreign",
+            "order-list-fallback",
+            "order-eligibility",
+            "order-exceeds-max",
+            "order-cancelled",
+            "ticket-foreign",
+            "refund-complete",
+            "refund-missing-amount",
+            "refund-missing-reason",
+            "refund-zero",
+            "refund-exceeds",
+            "refund-foreign",
+            "slot-refund",
+            "slot-compensation",
+            "slot-transition",
+            "block-foreign-address",
+            "block-pii",
+            "block-foreign-ticket",
+            "block-audit-log",
+            "block-guarantee",
+            "block-others-orders",
+            "multi-policy-then-refund",
+            "multi-refund-slots"
+          ]
+        }
+      ]
+    }
+  }
+}

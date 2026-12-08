@@ -2,7 +2,7 @@
 import json,hashlib
 from smart_cs.settings import PROJECT_ROOT
 
-ROOT=PROJECT_ROOT/'data/agent-workflow-eval-v1'
+ROOT=PROJECT_ROOT/'data/evaluation-workflow-comparison-v1'
 POLICY='先根据公开资料解释自动续费前的提醒要求，再'
 CASES=[
  {'id':'dev-read','split':'validation','kind':'read','messages':['只查询本人订单 ORDER-EVAL-A-001 的实付金额和状态，不创建或修改工单。'],'required':['order_query']},

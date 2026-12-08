@@ -65,7 +65,7 @@ def main_report(report):
         '初次空环境bootstrap目录/密码落盘顺序错误已修复，并用SQL提交后中断与第二组空卷验证。演练脚本的API字段映射修正后复用已完成的模型运行，未再次付费重放。Docker Hub一次EOF保留日志后重试构建。原任务输入/结果文件在初版归档基础上补全，原数据库dump和初版文件归档保留。','',
         '## 仍未通过的质量门槛','',
         '第26步办理完成率及多Agent写任务失败未被本步工程测试消除，独立人工金标准仍为0；当前仍为local_demo、合成订单和无真实资金退款。本步不颁发生产业务质量认证。','',
-        '操作说明：../../docs/phase-twenty-seven-delivery.md；完整机器可读结果：final-acceptance.json；源码/镜像/报告哈希：release-manifest.json。',
+        '操作说明：../../docs/implementation-history/27-deployment-and-restore.md；完整机器可读结果：final-acceptance.json；源码/镜像/报告哈希：release-manifest.json。',
         '下一步28：整理可演示的闭环、失败案例、个人贡献与有证据的简历条目。']
     (OUT/'delivery-report.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
 

@@ -1,0 +1,31 @@
+{
+  "generated_at": "2026-12-07T08:26:44.894003+00:00",
+  "index_id": "dense-v1-07d5e369a862a9e7f8ce43e66ee30c564fc14730",
+  "vectors": 616,
+  "top_k": 10,
+  "build_ms": 134.515,
+  "index_bytes": 4931584,
+  "query_source": "chunks",
+  "by_ef": {
+    "40": {
+      "queries": 48,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "exact_p50_ms": 6.2926999999035615,
+      "exact_p95_ms": 9.509499999694526,
+      "ann_p50_ms": 6.0028000007150695,
+      "ann_p95_ms": 9.24940000186325
+    },
+    "80": {
+      "queries": 48,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "exact_p50_ms": 6.2926999999035615,
+      "exact_p95_ms": 9.509499999694526,
+      "ann_p50_ms": 6.397999997716397,
+      "ann_p95_ms": 9.200899999996182
+    }
+  },
+  "scope": "vector-only recall on a TEMP copy; production filters are not applied",
+  "default_path_changed": false
+}

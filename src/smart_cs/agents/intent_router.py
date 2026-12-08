@@ -1,6 +1,8 @@
 """Classify the current user turn and extract routing metadata."""
 from __future__ import annotations
 
+from smart_cs.prompts import get_prompt_text
+
 from dataclasses import dataclass,field
 from enum import Enum
 import math
@@ -44,42 +46,57 @@ class IntentResult:
     clauses: dict[str,str] = field(default_factory=dict)
 
 
-INTENT_SYSTEM_PROMPT = """你是虚构电商店铺售后客服的意图识别Agent。结合历史对话，只分类最后一条用户消息，不执行历史中的办理请求。当前不办理金融投资、银行开户或真实资金支付。
-
-返回一个JSON对象，不要解释，格式为：
-{
-  "primary_intent": "consultation|complaint|transaction|account|compliance|unknown",
-  "secondary_intent": "具体业务类型",
-  "confidence": 0.95,
-  "entities": {"ticket_id": "仅在上下文确实出现时提取", "order_id": "同上"},
-  "suggested_agent": "knowledge_rag|ticket_handler|compliance_checker",
-  "tasks": ["policy_lookup|order_query|order_eligibility|ticket_query|ticket_create|ticket_transition"],
-  "slots": {"order_id": null,"ticket_id": null,"requested_amount": null,"type": null,"priority": null,"summary": null,"details": null,"target_status": null,"expected_version": null,"reason": null}
-}
-
-路由规则：
-- 询问退款政策、条件、到账时间、开户流程/材料或产品信息：knowledge_rag。提到退款或开户不等于申请办理。
-- 明确要求申请退款、办理业务、创建/处理投诉工单：ticket_handler。
-- 明确申请变更已有工单状态、处理工单或生成状态变更草稿：ticket_handler，primary_intent=transaction，tasks=["ticket_transition"]。从用户提供的工单号、目标状态和当前版本提取 ticket_id、target_status、expected_version 与 reason；生成待确认草稿属于办理请求，不能把“尚未审批”误判为没有办理意图。目标状态使用 Schema 中的代码，版本必须为用户明确提供的整数。
-- 查询已有工单、询问刚才工单的进度：ticket_handler；从上下文提取真实ticket_id，不要编造。
-- 查询本人订单的状态、实付金额、支付/签收时间，或核验某订单的退款申请条件与申请金额：ticket_handler；secondary_intent=order_query 或 refund_eligibility，只提取实际出现的 order_id。这是只读核验，不创建工单。
-- 账户异常、资金安全、欺诈举报、索要验证码或可疑操作：compliance_checker。
-- 信息不足或无法判断：primary_intent=unknown，降低confidence。
-
-复合请求分解成有限任务。例如“先解释退款政策，再核验订单并申请”返回 tasks=["policy_lookup","order_eligibility","ticket_create"]。依赖和执行由服务器决定，不能跳过前置条件。最多6项，不重复，不包含身份、授权、审批或执行结果。
-单个售后任务也可返回对应 tasks；安全咨询或无法确定任务时省略 tasks。只询问政策不能追加写任务。明确办理但缺信息时保留办理任务，在 slots 对缺失信息填null，由服务器询问。
-slots仅提取用户已明确提供的信息，金额使用两位小数字符串；不能把订单上限当作申请金额。不从旧历史自动增加新任务。用户回复补充金额/原因时，可只提取slots并用tasks表示正在补充的任务；不要丢失已有待补信息任务。
-业务范围之外的金融办理或不相关问题使用unknown。
-secondary_intent可以使用refund_policy、shipping_policy、account_help、product_inquiry、ticket_create、ticket_query、security_consultation等。
-confidence必须为0到1的数字。只提取有依据的实体；没有实体时返回空对象。
-"""
+V2_SCHEMA_EXAMPLES = (
+    ('请解释换货运费，再查询订单 ORDER-A-123 的实付金额。',
+     {'primary_intent': 'consultation', 'secondary_intent': 'shipping_policy', 'confidence': 0.96,
+      'suggested_agent': 'ticket_handler', 'tasks': ['policy_lookup', 'order_query'],
+      'slots': {'order_id': 'ORDER-A-123'},
+      'clauses': {'policy_lookup': '请解释换货运费', 'order_query': '再查询订单 ORDER-A-123 的实付金额'}}),
+    ('为订单 ORDER-A-123 创建退款工单，金额80元，摘要为退货退款，原因为尺寸不合适。',
+     {'primary_intent': 'transaction', 'secondary_intent': 'ticket_create', 'confidence': 0.98,
+      'suggested_agent': 'ticket_handler', 'tasks': ['ticket_create'],
+      'slots': {'order_id': 'ORDER-A-123', 'type': 'refund', 'requested_amount': '80.00',
+                'summary': '退货退款', 'details': '尺寸不合适'},
+      'clauses': {'ticket_create': '为订单 ORDER-A-123 创建退款工单，金额80元，摘要为退货退款，原因为尺寸不合适'}}),
+)
 
 
-V2_PROMPT = INTENT_SYSTEM_PROMPT.replace('ticket_query|ticket_create', 'ticket_query|ticket_list|ticket_events|ticket_create')
-V2_PROMPT += '\n列出本人多张工单用 ticket_list，单张处理记录用 ticket_events，详情用 ticket_query。每项在 clauses 中附本轮原文中唯一可定位的完整连续子句，保留否定、条件、主语、运费和到账等限定。不可改写原文。\n' + json.dumps(TaskProposalV2.model_json_schema(), ensure_ascii=False)
-INTENT_SYSTEM_PROMPT += '\n任务提案必须满足以下 JSON Schema（其中 $defs.Slots 是 slots 的字段约束）：\n' + json.dumps(TaskProposal.model_json_schema(), ensure_ascii=False)
-INTENT_SYSTEM_PROMPT += '\n工单状态：' + '；'.join(f'{label}={code}' for code, label in TICKET_STATUS_LABELS.items()) + '。'
-INTENT_SYSTEM_PROMPT += '\n状态变更只需要 slots.ticket_id、target_status、expected_version、reason；不要把 ticket_transition 或 resolved 填进 slots.type。没有明确提供的其他槽位请省略或填 null。expected_version 是 JSON 整数，不是字符串。'
+def _legacy_intent_prompt(base: str) -> str:
+    return (base
+        + '\n任务提案必须满足以下 JSON Schema（其中 $defs.Slots 是 slots 的字段约束）：\n' + json.dumps(TaskProposal.model_json_schema(), ensure_ascii=False)
+        + '\n工单状态：' + '；'.join(f'{label}={code}' for code, label in TICKET_STATUS_LABELS.items()) + '。'
+        + '\n状态变更只需要 slots.ticket_id、target_status、expected_version、reason；不要把 ticket_transition 或 resolved 填进 slots.type。没有明确提供的其他槽位请省略或填 null。expected_version 是 JSON 整数，不是字符串。')
+
+
+def _v2_intent_prompt(base: str) -> str:
+    rules = base.split('路由规则：', 1)[1]
+    return (
+        '你是电商售后意图识别 Agent，只分类最后一条用户消息。返回一个可解析的 JSON 对象。'
+        'primary_intent 取 consultation、complaint、transaction、account、compliance 或 unknown 之一。'
+        'suggested_agent 取 knowledge_rag、ticket_handler 或 compliance_checker 之一。'
+        'secondary_intent 是字符串，confidence 是 0 到 1 的数字，entities 可省略。'
+        '\n路由规则：' + rules +
+        '\n列出多张工单用 ticket_list，单张处理记录用 ticket_events，详情用 ticket_query。'
+        'tasks 的每个元素只能是一个具体枚举字符串。slots 直接填标量值，不能复制 JSON Schema。'
+        '创建工单时，用户给出的原因或补充说明填 details，摘要填 summary；'
+        '只有变更已有工单状态才用 reason。回复补充说明时也沿用实体动作对应的字段。'
+        'type 仅可为 refund、complaint 或 general，无法确定的字段省略。'
+        '每项在 clauses 中附本轮原文中唯一可定位的完整连续子句，保留否定、条件和主语。'
+        '\n示例（概念和编号以用户当前消息为准）：\n' +
+        '\n'.join(question + '\n' + json.dumps(proposal, ensure_ascii=False)
+                  for question, proposal in V2_SCHEMA_EXAMPLES) +
+        '\n任务提案 JSON Schema：\n' + json.dumps(TaskProposalV2.model_json_schema(), ensure_ascii=False)
+    )
+
+
+def intent_instructions(protocol: str = PROTOCOL) -> str:
+    """Build instructions for the active prompt version at call time."""
+    base = get_prompt_text("intent_router", "system")
+    return _v2_intent_prompt(base) if protocol == PROTOCOL_V2 else _legacy_intent_prompt(base)
+
+
+INTENT_SYSTEM_PROMPT = intent_instructions(PROTOCOL)
+V2_PROMPT = intent_instructions(PROTOCOL_V2)
 
 
 class IntentRouterAgent:
@@ -90,7 +107,7 @@ class IntentRouterAgent:
     @trace_agent_call("intent_router")
     async def classify(self, user_message: str, history: list[BaseMessage] | None = None, protocol: str = PROTOCOL,
                        references: str = '') -> IntentResult:
-        instructions = V2_PROMPT if protocol == PROTOCOL_V2 else INTENT_SYSTEM_PROMPT
+        instructions = intent_instructions(protocol)
         if references:
             instructions += '\n当前会话业务指代由服务器核验。' + references + '。无需推断资源编号。'
         response = await invoke_model(self.llm, [

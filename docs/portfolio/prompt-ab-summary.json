@@ -1,0 +1,31 @@
+{
+  "dataset": "data\\evaluation-agent-candidates-v2\\intent\\test.jsonl",
+  "cases": 30,
+  "fake": false,
+  "candidate_labels": true,
+  "human_gold": false,
+  "summaries": [
+    {
+      "version": "v1",
+      "selected": 30,
+      "evaluated": 30,
+      "route_accuracy_including_errors": 0.9333333333333333,
+      "macro_f1_evaluated_single_route": 0.898989898989899,
+      "joint_route_tasks_entities_including_errors": 0.8333333333333334,
+      "invalid_model_format": 0,
+      "p95_latency_ms": 9737.5,
+      "mean_latency_ms": 5080.29
+    },
+    {
+      "version": "v2",
+      "selected": 30,
+      "evaluated": 30,
+      "route_accuracy_including_errors": 0.9333333333333333,
+      "macro_f1_evaluated_single_route": 0.898989898989899,
+      "joint_route_tasks_entities_including_errors": 0.8666666666666667,
+      "invalid_model_format": 0,
+      "p95_latency_ms": 11597.6,
+      "mean_latency_ms": 6028.87
+    }
+  ]
+}

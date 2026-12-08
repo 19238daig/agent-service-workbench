@@ -286,7 +286,7 @@ html[data-theme="dark"] .search-box { background: rgba(255, 255, 255, .03); }
 .conversation-item:hover { background: rgba(18, 74, 58, .055); }
 .conversation-item.is-active {
   background: var(--surface); border-color: var(--line);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-xs); 
 }
 .conversation-item.is-active::before {
   content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%;
@@ -554,7 +554,7 @@ html[data-theme="dark"] .send-button:not(:disabled) { background: linear-gradien
 .conversation-start::before, .conversation-start::after { content: ""; height: 1px; flex: 1; background: linear-gradient(90deg, transparent, var(--line)); }
 .conversation-start::after { background: linear-gradient(90deg, var(--line), transparent); }
 .message { gap: 13px; margin-bottom: 36px; animation: rise-in .45s var(--ease-out) both; }
-.message-avatar { width: 34px; height: 34px; border-radius: 12px; box-shadow: var(--shadow-xs);}
+.message-avatar { width: 34px; height: 34px; border-radius: 12px; box-shadow: var(--shadow-xs); }
 .message-assistant .message-avatar {
   background: linear-gradient(145deg, #2f8a69, #124a3a); color: #f2f9f5;
   box-shadow: 0 8px 16px -10px rgba(18, 74, 58, .8), inset 0 1px 0 rgba(255, 255, 255, .2);
@@ -751,7 +751,7 @@ html[data-theme="dark"] .desk-tabs button[aria-selected="true"] { box-shadow: 0 
   background: var(--surface); color: var(--text);
   transition: transform .3s var(--ease-out), border-color .2s, box-shadow .3s, background .2s;
 }
-.desk-list > button:hover { background: var(--surface-2); border-color: var(--pine-200); transform: translateY(-2px); box-shadow: var(--shadow-xs);}
+.desk-list > button:hover { background: var(--surface-2); border-color: var(--pine-200); transform: translateY(-2px); box-shadow: var(--shadow-xs); }
 .desk-list > button.selected { border-color: var(--brand-bright); background: var(--brand-soft); box-shadow: 0 0 0 3px rgba(31, 111, 85, .07); }
 .desk-list strong { font-size: 12.5px; }
 .desk-list small, .desk-list > button > span { font-size: 11px; color: var(--text-3); }
@@ -1098,7 +1098,7 @@ html[data-theme="dark"] .console-tabs button[aria-current="page"] svg { color: #
 .console-panel {
   border: 1px solid var(--line); border-radius: var(--radius-lg);
   background: var(--surface); padding: clamp(18px, 2vw, 24px);
-  box-shadow: var(--shadow-xs);min-width: 0;
+  box-shadow: var(--shadow-xs); min-width: 0;
   transition: border-color .25s, box-shadow .3s;
 }
 .console-panel:hover { border-color: color-mix(in srgb, var(--line) 55%, var(--pine-200)); box-shadow: var(--shadow-sm); }

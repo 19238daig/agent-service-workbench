@@ -1,0 +1,87 @@
+=== tools/list ===
+{
+  "tools": [
+    {
+      "name": "search_knowledge",
+      "description": "Search the published after-sales knowledge base. Returns snippets with source and version metadata.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Search query",
+            "minLength": 1
+          },
+          "top_k": {
+            "type": "integer",
+            "description": "Number of snippets (1-10)",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 5
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_order",
+      "description": "Read one order owned by the configured principal. No writes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "description": "Order identifier"
+          }
+        },
+        "required": [
+          "order_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_ticket",
+      "description": "Read one ticket visible to the configured principal. No writes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "description": "Ticket identifier"
+          }
+        },
+        "required": [
+          "ticket_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
+
+=== tools/call get_order ORDER-A-1001 ===
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"order\": {\"order_id\": \"ORDER-A-1001\", \"user_id\": \"demo-customer\", \"product_name\": \"Demo Product\", \"paid_amount\": \"500.00\", \"currency\": \"CNY\", \"status\": \"pending_shipment\", \"paid_at\": \"2026-12-06T12:00:00Z\", \"shipped_at\": null, \"delivered_at\": null, \"refunded_amount\": \"100.01\", \"refund_reserved_amount\": \"49.99\", \"return_policy\": \"standard_7d\", \"return_condition\": \"intact\", \"fact_version\": 3, \"source\": \"synthetic_fixture\"}}"
+    }
+  ],
+  "isError": false
+}
+
+=== tools/call get_order ORDER-B-2002 (foreign) ===
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"error\": \"ORDER_NOT_FOUND\", \"message\": \"当前账号未找到此订单。\"}"
+    }
+  ],
+  "isError": true
+}
+{"error":{"code":"tool_is_error","message":"Tool 'get_order' returned isError:true."}}

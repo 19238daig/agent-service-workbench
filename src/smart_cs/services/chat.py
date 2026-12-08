@@ -9,6 +9,7 @@ from smart_cs.schemas.tasks import PROTOCOL
 from smart_cs.services.identity import local_identity
 from smart_cs.schemas.errors import ApplicationError, classify_failure
 from smart_cs.observability.context import RunObservation,correlation,run_context,usage_summary
+from smart_cs.prompts import active_prompt_versions,prompt_manifest
 from smart_cs.workflow import NODE_IDS,ROLES,node_summary,workflow_profile
 
 
@@ -71,7 +72,7 @@ class ChatService:
         record={'run_id':prepared.run_id,'request_id':ids.request_id,'trace_id':ids.trace_id,
             'session_id':session_id,'identity':prepared.identity.model_dump(),'status':'running',
             'recording_backend':self.repository.backend,'nodes':[],'duration_ms':None,'error_code':None,
-            'usage':usage_summary([])}
+            'usage':usage_summary([]),'prompt_versions':prompt_manifest()}
         if prepared.record:record=prepared.record
         registered=prepared.persistent;finished=False
         def envelope(event):return {**event,'request_id':ids.request_id,'trace_id':ids.trace_id,'run_id':prepared.run_id}
@@ -95,7 +96,8 @@ class ChatService:
             state={'messages':[HumanMessage(content=prepared.message or request.message,id=prepared.user_message_id or None)],**binding,
                 'intent':'','intent_details':{},'agent_steps':[],'agent_models':{},'knowledge_evidence':{},'ticket_evidence':{},'action_plan':{},'action_review':{},'content_review':{},
                 'task_proposal':{},'task_result':{},'action_request':{},'action_execution':{},'sub_results':{},'compliance_passed':True,'final_response':'','current_agent':'','retry_count':0,
-                'memory_context':{},'memory_trace':{},'memory_handled':False}
+                'memory_context':{},'memory_trace':{},'memory_handled':False,
+                'prompt_versions':active_prompt_versions()}
             models={node.get('role'):node['model'] for node in workflow_profile(self.workflow)['nodes'] if node.get('role')}
             config={'configurable':{'thread_id':prepared.thread_id or session_id},'metadata':{'request_id':ids.request_id,'run_id':prepared.run_id,'trace_id':ids.trace_id}}
             result=None;waiting_approval=False
@@ -191,6 +193,7 @@ class ChatService:
                     memory_trace=result.get('memory_trace',{}),
                     request_id=ids.request_id,trace_id=ids.trace_id,run_id=prepared.run_id,recording_status=self.repository.backend,
                     turn_id=prepared.turn_id,graph_version=GRAPH_VERSION if prepared.persistent else '',
+                    prompt_versions=result.get('prompt_versions',{}),
                     persistence=self.conversations.store.backend if prepared.persistent else '')
             response=public_response(result)
             if not prepared.persistent:

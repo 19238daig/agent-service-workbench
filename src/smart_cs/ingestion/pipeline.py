@@ -8,8 +8,13 @@ import json
 from pathlib import Path
 from sqlalchemy import select,text,func
 from sqlalchemy.exc import IntegrityError
-from smart_cs.db.models import KnowledgeDocument,KnowledgeChunk,KnowledgeIngestion,KnowledgeEmbedding,RetrievalIndex,User
-from smart_cs.ingestion.preparation import prepare_document,PARSER_VERSION,CLEANER_VERSION,CHUNKER_VERSION
+from smart_cs.db.models import (
+    KnowledgeDocument, KnowledgeChunk, KnowledgeIngestion, KnowledgeEmbedding, RetrievalIndex,
+    RetrievalIndexDocument, User,
+)
+from smart_cs.ingestion.preparation import (
+    ARTICLE_CHUNKER_VERSION, CHUNKER_VERSION, CLEANER_VERSION, PARSER_VERSION, prepare_document,
+)
 from smart_cs.ingestion.errors import IngestionError
 from smart_cs.schemas.ingestion import DocumentSpec,IngestionOptions
 from smart_cs.settings import PROJECT_ROOT
@@ -71,8 +76,10 @@ class IngestionPipeline:
                 from smart_cs.retrieval.clients import LocalModels
                 self.models=LocalModels()
             identity=self.models.identity()['embedding']
+        versions = {'structural': CHUNKER_VERSION, 'article-merge': ARTICLE_CHUNKER_VERSION,
+                    'bge-semantic': 'bge-m3-adjacent-v1'}
         config={'parser':PARSER_VERSION,'cleaner':CLEANER_VERSION,
-            'chunker':CHUNKER_VERSION if options.chunker=='structural' else 'bge-m3-adjacent-v1',
+            'chunker':versions[options.chunker],
             'options':options.model_dump(),'embedding_model_for_chunking':identity,'extension':extension}
         return config,digest({'metadata':spec_metadata(spec,exclude={'source_key','expected_sha256'}),'configuration':config})
 
@@ -104,12 +111,17 @@ class IngestionPipeline:
         if (document.access_scope,document.owner_id,document.version,document.effective_until)!=(spec.access_scope,spec.owner_id,spec.version,spec.effective_until.isoformat() if spec.effective_until else None):
             raise IngestionError('INGESTION_BINDING_CHANGED','文档权限或版本已变化，不能通过重复导入覆盖。')
         if publish:await self.publish_in_session(session,document)
-        count=await session.scalar(select(func.count()).select_from(KnowledgeChunk).where(KnowledgeChunk.document_id==document.id))
+        count=await session.scalar(select(func.count()).select_from(KnowledgeChunk).where(
+            KnowledgeChunk.document_id==document.id, KnowledgeChunk.chunk_set=='ingest-'+receipt.profile_fingerprint[:32]))
         return {'document_id':document.id,'source_key':receipt.source_key,'version':document.version,'status':document.status,
             'unchanged':True,'duplicate_content':receipt.source_key!=spec.source_key,'chunks':count,'artifact_sha256':sha,
             'file_path':document.file_path,'embedding_status':await self.embedding_state(session,document.id,count),'active_index_changed':False}
 
     async def embedding_state(self,session,document_id,total=None):
+        manifest_count = await session.scalar(select(RetrievalIndexDocument.chunk_count).join(RetrievalIndex).where(
+            RetrievalIndexDocument.document_id==document_id, RetrievalIndex.active.is_(True)))
+        if manifest_count is not None:
+            total = manifest_count
         if total is None:total=await session.scalar(select(func.count()).select_from(KnowledgeChunk).where(KnowledgeChunk.document_id==document_id))
         query=select(func.count()).select_from(KnowledgeEmbedding).join(KnowledgeChunk,KnowledgeChunk.id==KnowledgeEmbedding.chunk_id).join(
             RetrievalIndex,RetrievalIndex.id==KnowledgeEmbedding.index_id).where(KnowledgeChunk.document_id==document_id)

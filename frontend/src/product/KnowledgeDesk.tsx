@@ -54,7 +54,7 @@ function UploadDocument({ user, onQueued }: { user: User; onQueued: (job: Job) =
         <label className="desk-field">发布者<input required maxLength={180} value={publisher} onChange={e => setPublisher(e.target.value)} /></label><label className="desk-field">使用许可<input required maxLength={180} value={license} onChange={e => setLicense(e.target.value)} /></label>
         <label className="desk-field">可见范围<select value={scope} onChange={e => setScope(e.target.value)}>{['private', 'public', 'support', 'admin'].map(s => <option key={s} value={s}>{label(s)}</option>)}</select></label>
         <label className="desk-field">知识集合<select value={domain} onChange={e => setDomain(e.target.value)}><option value="consumer_reference">消费与售后参考</option><option value="helpdesk_reference">客服流程参考</option></select></label>
-        <label className="desk-field">切分方式<select value={chunker} onChange={e => setChunker(e.target.value)}><option value="structural">按文档结构切分</option><option value="bge-semantic">本地 BGE-M3 语义切分</option></select></label>
+        <label className="desk-field">切分方式<select value={chunker} onChange={e => setChunker(e.target.value)}><option value="structural">按文档结构切分</option><option value="article-merge">同条款合并</option><option value="bge-semantic">本地 BGE-M3 语义切分</option></select></label>
         <label className="desk-field">原始来源网址（可选）<input type="url" maxLength={2048} value={url} onChange={e => setUrl(e.target.value)} /></label>
       </div><button className="desk-primary" disabled={!file || command.busy}>{command.busy ? '正在提交…' : '上传并后台入库'}</button>
       {command.error && <p className="desk-error" role="alert">{command.error}</p>}

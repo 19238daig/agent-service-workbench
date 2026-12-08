@@ -1,0 +1,134 @@
+[
+  {
+    "id": "return-gift",
+    "source": "online_returns_2020",
+    "article": "第十二条",
+    "question": "按本地《网络购买商品七日无理由退货暂行办法》快照，退货时配件和赠品怎么办？赠品无法退回时可以按什么价格处理？",
+    "spans": [
+      "配件及赠品一并退回",
+      "按照事先标明的赠品价格"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "unsubscribe",
+    "source": "consumer_protection_decree_778",
+    "article": "第二十四条",
+    "question": "按本地《消费者权益保护法实施条例》快照，我曾同意接收商业短信，商家应提供怎样的退出方式？取消后何时停止？",
+    "spans": [
+      "提供明确、便捷的取消方式",
+      "应当立即停止发送"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "misleading-data",
+    "source": "consumer_protection_decree_778",
+    "article": "第九条",
+    "question": "根据本地《消费者权益保护法实施条例》快照，同等交易条件下，经营者能在消费者不知情时为同一服务设置不同收费吗？",
+    "spans": [
+      "在消费者不知情的情况下",
+      "同等交易条件下设置不同的价格或者收费标准"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "form-terms",
+    "source": "consumer_rights_law_2013",
+    "article": "第二十六条",
+    "question": "按本地《消费者权益保护法》快照，经营者需要如何提示格式条款里的重要内容？含有排除消费者权利的不公平条款效力如何？",
+    "spans": [
+      "以显著方式提请消费者注意",
+      "其内容无效"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "marketplace-recourse",
+    "source": "consumer_rights_law_2013",
+    "article": "第四十四条",
+    "question": "按本地《消费者权益保护法》快照，网购受损且平台无法提供卖家的真实信息时，可以向谁要求赔偿？平台赔偿后能向谁追偿？",
+    "spans": [
+      "消费者也可以向网络交易平台提供者要求赔偿",
+      "有权向销售者或者服务者追偿"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "platform-liability",
+    "source": "ecommerce_law_2018",
+    "article": "第三十八条",
+    "question": "根据本地《电子商务法》快照，平台知道或应当知道平台商家侵害消费者权益而不采取必要措施，平台承担什么责任？",
+    "spans": [
+      "未采取必要措施",
+      "与该平台内经营者承担连带责任"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "unclaimed-parcel",
+    "source": "express_market_rules_2024",
+    "article": "第二十九条",
+    "question": "按本地《快递市场管理办法》快照，处于保管期的无着快件，企业能停止查询服务或提前处置吗？",
+    "spans": [
+      "在保管期限内停止查询服务",
+      "保管期限未届满擅自处置"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "complaint-timing",
+    "source": "market_complaints_2026",
+    "article": "第十五条",
+    "question": "根据本地《市场监督管理投诉举报处理办法》快照，监管部门收到投诉后多少个工作日作决定？决定不予受理时还需告知什么？",
+    "spans": [
+      "自收到投诉之日起七个工作日内",
+      "告知投诉人不予受理的理由",
+      "其他解决消费者权益争议的途径"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "live-misleading",
+    "source": "online_consumption_disputes_2022",
+    "article": "第十一条",
+    "question": "依据本地网络消费纠纷规定快照，平台内商家自开直播间卖货，其员工虚假宣传给消费者造成损害，消费者可以要求谁承担赔偿责任？",
+    "spans": [
+      "其工作人员在网络直播中因虚假宣传",
+      "平台内经营者承担赔偿责任"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "live-seller",
+    "source": "online_consumption_disputes_2022",
+    "article": "第十二条",
+    "question": "依据本地网络消费纠纷规定快照，直播间运营者不能证明已标明自己并非卖家并标明实际卖家时，消费者能否主张它承担卖家责任？",
+    "spans": [
+      "标明其并非销售者并标明实际销售者",
+      "直播间运营者承担商品销售者责任"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "platform-transition",
+    "source": "platform_rules_supervision_2026",
+    "article": "第十三条",
+    "question": "根据本地平台规则监督管理办法快照，规则修改可能对重要权益造成重大影响时，除了公示还要设置什么？",
+    "spans": [
+      "设置合理的过渡期"
+    ],
+    "split": "round2-untuned"
+  },
+  {
+    "id": "platform-exit",
+    "source": "platform_rules_supervision_2026",
+    "article": "第十四条",
+    "question": "根据本地平台规则监督管理办法快照，用户不接受规则修改要求退出时，能用不合理条件阻止吗？退费按新规则还是旧规则？",
+    "spans": [
+      "不得以设置不合理条件等方式阻止",
+      "按照修改前的平台规则承担据实退还费用"
+    ],
+    "split": "round2-untuned"
+  }
+]

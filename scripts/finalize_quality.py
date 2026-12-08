@@ -198,7 +198,7 @@ async def main():
             'primary_architecture_comparison':['A1','M-shared'],'paired_outcomes':[],
             'general_multi_agent_superiority_proven':False,'independent_human_semantic_quality_proven':False,
             'all_experiment_billed_usage_known':False,'unknown_preflight_workflows':1,'workflow_harness_amendment':amendment}
-    cases=[json.loads(line) for line in (PROJECT_ROOT/'data/agent-workflow-eval-v1/cases.jsonl').read_text(encoding='utf-8').splitlines()]
+    cases=[json.loads(line) for line in (PROJECT_ROOT/'data/evaluation-workflow-comparison-v1/cases.jsonl').read_text(encoding='utf-8').splitlines()]
     compound={c['id'] for c in cases if c['split']=='test' and len(c['required'])>1}
     report['compound_workflows']={a:workflow_metrics([r for r in workflows if r['arm']==a and r['id'] in compound]) for a in report['workflows']}
     report['failure_task_codes']=dict(Counter(t.get('reason_code') for r in workflows for t in r.get('final_state',{}).get('task_plan',{}).get('tasks',[]) if t.get('reason_code')))

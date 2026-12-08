@@ -1,0 +1,213 @@
+{
+  "ready": true,
+  "nodes": [
+    {
+      "id": "task_initialize",
+      "label": "Supervisor 任务计划",
+      "description": "编译有限任务、依赖与槽位，绑定当前用户和上下文",
+      "model": ""
+    },
+    {
+      "id": "task_dispatch",
+      "label": "Supervisor 调度",
+      "description": "选择前置任务已完成的下一项，缺信息先询问并限制总步数",
+      "model": ""
+    },
+    {
+      "id": "task_collect",
+      "label": "Supervisor 收集结果",
+      "description": "保存任务结果与进度，前置失败时停止后续办理",
+      "model": ""
+    },
+    {
+      "id": "task_after_review",
+      "label": "任务审查结果",
+      "description": "审查失败时关闭计划，等待确认时保留真实任务状态",
+      "model": ""
+    },
+    {
+      "id": "intent_router",
+      "role": "intent_router",
+      "label": "意图路由 Agent",
+      "description": "识别需求、提取实体，给出路由建议",
+      "model": "deepseek-v4.1-flash"
+    },
+    {
+      "id": "supervisor_route",
+      "label": "Supervisor 分派",
+      "description": "按意图与置信度选择处理分支；低置信度先澄清",
+      "model": ""
+    },
+    {
+      "id": "knowledge_rag",
+      "role": "knowledge_rag",
+      "label": "知识检索 Agent",
+      "description": "改写查询、检索资料、重排并生成有依据的答复",
+      "model": "gemini-3.8-flash"
+    },
+    {
+      "id": "ticket_handler",
+      "role": "ticket_handler",
+      "label": "工单处理 Agent",
+      "description": "核验订单、查询工单并提出草稿；确认及必要审批后由服务器办理",
+      "model": "deepseek-v4.1-flash"
+    },
+    {
+      "id": "action_review",
+      "model_role": "compliance_checker",
+      "label": "合规 Agent · 动作审查",
+      "description": "绑定动作参数与事实版本，审查风险并提出后续审批要求",
+      "model": "glm-5.3"
+    },
+    {
+      "id": "compliance_check",
+      "role": "compliance_checker",
+      "label": "合规审查 Agent",
+      "description": "规则与模型核验出站全文；动作风险另经同一 Agent 的动作审查节点",
+      "model": "glm-5.3"
+    },
+    {
+      "id": "synthesize",
+      "label": "Supervisor 汇总",
+      "description": "审查完成后返回最终答复",
+      "model": ""
+    },
+    {
+      "id": "approval_gate",
+      "label": "确认与人工审批",
+      "description": "保存已审草稿并暂停，核验确认和审批后恢复；当前未执行业务写入",
+      "model": ""
+    },
+    {
+      "id": "execute_action",
+      "label": "事务执行",
+      "description": "复核审批并以动作ID提交一次工单及事件，保存真实结果",
+      "model": ""
+    },
+    {
+      "id": "execution_review",
+      "model_role": "compliance_checker",
+      "label": "合规 Agent · 结果审查",
+      "description": "核对已提交记录后审查办理回执，失败不撤销已提交事实",
+      "model": "glm-5.3"
+    },
+    {
+      "id": "execution_synthesize",
+      "label": "办理结果汇总",
+      "description": "发布审查后的结果，执行记录独立可查",
+      "model": ""
+    }
+  ],
+  "edges": [
+    {
+      "source": "action_review",
+      "target": "compliance_check",
+      "conditional": false
+    },
+    {
+      "source": "approval_gate",
+      "target": "execute_action",
+      "conditional": false
+    },
+    {
+      "source": "compliance_check",
+      "target": "task_after_review",
+      "conditional": false
+    },
+    {
+      "source": "execute_action",
+      "target": "execution_review",
+      "conditional": false
+    },
+    {
+      "source": "execution_review",
+      "target": "execution_synthesize",
+      "conditional": false
+    },
+    {
+      "source": "intent_router",
+      "target": "supervisor_route",
+      "conditional": false
+    },
+    {
+      "source": "knowledge_rag",
+      "target": "compliance_check",
+      "conditional": true
+    },
+    {
+      "source": "knowledge_rag",
+      "target": "task_collect",
+      "conditional": true
+    },
+    {
+      "source": "supervisor_route",
+      "target": "compliance_check",
+      "conditional": true
+    },
+    {
+      "source": "supervisor_route",
+      "target": "knowledge_rag",
+      "conditional": true
+    },
+    {
+      "source": "supervisor_route",
+      "target": "task_initialize",
+      "conditional": true
+    },
+    {
+      "source": "supervisor_route",
+      "target": "ticket_handler",
+      "conditional": true
+    },
+    {
+      "source": "synthesize",
+      "target": "approval_gate",
+      "conditional": false
+    },
+    {
+      "source": "task_after_review",
+      "target": "synthesize",
+      "conditional": false
+    },
+    {
+      "source": "task_collect",
+      "target": "action_review",
+      "conditional": true
+    },
+    {
+      "source": "task_collect",
+      "target": "task_dispatch",
+      "conditional": true
+    },
+    {
+      "source": "task_dispatch",
+      "target": "action_review",
+      "conditional": true
+    },
+    {
+      "source": "task_dispatch",
+      "target": "knowledge_rag",
+      "conditional": true
+    },
+    {
+      "source": "task_dispatch",
+      "target": "ticket_handler",
+      "conditional": true
+    },
+    {
+      "source": "task_initialize",
+      "target": "task_dispatch",
+      "conditional": false
+    },
+    {
+      "source": "ticket_handler",
+      "target": "action_review",
+      "conditional": true
+    },
+    {
+      "source": "ticket_handler",
+      "target": "task_collect",
+      "conditional": true
+    }
+  ]
+}

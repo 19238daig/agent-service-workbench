@@ -8,7 +8,8 @@ import subprocess
 import sys
 import unittest
 from uuid import uuid4
-from smart_cs.evaluation.assets import sha
+from smart_cs.datasets import DATA_ROOT
+from smart_cs.evaluation.assets import ROOT as LEGACY_EVALUATION_ROOT, sha
 from smart_cs.settings import PROJECT_ROOT
 
 
@@ -32,8 +33,7 @@ def main():
         folder=output/'modules'/args.run_key;folder.mkdir(parents=True,exist_ok=True)
         (folder/(args.module+'.json')).write_text(json.dumps(summarize(result),indent=2)+'\n',encoding='utf-8')
         return 0 if result.wasSuccessful() else 1
-    for name in ['synthetic-after-sales-v1','agent-eval-v1']:
-        root=PROJECT_ROOT/'data'/name
+    for root in [DATA_ROOT, LEGACY_EVALUATION_ROOT]:
         manifest=json.loads((root/'manifest.json').read_text(encoding='utf-8'))
         for relative,entry in manifest['files'].items():
             path=(root/relative).resolve()

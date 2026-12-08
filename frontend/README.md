@@ -63,8 +63,9 @@ npm run test:e2e
 - 欢迎页、常用咨询、管理面板使用滚动显现；趋势图、数字指标和 Agent 健康度带入场动效。
 - 工单、知识管理、运行观测共用同一套后台卡片、分段标签、表格和状态徽标。
 
+`scripts/visual-check.mjs` 提供固定接口数据的多尺寸布局 / 对比度检查，`scripts/real-check.mjs` 使用本机管理员账号验证真实数据页面；两者都不输出账号密码。
 
-在线后端使用 PostgreSQL 产品历史和持久化图检查点；`src/history.ts` 映射服务器消息与恢复状态。刷新或清空浏览器缓存后仍可取回本人会话；中断时点击“恢复上轮处理”，不重新添加用户消息。旧图版本继续发送时建立新会话；服务器无旧正文时保留并标注浏览器旧缓存。详见[编排说明](../docs/agent-orchestration.md)。
+在线后端使用 PostgreSQL 产品历史和持久化图检查点；`src/history.ts` 映射服务器消息与恢复状态。刷新或清空浏览器缓存后仍可取回本人会话；中断时点击“恢复上轮处理”，不重新添加用户消息。旧图版本继续发送时建立新会话；服务器无旧正文时保留并标注浏览器旧缓存。详见 [第十步实施记录](../docs/implementation-history/10-conversations.md)。
 
 
 ## 协作过程面板
@@ -73,7 +74,7 @@ npm run test:e2e
 `src/workflow.ts` 解析 SSE，`WorkflowPanel.tsx` 展示路由与结构化结果，执行记录随每条回复保存。
 失败请求保留已发生的节点；旧版本 JSON 服务可兼容，但不模拟执行进度。
 `e2e/workflow.spec.ts` 通过真实分段 HTTP 响应检查中间状态、未调用分支、历史恢复和中断。
-后端接口与事件约定见 [编排说明](../docs/agent-orchestration.md)。
+后端接口与事件约定见 [编排说明](../docs/agent-orchestration.md#聊天界面的实时协作过程)。
 
 
 `e2e/persistence.spec.ts` 覆盖服务器历史恢复、显式恢复不重复提问、旧图版本和本地旧缓存。`verify-conversations-browser.mjs` 为本机已建立验收会话提供实际 Edge 页面检查，不调用模型。

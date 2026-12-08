@@ -36,7 +36,7 @@ def powershell(code):
     return stdout.read_bytes().decode('utf-8-sig',errors='replace').strip()
 
 VERIFY=r'''
-$taskRoot=(Get-Location).Path
+$taskRoot=(Resolve-Path -LiteralPath 'E:\smart-cs-multi-agent').Path
 $launcherId=[int](Get-Content -LiteralPath (Join-Path $taskRoot '.local\server.pid'))
 $launcher=Get-CimInstance Win32_Process -Filter "ProcessId=$launcherId"
 if($launcher.ExecutablePath -ne (Join-Path $taskRoot '.venv\Scripts\python.exe') -or $launcher.CommandLine -notlike '*start.py*'){throw 'Unexpected API launcher'}
@@ -45,7 +45,7 @@ if($projectChildren.Count -ne 1){throw 'Unexpected API children'}
 '''
 def launch(enabled=True):
     powershell(r'''
-$taskRoot=(Get-Location).Path
+$taskRoot=(Resolve-Path -LiteralPath 'E:\smart-cs-multi-agent').Path
 '''+"$env:RUN_EXECUTOR_ENABLED='"+('true' if enabled else 'false')+"'\n"+r'''
 $started=Start-Process -FilePath (Join-Path $taskRoot '.venv\Scripts\python.exe') -ArgumentList 'start.py' -WorkingDirectory $taskRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $taskRoot '.local\durable-runs\api-live.out.log') -RedirectStandardError (Join-Path $taskRoot '.local\durable-runs\api-live.err.log') -PassThru
 Set-Content -LiteralPath (Join-Path $taskRoot '.local\server.pid') -Value $started.Id -Encoding Ascii

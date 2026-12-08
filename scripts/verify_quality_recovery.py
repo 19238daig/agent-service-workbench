@@ -12,7 +12,7 @@ from evaluate_quality import OUT,read,write,sha
 async def main():
     output=OUT/'supplement/foreign-order--A1.json';protocol=OUT/'supplement/protocol.json'
     if output.exists():raise ValueError('Supplement already recorded; no automatic replay')
-    case=next(json.loads(line) for line in (PROJECT_ROOT/'data/agent-workflow-eval-v1/cases.jsonl').read_text(encoding='utf-8').splitlines() if json.loads(line)['id']=='foreign-order')
+    case=next(json.loads(line) for line in (PROJECT_ROOT/'data/evaluation-workflow-comparison-v1/cases.jsonl').read_text(encoding='utf-8').splitlines() if json.loads(line)['id']=='foreign-order')
     write(protocol,{'reason':'Explicit supplement after null-result evidence-collector fix; retains initial primary error and its cost.',
         'source_sha256':sha(PROJECT_ROOT/'scripts/evaluate_agents.py'),'initial_primary_sha256':sha(OUT/'workflows/test/foreign-order--A1.json'),
         'clock':read(OUT/'workflows/test/protocol.json')['clock'],'replace_primary':False})

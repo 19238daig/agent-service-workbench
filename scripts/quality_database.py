@@ -26,7 +26,7 @@ KB={'knowledge_documents','knowledge_chunks','knowledge_ingestions','retrieval_i
 def root_engine():return create_engine(os.environ['DATABASE_URL'].replace('+asyncpg','+psycopg',1),hide_parameters=True)
 
 
-async def create():
+async def create(*, copy_public_knowledge=True):
     schema='foundation_verify_'+uuid4().hex[:12];password=secrets.token_urlsafe(32);engine=root_engine()
     try:
         with engine.begin() as c:
@@ -38,6 +38,12 @@ async def create():
         write(OUT/'workflow-db-private.json',{'schema':schema,'url':url,'created':True})
         db=Database(url,schema=schema)
         await db.initialize(create_schema=True)
+        if not copy_public_knowledge:
+            with engine.begin() as c:
+                c.exec_driver_sql('SET LOCAL ROLE "'+schema+'"')
+                if c.scalar(text("SELECT has_table_privilege(current_user,'public.orders','INSERT,UPDATE,DELETE,TRUNCATE') OR has_schema_privilege(current_user,'public','CREATE')")):
+                    raise RuntimeError('Expected a restricted evaluation role')
+            return db
         with engine.begin() as c:
             # Copy source owner identifiers only as FK stubs, not their personal information.
             c.exec_driver_sql(f'''INSERT INTO "{schema}".users (id,display_name,role,source,created_at)
@@ -71,7 +77,8 @@ async def cleanup():
 
 
 class Fixture:
-    def __init__(self,db):
+    def __init__(self,db,*,action_service=ActionPlanService):
+        self.action_service=action_service
         self.db=db;self.actor=IdentityContext(subject_id='phase26-customer',authenticated=True,mode='authenticated_session')
         self.other=self.actor.model_copy(update={'subject_id':'phase26-other'})
         self.staff=self.actor.model_copy(update={'subject_id':'phase26-support','role':'support'})
@@ -95,7 +102,7 @@ class Fixture:
             await s.flush()
             s.add(Ticket(id=self.ticket,user_id=self.actor.subject_id,order_id=self.order,type='refund',priority='medium',status='processing',
                         summary='Synthetic existing ticket',details='Evaluation only',version=2,assignee_id=self.staff.subject_id,requested_amount=Decimal('49.99')))
-        self.actions=ActionPlanService(OrderService(OrderRepository(self.db),clock=lambda:self.now),TicketService(PostgresTicketRepository(self.db)),clock=lambda:self.now)
+        self.actions=self.action_service(OrderService(OrderRepository(self.db),clock=lambda:self.now),TicketService(PostgresTicketRepository(self.db)),clock=lambda:self.now)
         self.approvals=ApprovalService(self.db,self.actions,clock=lambda:self.now)
         self.executions=ActionExecutionService(self.db,clock=lambda:self.now)
 

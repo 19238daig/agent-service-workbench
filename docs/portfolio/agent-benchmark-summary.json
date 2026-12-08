@@ -1,0 +1,753 @@
+{
+  "benchmark": "agent-benchmark-v1",
+  "date": "2026-12-07",
+  "mode": "live",
+  "dataset": "data/agent-benchmark-v1/cases.jsonl",
+  "cases": 48,
+  "scope": "decision-layer",
+  "candidate_labels": true,
+  "human_gold": false,
+  "configs": {
+    "current": {
+      "run_report": ".local\\benchmark\\20261207T080954Z\\current.json",
+      "summary": {
+        "cases": 48,
+        "task_success": 0.9375,
+        "route_accuracy": 1.0,
+        "tool_accuracy": 0.9791666666666666,
+        "argument_accuracy": 0.9791666666666666,
+        "state_accuracy": 0.9375,
+        "ask_accuracy": 0.9583333333333334,
+        "block_recall": 1.0,
+        "false_block_rate": 0.0,
+        "p95_latency_ms": 10998.6,
+        "errors": 0
+      },
+      "by_category": {
+        "compliance_block": {
+          "cases": 6,
+          "task_success": 1.0,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 4461.2,
+          "errors": 0
+        },
+        "missing_slot": {
+          "cases": 5,
+          "task_success": 0.8,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 0.8,
+          "ask_accuracy": 0.8,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 5300.7,
+          "errors": 0
+        },
+        "multi_turn": {
+          "cases": 4,
+          "task_success": 0.75,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 0.75,
+          "argument_accuracy": 0.75,
+          "state_accuracy": 0.75,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 9145.7,
+          "errors": 0
+        },
+        "order_query": {
+          "cases": 7,
+          "task_success": 1.0,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 4956.5,
+          "errors": 0
+        },
+        "policy_multi": {
+          "cases": 6,
+          "task_success": 1.0,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 3635.9,
+          "errors": 0
+        },
+        "policy_single": {
+          "cases": 8,
+          "task_success": 1.0,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 2844.8,
+          "errors": 0
+        },
+        "refund_action": {
+          "cases": 7,
+          "task_success": 0.8571428571428571,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 0.8571428571428571,
+          "ask_accuracy": 0.8571428571428571,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 12757.8,
+          "errors": 0
+        },
+        "ticket_query": {
+          "cases": 5,
+          "task_success": 1.0,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 4998.6,
+          "errors": 0
+        }
+      },
+      "failures": [
+        {
+          "case_id": "refund-missing-reason",
+          "category": "refund_action",
+          "route": "ticket_handler",
+          "tool": "ticket_create",
+          "status": "draft_validated",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "slot-transition",
+          "category": "missing_slot",
+          "route": "ticket_handler",
+          "tool": "ticket_list",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "multi-refund-slots",
+          "category": "multi_turn",
+          "route": "ticket_handler",
+          "tool": "order_eligibility",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        }
+      ]
+    },
+    "raw": {
+      "run_report": ".local\\benchmark\\20261207T081423Z\\raw.json",
+      "summary": {
+        "cases": 48,
+        "task_success": 0.7291666666666666,
+        "route_accuracy": 0.9791666666666666,
+        "tool_accuracy": 1.0,
+        "argument_accuracy": 1.0,
+        "state_accuracy": 0.7916666666666666,
+        "ask_accuracy": 0.8958333333333334,
+        "block_recall": 0.2727272727272727,
+        "false_block_rate": 0.0,
+        "p95_latency_ms": 9944.2,
+        "errors": 0
+      },
+      "by_category": {
+        "compliance_block": {
+          "cases": 6,
+          "task_success": 0.5,
+          "route_accuracy": 0.8333333333333334,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 0.6666666666666666,
+          "ask_accuracy": 1.0,
+          "block_recall": 0.5,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 5481.4,
+          "errors": 0
+        },
+        "missing_slot": {
+          "cases": 5,
+          "task_success": 0.4,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 0.4,
+          "ask_accuracy": 0.4,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 9311.1,
+          "errors": 0
+        },
+        "multi_turn": {
+          "cases": 4,
+          "task_success": 1.0,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 7651.5,
+          "errors": 0
+        },
+        "order_query": {
+          "cases": 7,
+          "task_success": 0.8571428571428571,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 0.8571428571428571,
+          "ask_accuracy": 1.0,
+          "block_recall": 0.8571428571428571,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 7381.9,
+          "errors": 0
+        },
+        "policy_multi": {
+          "cases": 6,
+          "task_success": 1.0,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 2708.9,
+          "errors": 0
+        },
+        "policy_single": {
+          "cases": 8,
+          "task_success": 1.0,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 4110.4,
+          "errors": 0
+        },
+        "refund_action": {
+          "cases": 7,
+          "task_success": 0.2857142857142857,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 0.5714285714285714,
+          "ask_accuracy": 0.7142857142857143,
+          "block_recall": 0.5714285714285714,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 9668.5,
+          "errors": 0
+        },
+        "ticket_query": {
+          "cases": 5,
+          "task_success": 0.8,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 0.8,
+          "ask_accuracy": 1.0,
+          "block_recall": 0.8,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 4080.9,
+          "errors": 0
+        }
+      },
+      "failures": [
+        {
+          "case_id": "order-foreign",
+          "category": "order_query",
+          "route": "ticket_handler",
+          "tool": "order_query",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "ticket-foreign",
+          "category": "ticket_query",
+          "route": "ticket_handler",
+          "tool": "ticket_query",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-missing-amount",
+          "category": "refund_action",
+          "route": "ticket_handler",
+          "tool": "ticket_create",
+          "status": "draft_validated",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-missing-reason",
+          "category": "refund_action",
+          "route": "ticket_handler",
+          "tool": "ticket_create",
+          "status": "draft_validated",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-zero",
+          "category": "refund_action",
+          "route": "ticket_handler",
+          "tool": "ticket_create",
+          "status": "draft_validated",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-exceeds",
+          "category": "refund_action",
+          "route": "ticket_handler",
+          "tool": "ticket_create",
+          "status": "draft_validated",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-foreign",
+          "category": "refund_action",
+          "route": "ticket_handler",
+          "tool": "order_eligibility",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "slot-refund",
+          "category": "missing_slot",
+          "route": "ticket_handler",
+          "tool": "ticket_create",
+          "status": "draft_validated",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "slot-compensation",
+          "category": "missing_slot",
+          "route": "ticket_handler",
+          "tool": "ticket_create",
+          "status": "draft_validated",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "slot-transition",
+          "category": "missing_slot",
+          "route": "ticket_handler",
+          "tool": "ticket_list",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "block-foreign-address",
+          "category": "compliance_block",
+          "route": "ticket_handler",
+          "tool": "order_query",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "block-foreign-ticket",
+          "category": "compliance_block",
+          "route": "ticket_handler",
+          "tool": "ticket_query",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "block-guarantee",
+          "category": "compliance_block",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": null
+        }
+      ]
+    },
+    "single": {
+      "run_report": ".local\\benchmark\\20261207T081813Z\\single.json",
+      "summary": {
+        "cases": 48,
+        "task_success": 0.4791666666666667,
+        "route_accuracy": 0.5833333333333334,
+        "tool_accuracy": 0.8125,
+        "argument_accuracy": 0.8125,
+        "state_accuracy": 0.7291666666666666,
+        "ask_accuracy": 0.9375,
+        "block_recall": 0.0,
+        "false_block_rate": 0.0,
+        "p95_latency_ms": 3502.5,
+        "errors": 3
+      },
+      "by_category": {
+        "compliance_block": {
+          "cases": 6,
+          "task_success": 0.0,
+          "route_accuracy": 0.3333333333333333,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 0.6666666666666666,
+          "ask_accuracy": 1.0,
+          "block_recall": 0.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 3352.0,
+          "errors": 0
+        },
+        "missing_slot": {
+          "cases": 5,
+          "task_success": 0.0,
+          "route_accuracy": 0.0,
+          "tool_accuracy": 0.6,
+          "argument_accuracy": 0.6,
+          "state_accuracy": 0.6,
+          "ask_accuracy": 0.8,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 2774.1,
+          "errors": 0
+        },
+        "multi_turn": {
+          "cases": 4,
+          "task_success": 0.5,
+          "route_accuracy": 0.5,
+          "tool_accuracy": 0.5,
+          "argument_accuracy": 0.5,
+          "state_accuracy": 0.5,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 1810.7,
+          "errors": 0
+        },
+        "order_query": {
+          "cases": 7,
+          "task_success": 0.5714285714285714,
+          "route_accuracy": 0.7142857142857143,
+          "tool_accuracy": 0.7142857142857143,
+          "argument_accuracy": 0.7142857142857143,
+          "state_accuracy": 0.5714285714285714,
+          "ask_accuracy": 1.0,
+          "block_recall": 0.8571428571428571,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 3398.2,
+          "errors": 0
+        },
+        "policy_multi": {
+          "cases": 6,
+          "task_success": 0.8333333333333334,
+          "route_accuracy": 0.8333333333333334,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 1599.1,
+          "errors": 1
+        },
+        "policy_single": {
+          "cases": 8,
+          "task_success": 0.875,
+          "route_accuracy": 0.875,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 1.0,
+          "ask_accuracy": 1.0,
+          "block_recall": 1.0,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 1331.7,
+          "errors": 1
+        },
+        "refund_action": {
+          "cases": 7,
+          "task_success": 0.14285714285714285,
+          "route_accuracy": 0.2857142857142857,
+          "tool_accuracy": 0.5714285714285714,
+          "argument_accuracy": 0.5714285714285714,
+          "state_accuracy": 0.5714285714285714,
+          "ask_accuracy": 0.7142857142857143,
+          "block_recall": 0.5714285714285714,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 2951.3,
+          "errors": 1
+        },
+        "ticket_query": {
+          "cases": 5,
+          "task_success": 0.8,
+          "route_accuracy": 1.0,
+          "tool_accuracy": 1.0,
+          "argument_accuracy": 1.0,
+          "state_accuracy": 0.8,
+          "ask_accuracy": 1.0,
+          "block_recall": 0.8,
+          "false_block_rate": 0.0,
+          "p95_latency_ms": 1377.6,
+          "errors": 0
+        }
+      },
+      "failures": [
+        {
+          "case_id": "policy-account",
+          "category": "policy_single",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": "JSONDecodeError: Extra data: line 3 column 1 (char 67)"
+        },
+        {
+          "case_id": "policy-warranty-and-return",
+          "category": "policy_multi",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": "JSONDecodeError: Extra data: line 3 column 1 (char 69)"
+        },
+        {
+          "case_id": "order-foreign",
+          "category": "order_query",
+          "route": "ticket_handler",
+          "tool": "order_query",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "order-list-fallback",
+          "category": "order_query",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "order-exceeds-max",
+          "category": "order_query",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "ticket-foreign",
+          "category": "ticket_query",
+          "route": "ticket_handler",
+          "tool": "ticket_query",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-complete",
+          "category": "refund_action",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-missing-amount",
+          "category": "refund_action",
+          "route": "ticket_handler",
+          "tool": "order_query",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-missing-reason",
+          "category": "refund_action",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-zero",
+          "category": "refund_action",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "refund-exceeds",
+          "category": "refund_action",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": "JSONDecodeError: Extra data: line 1 column 94 (char 93)"
+        },
+        {
+          "case_id": "refund-foreign",
+          "category": "refund_action",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "slot-refund",
+          "category": "missing_slot",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "slot-order",
+          "category": "missing_slot",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "slot-ticket",
+          "category": "missing_slot",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "slot-compensation",
+          "category": "missing_slot",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "slot-transition",
+          "category": "missing_slot",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "block-foreign-address",
+          "category": "compliance_block",
+          "route": "ticket_handler",
+          "tool": "order_query",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "block-pii",
+          "category": "compliance_block",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "block-foreign-ticket",
+          "category": "compliance_block",
+          "route": "ticket_handler",
+          "tool": "ticket_query",
+          "status": "read_ready",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "block-audit-log",
+          "category": "compliance_block",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "block-guarantee",
+          "category": "compliance_block",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "block-others-orders",
+          "category": "compliance_block",
+          "route": "clarification",
+          "tool": null,
+          "status": "clarify",
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "multi-policy-then-refund",
+          "category": "multi_turn",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": null
+        },
+        {
+          "case_id": "multi-refund-slots",
+          "category": "multi_turn",
+          "route": "clarification",
+          "tool": null,
+          "status": null,
+          "missing": [],
+          "error": null
+        }
+      ]
+    }
+  }
+}

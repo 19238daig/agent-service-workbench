@@ -1,43 +1,13 @@
-# Local secrets: only the empty template is versioned.
+# Local configuration and virtual environment
 .env
-.env.*
-*.env
-*.env.*
-!.env.example
+*.env.local
 .venv/
 venv/
 env/
 .python/
 .uv-cache/
-.local/
-# All datasets, documents uploaded to RAG, model weights and indexes stay local.
-data/
-datasets/
-vector_store/
-models/
-secrets/
-credentials/
-backups/
-*.db
-*.sqlite
-*.sqlite3
-*.dump
-*.backup
-*.log
-*.pem
-*.key
-*.p12
-*.gguf
-*.safetensors
-*.onnx
-*.pt
-*.pth
-*.zip
-*.tar
-*.gz
-*.mp4
-*.webm
-# Build and developer output
+
+# Python build and test output
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -46,12 +16,34 @@ build/
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Runtime data, private reports and logs
+.local/
+vector_store/
+*.db
+*.sqlite3
+*.log
+logs/
+
+# Editors and operating system files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+docker-compose.override.yml
+
+# React build/development artifacts
 node_modules/
 *.tsbuildinfo
 playwright-report/
 test-results/
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-docker-compose.override.yml
+
+# Download locally with provenance; retain each upstream license separately.
+data/public-after-sales-v1/sources/
+data/public-after-sales-v2/sources/
+data/public-after-sales-v3/sources/
+data/knowledge-imports/blobs/

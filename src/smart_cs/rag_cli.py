@@ -13,7 +13,7 @@ from smart_cs.schemas.errors import ApplicationError
 def main(argv=None):
     load_dotenv(ENV_PATH)
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['start-models','index','status','indexes','activate','search'])
+    parser.add_argument('action',choices=['start-models','index','status','indexes','activate','search','stage-article-merge'])
     parser.add_argument('--activate',action='store_true',help='Explicitly activate a completed newly built index')
     parser.add_argument('--index-id');parser.add_argument('--expected-active')
     parser.add_argument('--query');parser.add_argument('--top-k',type=int,default=5)
@@ -25,6 +25,8 @@ def main(argv=None):
     if args.sources:parser.error('Use ingestion.cli to import native files; index uses published database chunks')
     if args.public_corpus and args.action!='index':parser.error('--public-corpus requires index')
     if args.retain_indexed_nonpublic and not args.public_corpus:parser.error('--retain-indexed-nonpublic requires --public-corpus')
+    if args.action=='stage-article-merge' and (not args.expected_active or args.activate):
+        parser.error('stage-article-merge requires --expected-active; activate the verified candidate separately')
     report_path=(PROJECT_ROOT/args.report).resolve() if args.report else None
     if report_path and not report_path.is_relative_to(PROJECT_ROOT/'.local/retrieval'):parser.error('Report must be beneath .local/retrieval/')
     try:
@@ -39,6 +41,9 @@ def main(argv=None):
                     from smart_cs.retrieval.indexes import DenseIndexBuilder
                     if args.action=='index':return await DenseIndexBuilder(db).build(activate=args.activate,public_corpus=args.public_corpus,
                         retain_indexed_nonpublic=args.retain_indexed_nonpublic)
+                    if args.action=='stage-article-merge':
+                        from smart_cs.retrieval.rechunk import stage_article_index
+                        return await stage_article_index(DenseIndexBuilder(db), args.expected_active)
                     if args.action=='activate':
                         if not args.index_id:raise ApplicationError('INDEX_ID_REQUIRED','请指定 --index-id。',400)
                         return await DenseIndexBuilder(db).activate(args.index_id,expected_active=args.expected_active)

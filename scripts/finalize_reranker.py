@@ -86,7 +86,7 @@ def reports(comparison, selection, backend, live, focused):
               '部署继续dense；重排配置：`'+json.dumps(selection['deployment_profile'])+'`。', '',
               f"回归{backend['tests_run']}项，其中跳过{backend['skipped']}项；另有21项真实PostgreSQL专项。", '',
               f"真实广泛政策问题：{live['chat']['status']}；明确政策问题：{focused['chat']['status']}，引用{focused['chat']['citation_count']}处。两次结果均保留，不能据此计算准确率。", '',
-              '完整结果见 comparison.json，逐条记录见 validation/train/test；实施说明见 ../../docs/phase-twenty-four-reranker.md。']
+              '完整结果见 comparison.json，逐条记录见 validation/train/test；实施说明见 ../../docs/implementation-history/24-reranker.md。']
     (OUT/'B3-report.md').write_text('\n'.join(lines)+'\n', encoding='utf-8')
     lines = ['# 冻结测试 B3 证据变化复核', '', '评分依据仍是待人工复核的候选标签；保留所有退步和改善项。', '']
     for label, key in [('退步', 'test_regressed'), ('改善', 'test_improved')]:

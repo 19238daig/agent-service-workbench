@@ -1,0 +1,269 @@
+[
+  {
+    "id": "returns-exclusions",
+    "source": "online_returns_2020",
+    "article": "第六条",
+    "question": "网购哪些东西属于七日无理由退货的明确例外？请把几类都列出来。",
+    "spans": [
+      "消费者定作的商品",
+      "鲜活易腐的商品",
+      "计算机软件等数字化商品",
+      "交付的报纸、期刊"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "returns-inspection",
+    "source": "online_returns_2020",
+    "article": "第八条",
+    "question": "为检查功能开包装并做合理调试，仍可算商品完好吗？",
+    "spans": [
+      "基于查验需要而打开商品包装",
+      "合理的调试不影响商品的完好"
+    ],
+    "split": "development"
+  },
+  {
+    "id": "returns-contact",
+    "source": "online_returns_2020",
+    "article": "第十一条",
+    "question": "卖家收到退货通知后应告诉我什么，我寄回时要留什么？",
+    "spans": [
+      "退货地址、退货联系人、退货联系电话",
+      "保留退货凭证"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "consumer-proof",
+    "source": "consumer_rights_law_2013",
+    "article": "第二十三条",
+    "question": "耐用品使用不到半年发现瑕疵起争议，由谁举证？",
+    "spans": [
+      "六个月内发现瑕疵",
+      "由经营者承担有关瑕疵的举证责任"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "consumer-quality",
+    "source": "consumer_rights_law_2013",
+    "article": "第二十四条",
+    "question": "商品有质量问题，没有约定时几天能退，退换修的运费谁承担？",
+    "spans": [
+      "自收到商品之日起七日内退货",
+      "经营者应当承担运输等必要费用"
+    ],
+    "split": "development"
+  },
+  {
+    "id": "consumer-refund",
+    "source": "consumer_rights_law_2013",
+    "article": "第二十五条",
+    "question": "网购无理由退货，商家何时返还价款，通常由谁出退回运费？",
+    "spans": [
+      "自收到退回商品之日起七日内返还",
+      "退回商品的运费由消费者承担"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "decree-renewal",
+    "source": "consumer_protection_decree_778",
+    "article": "第十条",
+    "question": "订阅自动续费时商家要在什么时间提醒？是显著提示吗？",
+    "spans": [
+      "消费者接受服务前",
+      "自动展期、自动续费等日期前",
+      "以显著方式提请消费者注意"
+    ],
+    "split": "development"
+  },
+  {
+    "id": "decree-prepay",
+    "source": "consumer_protection_decree_778",
+    "article": "第二十二条",
+    "question": "办预付费服务时要什么合同？没按约定提供服务怎么办？",
+    "spans": [
+      "与消费者订立书面合同",
+      "履行约定或者退还预付款"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "decree-stop",
+    "source": "consumer_protection_decree_778",
+    "article": "第二十二条",
+    "question": "商家有重大经营风险时能不能继续收预付款，停业时能否要求退还余额？",
+    "spans": [
+      "应当停止收取预付款",
+      "要求退还未消费的预付款余额"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "commerce-bundle",
+    "source": "ecommerce_law_2018",
+    "article": "第十九条",
+    "question": "商家可以把搭售的服务默认勾选吗，需要怎样提示？",
+    "spans": [
+      "以显著方式提请消费者注意",
+      "不得将搭售商品或者服务作为默认同意的选项"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "commerce-deposit",
+    "source": "ecommerce_law_2018",
+    "article": "第二十一条",
+    "question": "平台收的押金要公开哪些退还信息，符合条件后什么时候退？",
+    "spans": [
+      "明示押金退还的方式、程序",
+      "应当及时退还"
+    ],
+    "split": "development"
+  },
+  {
+    "id": "commerce-retention",
+    "source": "ecommerce_law_2018",
+    "article": "第三十一条",
+    "question": "电商平台的交易信息从什么时候开始计算，至少保留多久？",
+    "spans": [
+      "自交易完成之日起不少于三年"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "express-damage",
+    "source": "express_market_rules_2024",
+    "article": "第二十七条",
+    "question": "包裹外包装明显破了，快递应告知收件人可以检查里面还是拒收？",
+    "spans": [
+      "快递包装出现明显破损",
+      "可以查看内件物品或者拒收快件"
+    ],
+    "split": "development"
+  },
+  {
+    "id": "express-unauthorized",
+    "source": "express_market_rules_2024",
+    "article": "第二十八条",
+    "question": "未经我同意，快递能替我签收或擅自投到快件箱、快递服务站吗？",
+    "spans": [
+      "未经用户同意，不得代为确认收到快件",
+      "不得擅自将快件投递到智能快件箱、快递服务站"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "express-appeal",
+    "source": "express_market_rules_2024",
+    "article": "第三十条",
+    "question": "快递企业的投诉没及时处理，我还能申请什么，哪个部门调解？",
+    "spans": [
+      "可以提出快递服务质量申诉",
+      "邮政管理部门对用户提出的快递服务质量申诉实施调解"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "complaint-material",
+    "source": "market_complaints_2026",
+    "article": "第十条",
+    "question": "向市场监管部门投诉，要提供自己、对方以及争议事项的哪些材料？",
+    "spans": [
+      "通讯地址等真实身份信息",
+      "被投诉人的名称（姓名）、地址",
+      "具体的投诉请求以及相应的消费者权益争议事实依据"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "complaint-agent",
+    "source": "market_complaints_2026",
+    "article": "第十一条",
+    "question": "委托别人代我投诉，需要额外提供什么文件？",
+    "spans": [
+      "授权委托书原件",
+      "受托人身份证明"
+    ],
+    "split": "development"
+  },
+  {
+    "id": "complaint-channels",
+    "source": "market_complaints_2026",
+    "article": "第八条",
+    "question": "提交市场监管投诉举报，可以用哪些平台、电话或线下渠道？",
+    "spans": [
+      "全国12315平台、12315热线电话",
+      "邮寄地址、受理窗口"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "dispute-open",
+    "source": "online_consumption_disputes_2022",
+    "article": "第三条",
+    "question": "必要的拆封查验没有弄坏商品，卖家能仅以拆封为由拒绝无理由退货吗？",
+    "spans": [
+      "拆封查验且不影响商品完好",
+      "人民法院不予支持"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "dispute-gifts",
+    "source": "online_consumption_disputes_2022",
+    "article": "第八条",
+    "question": "促销赠品造成损害，卖家说免费提供不用赔，司法解释支持吗？",
+    "spans": [
+      "免费提供或者商品属于换购为由主张免责",
+      "人民法院不予支持"
+    ],
+    "split": "development"
+  },
+  {
+    "id": "dispute-self-live",
+    "source": "online_consumption_disputes_2022",
+    "article": "第十三条",
+    "question": "平台直播卖的是自营商品，平台是否承担商品销售者责任？",
+    "spans": [
+      "自营业务销售商品",
+      "承担商品销售者责任"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "platform-notice",
+    "source": "platform_rules_supervision_2026",
+    "article": "第七条",
+    "question": "平台规则应公布在什么地方，用户能否完整浏览下载？",
+    "spans": [
+      "首页显著位置",
+      "便利、完整地阅览和下载"
+    ],
+    "split": "development"
+  },
+  {
+    "id": "platform-change",
+    "source": "platform_rules_supervision_2026",
+    "article": "第十二条",
+    "question": "平台修改规则，一般和涉及大量用户的重大修改分别要提前多少天公示？",
+    "spans": [
+      "在实施前七日予以公示",
+      "在实施前十五日予以公示"
+    ],
+    "split": "comparison"
+  },
+  {
+    "id": "platform-feedback",
+    "source": "platform_rules_supervision_2026",
+    "article": "第十一条",
+    "question": "征集平台规则意见后，对合理意见应怎么办，相关档案保存多久？",
+    "spans": [
+      "充分吸收采纳",
+      "自征求意见结束之日起不少于三年"
+    ],
+    "split": "comparison"
+  }
+]

@@ -1,46 +1,130 @@
-name: Source-only checks
+name: Project checks
 on:
   push:
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: smart_cs_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci -d smart_cs_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     env:
+      DATABASE_URL: postgresql+asyncpg://ci:ci_test_only@127.0.0.1:5432/smart_cs_ci
+      DATABASE_AUTO_CREATE: 'false'
+      APP_MODE: local_demo
+      RAG_ENABLED: 'false'
+      REDIS_URL: redis://127.0.0.1:6379/0
+      OPENAI_API_KEY: ''
       PYTHONUTF8: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: requirements.lock.txt
       - run: python -m pip install -r requirements.lock.txt
       - run: python -m pip install -e . --no-deps
-      - run: python scripts/check_source_snapshot.py
+      - run: python scripts/verify_delivery_security.py
+      - run: python -m unittest discover -s tests -p test_agent_rag_assessment.py -v
+      - run: python scripts/check_backend.py --isolated-modules
+      - run: python -m alembic upgrade head
+      - run: python -m alembic check
+      - run: python -m smart_cs.delivery init --seed
+      - run: python -m unittest discover -s tests -p test_formal_quality.py -k formal_policy_uses_real -v
+        env:
+          FORMAL_QUALITY_PG: '1'
+      - run: python -m smart_cs.infrastructure check --runtime-only --deep
+      - run: python scripts/verify_delivery_contracts.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-contract-summaries
+          path: |
+            .local/checks/backend.json
+            .local/delivery/postgres/summary.json
+
   frontend:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
     env:
       PLAYWRIGHT_BROWSER_CHANNEL: chromium
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.lock.txt
+      - run: python -m pip install -r requirements.lock.txt
+      - run: python -m pip install -e . --no-deps
+      - run: python scripts/prepare_delivery.py
+      - run: docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml -p smart-cs-delivery build app worker
+      - run: docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml -p smart-cs-delivery up -d --wait postgres redis job-redis
+      - run: python scripts/delivery_drill.py image-audit
+      - run: python scripts/delivery_drill.py migration
+      - run: python scripts/delivery_drill.py fresh
+      - run: python scripts/delivery_drill.py backup
+      - run: python scripts/delivery_drill.py restore
+      - run: python scripts/delivery_drill.py smoke
+      - run: python scripts/verify_delivery_live.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: delivery-summaries-no-secrets
+          path: |
+            .local/delivery/image-audit.json
+            .local/delivery/fresh.json
+            .local/delivery/migration.json
+            .local/delivery/backup.json
+            .local/delivery/restore.json
+            .local/delivery/restore-database.json
+            .local/delivery/smoke-*.json
+            .local/delivery/live-verification.json
+      - if: always()
+        run: docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml -p smart-cs-delivery --profile jobs down

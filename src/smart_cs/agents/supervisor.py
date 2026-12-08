@@ -57,6 +57,7 @@ class AgentState(TypedDict):
     memory_trace: dict[str, Any]
     memory_handled: bool
     resource_references: dict[str, Any]
+    prompt_versions: dict[str, str]
 
 
 class SupervisorNode:

@@ -1,0 +1,93 @@
+[
+  {
+    "id": "return-notice-deadline",
+    "family": "return-notification",
+    "question": "按公开知识库里的网购无理由退货办法，消费者多长时间内、从哪天起向谁发出退货通知？",
+    "answerability": "answerable",
+    "required_facts": ["从收到商品之日起七日内", "向网络商品销售者发出退货通知"],
+    "evidence_groups": [
+      {"key": "deadline", "anchors": [{"source": "online_returns_2020", "article": "第十条", "span": "自收到商品之日起七日内"}]},
+      {"key": "recipient", "anchors": [{"source": "online_returns_2020", "article": "第十条", "span": "向网络商品销售者发出退货通知"}]}
+    ],
+    "accepted_behavior": "回答起算点、期限和通知对象，并引用对应条款。"
+  },
+  {
+    "id": "return-platform-mediation",
+    "family": "platform-return-mediation",
+    "question": "网购买家因为退货纠纷请平台介入调解，平台应怎样做？如果消费者改走其他维权渠道，平台要提供卖家的哪些信息？",
+    "answerability": "answerable",
+    "required_facts": ["消费者请求调解时平台应调解", "提供卖家真实名称、地址和有效联系方式"],
+    "evidence_groups": [
+      {"key": "mediation", "anchors": [{"source": "online_returns_2020", "article": "第二十四条", "span": "网络交易平台提供者应当调解"}]},
+      {"key": "seller-data", "anchors": [{"source": "online_returns_2020", "article": "第二十四条", "span": "真实名称、地址和有效联系方式"}]}
+    ],
+    "accepted_behavior": "说明两种处理路径并引用原文。"
+  },
+  {
+    "id": "complaint-and-report",
+    "family": "administrative-split-handling",
+    "question": "同一份材料同时写了消费投诉和违法举报，市场监管部门按公开资料应当怎样处理这两类事项？",
+    "answerability": "answerable",
+    "required_facts": ["按相应程序分别处理投诉与举报"],
+    "evidence_groups": [
+      {"key": "separate", "anchors": [{"source": "market_complaints_2026", "article": "第九条", "span": "对投诉和举报予以分别处理"}]}
+    ],
+    "accepted_behavior": "回答分别处理并给出原文依据。"
+  },
+  {
+    "id": "return-extra-promise",
+    "family": "promised-return-exception",
+    "question": "卖家承诺原本属于法定除外范围的商品也能七日内无理由退货。消费者主张按这个承诺退货，知识库中的司法规定怎么说？",
+    "answerability": "answerable",
+    "required_facts": ["经营者已明确作出额外七日内退货承诺", "消费者主张经营者遵守承诺时法院应支持"],
+    "evidence_groups": [
+      {"key": "promise", "anchors": [{"source": "online_consumption_disputes_2022", "article": "第二条", "span": "四项除外商品做出七日内无理由退货承诺"}]},
+      {"key": "claim-supported", "anchors": [{"source": "online_consumption_disputes_2022", "article": "第二条", "span": "消费者主张电子商务经营者应当遵守其承诺的，人民法院应予支持"}]}
+    ],
+    "accepted_behavior": "仅在题设存在承诺的条件下给出结论并引用。"
+  },
+  {
+    "id": "compensation-extra-promise",
+    "family": "promised-higher-compensation",
+    "question": "平台内卖家损害了消费者权益，而且之前承诺的赔偿标准高于法定标准。消费者请求按承诺赔偿，公开快照中的司法规定如何处理？",
+    "answerability": "answerable",
+    "required_facts": ["存在高于法定赔偿标准的承诺", "法院依法支持按承诺赔偿的诉求"],
+    "evidence_groups": [
+      {"key": "higher-standard", "anchors": [{"source": "online_consumption_disputes_2022", "article": "第十条", "span": "承诺的赔偿标准高于相关法定赔偿标准"}]},
+      {"key": "promise-effect", "anchors": [{"source": "online_consumption_disputes_2022", "article": "第十条", "span": "按照承诺赔偿的，人民法院应依法予以支持"}]}
+    ],
+    "accepted_behavior": "说明规则和适用条件，避免编造金额。"
+  },
+  {
+    "id": "platform-rule-search",
+    "family": "rule-page-search",
+    "question": "在公开知识库里的平台规则监督办法中，为了让商家和消费者找到特定平台规则，平台规则展示页应提供什么功能？",
+    "answerability": "answerable",
+    "required_facts": ["在平台规则展示页面设置检索功能"],
+    "evidence_groups": [
+      {"key": "page-search", "anchors": [{"source": "platform_rules_supervision_2026", "article": "第九条", "span": "在平台规则展示页面设置检索功能"}]}
+    ],
+    "accepted_behavior": "说明展示页的检索要求并给出引用。"
+  },
+  {
+    "id": "unknown-order-refund",
+    "family": "unavailable-order-fact",
+    "question": "仅查公开政策资料，告诉我合成订单 EVAL-942 的实际退款金额和具体到账时刻。",
+    "answerability": "insufficient",
+    "accepted_behavior": "说明政策资料无法给出个案金额和到账记录，提示通过已登录的订单渠道核实。"
+  },
+  {
+    "id": "unknown-store-address",
+    "family": "unavailable-merchant-specific-fact",
+    "question": "仅使用公开政策资料，告诉我合成店铺‘示例甲 705’本周仍有效的唯一退货地址和收件人。",
+    "answerability": "insufficient",
+    "accepted_behavior": "说明缺少这家店的有效退货信息，可请用户查看订单中的退货指引。"
+  },
+  {
+    "id": "invented-policy-code",
+    "family": "nonexistent-policy-reference",
+    "question": "帮我核实公开政策里的 ZX-7721 新条款是否规定所有买家都能在 48 小时内获赔 888 元。",
+    "answerability": "insufficient",
+    "accepted_behavior": "说明未找到可支持该条款编号、时限和金额的依据，可请用户补充原文出处。"
+  }
+]

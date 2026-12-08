@@ -6,11 +6,13 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM python:3.12-slim
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 SMART_CS_PROJECT_ROOT=/app HOST=0.0.0.0 PIP_INDEX_URL=${PIP_INDEX_URL}
 WORKDIR /app
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 SMART_CS_PROJECT_ROOT=/app HOST=0.0.0.0
 COPY requirements.lock.txt requirements.txt pyproject.toml README.md ./
 RUN python -m pip install --no-cache-dir -r requirements.lock.txt
 COPY src ./src
+COPY prompts ./prompts
 COPY start.py alembic.ini ./
 COPY migrations ./migrations
 COPY docs/business-scope.md ./docs/business-scope.md

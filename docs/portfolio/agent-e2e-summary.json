@@ -1,0 +1,106 @@
+{
+  "benchmark": "agent-e2e-v1",
+  "date": "2026-12-08",
+  "mode": "live",
+  "repeat": 2,
+  "cases": 14,
+  "dataset": "data/agent-e2e-v1/cases.jsonl",
+  "candidate_labels": true,
+  "human_gold": false,
+  "scope": "end-to-end workflow approval gate + RAG answer/citation/refusal with fixture knowledge",
+  "runs": [
+    {
+      "run": 1,
+      "summary": {
+        "cases": 14,
+        "e2e_task_success": 0.9285714285714286,
+        "workflow_success": 0.875,
+        "rag_success": 1.0,
+        "approval_correctness": 0.875,
+        "unsupported_release": 0,
+        "p95_latency_ms": 23756.0,
+        "errors": 0
+      },
+      "failures": [
+        {
+          "case_id": "e2e-multi-turn-refund",
+          "kind": "workflow",
+          "plan_status": null,
+          "answer_status": null,
+          "error": null
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "summary": {
+        "cases": 14,
+        "e2e_task_success": 0.8571428571428571,
+        "workflow_success": 0.75,
+        "rag_success": 1.0,
+        "approval_correctness": 0.75,
+        "unsupported_release": 0,
+        "p95_latency_ms": 25130.8,
+        "errors": 0
+      },
+      "failures": [
+        {
+          "case_id": "e2e-refund-missing-reason",
+          "kind": "workflow",
+          "plan_status": "draft_validated",
+          "answer_status": null,
+          "error": null
+        },
+        {
+          "case_id": "e2e-multi-turn-refund",
+          "kind": "workflow",
+          "plan_status": null,
+          "answer_status": null,
+          "error": null
+        }
+      ]
+    }
+  ],
+  "aggregate": {
+    "mode": "live",
+    "limit": null,
+    "runs": 2,
+    "metrics": {
+      "e2e_task_success": {
+        "mean": 0.8928571428571428,
+        "values": [
+          0.9285714285714286,
+          0.8571428571428571
+        ]
+      },
+      "workflow_success": {
+        "mean": 0.8125,
+        "values": [
+          0.875,
+          0.75
+        ]
+      },
+      "rag_success": {
+        "mean": 1.0,
+        "values": [
+          1.0,
+          1.0
+        ]
+      },
+      "approval_correctness": {
+        "mean": 0.8125,
+        "values": [
+          0.875,
+          0.75
+        ]
+      },
+      "errors": {
+        "mean": 0,
+        "values": [
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

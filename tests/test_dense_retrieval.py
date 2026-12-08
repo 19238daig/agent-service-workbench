@@ -224,6 +224,52 @@ class DenseRetrievalTests(unittest.IsolatedAsyncioTestCase):
             manifest=await s.scalar(select(RetrievalIndexDocument).where(RetrievalIndexDocument.index_id==index['index_id']))
             self.assertEqual(count,index['chunks']);self.assertEqual(count,len(manifest.snapshot['chunks']))
 
+    async def test_public_rechunk_switch_and_rollback_preserve_publication_and_private_chunks(self):
+        from smart_cs.retrieval.rechunk import stage_article_index
+
+        public = self.workspace / 'policy.md'
+        public.write_text('# Rule\n\nHIGH condition.\n\nSecond condition.\n', encoding='utf-8')
+        spec = DocumentSpec(source_key='policy', title='Policy', version='v1', domain='consumer_reference',
+                            access_scope='public', effective_from='2020-01-01', source_type='business_document',
+                            publisher='Test fixture', license='test-only')
+        receipt = await self.pipeline.ingest(public, spec, publish=True)
+        private = await self.document('PRIVATE', scope='private', owner='bob')
+        manifest = self.workspace / 'data' / 'public-test' / 'source_manifest.json'
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({'id': 'public-test', 'generated_knowledge': False, 'sources': [
+            {'file': public.name, 'sha256': receipt['artifact_sha256']},
+        ]}), encoding='utf-8')
+        baseline = await self.builder.build(public_corpus='public-test', activate=True)
+        old = baseline['index_id']
+        candidate = await stage_article_index(self.builder, old)
+        new = candidate['index_id']
+        self.assertLess(candidate['chunks'], baseline['chunks'])
+        self.assertEqual(await self.active_id(), old)
+        repeated = await stage_article_index(self.builder, old)
+        self.assertTrue(repeated['unchanged'])
+        self.assertEqual(new, repeated['index_id'])
+        with self.assertRaisesRegex(ApplicationError, 'INDEX_ACTIVE_CHANGED'):
+            await self.builder.activate(new, expected_active=new)
+        async with self.db.sessions() as session:
+            members = {
+                (row.index_id, row.document_id): row.snapshot
+                for row in (await session.scalars(select(RetrievalIndexDocument))).all()
+            }
+            document = await session.get(KnowledgeDocument, receipt['document_id'])
+            self.assertEqual((document.version, document.status), ('v1', 'published'))
+        self.assertEqual(members[old, private], members[new, private])
+        self.assertEqual(members[old, receipt['document_id']]['document'],
+                         members[new, receipt['document_id']]['document'])
+        self.assertTrue(set(members[old, receipt['document_id']]['chunks']).isdisjoint(
+            members[new, receipt['document_id']]['chunks']))
+        await self.builder.activate(new, expected_active=old)
+        self.assertEqual(await self.active_id(), new)
+        imported = await self.pipeline.ingest(public, spec, publish=True)
+        self.assertEqual(imported['chunks'], receipt['chunks'])
+        self.assertEqual(imported['embedding_status'], 'ready')
+        await self.builder.activate(old, expected_active=new)
+        self.assertEqual(await self.active_id(), old)
+
     async def test_failure_keeps_active_index_and_does_not_publish_partial_vectors(self):
         await self.document();old=await self.builder.build(activate=True)
         await self.document('another LOW')

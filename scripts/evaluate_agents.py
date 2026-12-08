@@ -27,7 +27,7 @@ from evaluate_hybrid import write as _write
 from quality_database import create,cleanup,Fixture
 
 ARMS=['A1','M-shared','M-native']
-DATA=PROJECT_ROOT/'data/agent-workflow-eval-v1'
+DATA=PROJECT_ROOT/'data/evaluation-workflow-comparison-v1'
 
 
 def write(path,value):

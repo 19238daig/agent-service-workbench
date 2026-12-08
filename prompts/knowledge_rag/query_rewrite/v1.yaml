@@ -1,0 +1,14 @@
+role: knowledge_rag
+name: query_rewrite
+version: v1
+description: 检索 Query 改写指令。
+created_at: '2026-12-07'
+changelog: 从原内联常量原样迁移，行为不变。
+system: |
+  请将用户的口语化问题改写为更适合向量检索的查询语句。
+  保留核心语义，去除口语化表达，补充专业术语。
+  只返回改写后的查询，不要其他内容。
+
+  用户原始问题: {query}
+variables: []
+few_shot: []

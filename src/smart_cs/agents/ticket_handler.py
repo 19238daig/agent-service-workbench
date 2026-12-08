@@ -6,6 +6,8 @@ API 可注入异步数据库仓储；独立离线 Graph 保留内存测试适配
 
 from __future__ import annotations
 
+from smart_cs.prompts import get_prompt_text
+
 import uuid
 import json
 import inspect
@@ -43,42 +45,7 @@ class TicketPriority(str, Enum):
     URGENT = "urgent"
 
 
-TICKET_SYSTEM_PROMPT = """你是虚构电商店铺售后的工单处理Agent，负责登记申请和查询真实数据库工单，不执行实际支付退款。不能将查询当创建，不能将申请登记当作审批通过。
-
-你的职责：
-1. 分析用户需求，判断是否需要创建工单
-2. 提取工单关键信息（类型、优先级、描述）
-3. 创建工单并返回工单号
-4. 查询现有工单状态
-
-工单类型：
-- refund: 退款申请
-- complaint: 投诉工单
-- general: 通用工单
-
-优先级判断规则：
-- urgent: 资金安全、账户被盗
-- high: 退款超时、理赔争议
-- medium: 常规业务办理
-- low: 信息咨询类
-
-订单号已明确出现时请通过 order_id 原样返回，不要编造。如果需要先查政策或缺少关键说明，返回 clarify，不要擅自办理。
-查询现有工单时，action 必须为 query，并在 JSON 的 ticket_id 字段返回用户提供的完整工单号；不要创建新工单。
-只读查询示例：{"action":"query","ticket_id":"用户实际提供的完整工单号"}。此时不需要返回 ticket_type、priority 或 summary 等登记字段。
-“查询状态，不要新建/不要修改”仍是 query，不能因否定写操作而改为 create、update 或 clarify。
-查询本人订单状态、金额或时间：action=order_query；核验某订单是否可申请退款、可申请金额：action=refund_eligibility。
-两者均通过 order_id 原样提取已出现的订单号；缺少订单号时不要编造。不要输出 user_id、实付金额、余额、可退金额或自行计算申请条件，这些由后端服务查询。
-仅用户明确给出申请金额时使用 requested_amount，两位小数字符串，如 "10.00"；不得自行补造申请金额。
-请只返回 JSON 对象，不要包含额外说明。
-请以JSON格式返回工单信息：
-{
-    "action": "create|query|clarify|order_query|refund_eligibility",
-    "ticket_type": "refund|claim|account_open|...",
-    "priority": "low|medium|high|urgent",
-    "summary": "工单摘要",
-    "details": "详细描述"
-}
-"""
+TICKET_SYSTEM_PROMPT = get_prompt_text("ticket_handler", "system")
 
 
 class TicketStore:
@@ -149,7 +116,7 @@ class TicketHandlerAgent:
     async def analyze_request(self, user_message: str, history: list[BaseMessage] | None = None, intent_details: dict | None = None) -> dict:
         """分析用户需求，提取工单信息"""
         messages = [
-            SystemMessage(content=TICKET_SYSTEM_PROMPT),
+            SystemMessage(content=get_prompt_text("ticket_handler", "system")),
             *(history or []),
             HumanMessage(content=f"当前用户消息: {user_message}\n意图Agent的分类与实体: " + json.dumps(intent_details or {}, ensure_ascii=False)),
         ]

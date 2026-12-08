@@ -1,6 +1,7 @@
 name: smart-cs-foundation
 services:
   postgres:
+    container_name: smart-cs-foundation-postgres-db
     image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-smart_cs}
@@ -18,6 +19,7 @@ services:
     restart: unless-stopped
 
   redis:
+    container_name: smart-cs-foundation-redis-cache
     image: redis:7-alpine
     command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly yes
     ports:
@@ -32,6 +34,7 @@ services:
     restart: unless-stopped
 
   job-redis:
+    container_name: smart-cs-foundation-redis-job-queue
     image: redis:7-alpine
     profiles: ["jobs"]
     command: redis-server --maxmemory 256mb --maxmemory-policy noeviction --appendonly yes
@@ -47,6 +50,7 @@ services:
     restart: unless-stopped
 
   worker:
+    container_name: smart-cs-foundation-background-worker
     profiles: ["jobs"]
     build:
       context: .
@@ -58,7 +62,7 @@ services:
       JOB_BROKER_URL: redis://job-redis:6379/0
       SMART_CS_WORKER_CONTAINER: "1"
       RAG_EMBEDDING_URL: http://host.docker.internal:61535
-      RAG_RERANKER_URL: http://host.docker.internal:61536
+      RAG_RERANKER_URL: ${CONTAINER_RERANKER_URL:-http://host.docker.internal:61536}
       RAG_EMBEDDING_MODEL: smart-cs-bge-m3
     volumes: &job_volumes
       - ./data:/app/data
@@ -75,6 +79,7 @@ services:
     restart: unless-stopped
 
   job-dispatcher:
+    container_name: smart-cs-foundation-task-dispatcher
     profiles: ["jobs"]
     build:
       context: .

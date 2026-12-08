@@ -46,7 +46,7 @@ def declines_write(text):
 
 def wants_write(text):
     if declines_write(text):return False
-    return bool(re.search(r'(?:帮我|为我|替我|请|我要|我想|并|然后|再|同时).{0,30}(?:申请|登记|创建|提交|办理|关闭|流转|修改)',text))
+    return bool(re.search(r'(?:帮我|为我|替我|请|我要|我想|并|然后|再|同时).{0,30}(?:申请|登记|创建|提交|办理|退款|退货|赔偿|关闭|流转|修改)',text))
 
 
 def cancelled(text):return bool(re.search(r'算了|取消.{0,8}(?:申请|办理|任务)|不要继续|不再申请|先别申请',text))

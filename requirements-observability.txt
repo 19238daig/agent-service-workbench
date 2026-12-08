@@ -1,0 +1,3 @@
+# Optional OTLP/HTTP exporter for the local Phoenix trace demo.
+#   pip install -r requirements-observability.txt
+opentelemetry-exporter-otlp-proto-http>=1.29,<2

@@ -1,0 +1,3 @@
+# Optional local MCP server (official Python SDK).
+# Install only when running: python -m smart_cs.mcp
+mcp>=1.2,<2

@@ -4,17 +4,20 @@ Copies already downloaded, hash-verified public bytes; never creates FAQ prose.
 On an existing installation use rag_cli index directly instead.
 """
 import argparse
+from typing import get_args
 import hashlib
 import json
 from pathlib import Path
 from smart_cs.settings import PROJECT_ROOT
-from smart_cs.schemas.ingestion import DocumentSpec
+from smart_cs.schemas.ingestion import Chunker, DocumentSpec
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--corpus',default='data/public-after-sales-v2')
-    parser.add_argument('--output',default='.local/public-ingestion-v2');args=parser.parse_args()
+    parser.add_argument('--output',default='.local/public-ingestion-v2')
+    parser.add_argument('--chunker',choices=get_args(Chunker),default='bge-semantic')
+    args=parser.parse_args()
     corpus=(PROJECT_ROOT/args.corpus).resolve();output=(PROJECT_ROOT/args.output).resolve()
     if not corpus.is_relative_to(PROJECT_ROOT/'data') or not output.is_relative_to(PROJECT_ROOT/'.local'):parser.error('Use the project data corpus and a .local output folder')
     source_manifest=corpus/'source_manifest.json';manifest=json.loads(source_manifest.read_text(encoding='utf-8'))
@@ -30,7 +33,7 @@ def main():
         spec=DocumentSpec(source_key='public-native:'+name,title=entry['title'],version=entry['version'][:32],domain=entry['collection'],
             access_scope='public',effective_from=entry['effective_from'],source_type=entry['source_type'],publisher=entry['publisher'],
             license=entry['license'],source_url=entry['url'],expected_sha256=entry['sha256'])
-        entries.append({'file':'sources/'+name,'metadata':spec.model_dump(mode='json',exclude_none=True),'options':{'chunker':'bge-semantic'}})
+        entries.append({'file':'sources/'+name,'metadata':spec.model_dump(mode='json',exclude_none=True),'options':{'chunker':args.chunker}})
         raw_files.append((name,raw))
     encoded=json.dumps({'documents':entries},ensure_ascii=False,indent=2)+'\n'
     destination=output/'manifest.json'

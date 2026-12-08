@@ -47,7 +47,8 @@ def fresh():
     run([*COMPOSE,'exec','-T','app','python','scripts/manage_accounts.py','bootstrap'],'fresh-accounts')
     run([*COMPOSE,'cp','app:/app/.local/auth/bootstrap-accounts.json',str(OUT/'fresh-accounts.json')],'fresh-copy-accounts')
     restrict_file(OUT/'fresh-accounts.json')
-    run([*COMPOSE,'run','--rm','init'],'fresh-seed-after-accounts')
+    run([*COMPOSE,'run','--rm','-v',str(PROJECT_ROOT/'data')+':/app/data:ro',
+         'init','python','-m','smart_cs.delivery','init','--seed'],'fresh-seed-after-accounts')
     run([*COMPOSE,'exec','-T','app','python','-m','alembic','check'],'fresh-schema-drift')
     smoke('fresh');write('fresh',{'passed':True,'blank_database_migrated_to_head':True,'explicit_checkpoint_setup':True,'accounts_created_privately':True,'schema_drift':False,'fresh_named_volumes':True})
 

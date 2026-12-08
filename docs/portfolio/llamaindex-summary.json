@@ -1,0 +1,23 @@
+{
+  "framework": "llama-index-core 0.12.52",
+  "mode": "parallel adapter",
+  "default_backend": "custom",
+  "date": "2026-12-08",
+  "retrieval": {
+    "queries": 48,
+    "recall_at_5": 1.0,
+    "recall_at_10": 1.0,
+    "llama_p95_ms": 207.97470000070462,
+    "exact_p95_ms": 1021.4226999996754
+  },
+  "e2e": {
+    "cases": 6,
+    "success": 1.0,
+    "unsupported_release": 0
+  },
+  "notes": [
+    "in-memory SimpleVectorStore over existing 616 vectors",
+    "metadata filter on kb_document_id",
+    "grounding/citation/support review remains custom"
+  ]
+}

@@ -1,0 +1,20 @@
+# Optional local trace viewer. Not part of the default stack.
+#   docker compose -f docker-compose.observability.yml up -d
+#   OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317 python scripts/demo_trace.py
+services:
+  phoenix:
+    image: arizephoenix/phoenix:latest
+    container_name: smart-cs-phoenix
+    ports:
+      - "127.0.0.1:6006:6006"   # Phoenix UI
+      - "127.0.0.1:4317:4317"   # OTLP gRPC
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/phoenix
+      # Local-only demo: the container binds a wildcard address, which would
+      # otherwise enable authentication and reject OTLP exports with 401.
+      PHOENIX_ENABLE_AUTH: "false"
+    volumes:
+      - phoenix_data:/mnt/phoenix
+
+volumes:
+  phoenix_data:

@@ -155,8 +155,7 @@ class BudgetTests(unittest.IsolatedAsyncioTestCase):
 
 class RedisTests(unittest.IsolatedAsyncioTestCase):
     async def test_actual_redis_ttl_capacity_and_private_namespace(self):
-        if (os.getenv('REDIS_URL') or 'memory://') == 'memory://':
-            self.skipTest('Real Redis required')
+        if not os.getenv('REDIS_URL'):self.skipTest('Real Redis required')
         from redis.asyncio import Redis
         prefix='smartcs:perf:test-'+uuid4().hex;keys=[prefix+':'+str(i) for i in range(3)]
         redis=Redis.from_url(os.environ['REDIS_URL']);backend=RedisRanks()

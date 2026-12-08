@@ -16,6 +16,8 @@ from smart_cs.db.database import Database
 from smart_cs.db.models import User,KnowledgeDocument,KnowledgeChunk,KnowledgeIngestion,RetrievalIndex
 from smart_cs.ingestion.pipeline import IngestionPipeline,IngestionError
 from smart_cs.ingestion.parsers import parse
+from smart_cs.ingestion.preparation import merge_article_chunks, normalize, structural_chunks
+from smart_cs.ingestion.parsers import Block
 from smart_cs.ingestion.cli import main as cli_main
 from smart_cs.schemas.ingestion import DocumentSpec,IngestionOptions
 from smart_cs.services.access import document_visibility
@@ -76,6 +78,38 @@ class IngestionPipelineTests(unittest.IsolatedAsyncioTestCase):
         rows=await self.chunks(first['document_id']);self.assertEqual(len(rows),first['chunks'])
         self.assertTrue(all(c.embedding_status=='pending' for c in rows))
         self.assertTrue(all(c.locator['artifact_sha256']==first['artifact_sha256'] for c in rows))
+
+    async def test_article_merge_stores_exact_segments_and_keeps_version_immutable(self):
+        path = self.file('policy.html', '<main><h2 id="rule">第一条</h2><p>先登记情况。</p>'
+                         '<ul><li>提供订单编号。</li></ul><table><tr><th>项目</th></tr>'
+                         '<tr><td>条件</td></tr></table><p id="exception">特殊情况单独核实。</p></main>')
+        options = IngestionOptions(chunker='article-merge')
+        self.assertEqual((options.max_chars, options.overlap_chars), (360, 0))
+        first = await self.pipeline.ingest(path, self.spec, options, publish=True)
+        repeated = await self.pipeline.ingest(path, self.spec, options, publish=True)
+        self.assertTrue(repeated['unchanged'])
+        self.assertEqual(first['document_id'], repeated['document_id'])
+        with self.assertRaises(IngestionError) as conflict:
+            await self.pipeline.ingest(path, self.spec, publish=True)
+        self.assertEqual(conflict.exception.code, 'IMMUTABLE_VERSION_CONFLICT')
+        rows = await self.chunks(first['document_id'])
+        self.assertEqual([row.kind for row in rows], ['paragraph', 'table', 'paragraph'])
+        row = rows[0]
+        self.assertEqual(row.locator['precision'], 'normalized_block_segments')
+        self.assertEqual(row.locator['block_indices'], [0, 1])
+        self.assertEqual(row.locator['anchor'], 'rule')
+        for segment in row.locator['segments']:
+            block = normalize(parse(path)[segment['block_index']].text)
+            expected = block[segment['char_start']:segment['char_end']]
+            self.assertEqual(row.content[segment['chunk_start']:segment['chunk_end']], expected)
+        self.assertEqual(row.content_hash, hashlib.sha256(row.content.encode()).hexdigest())
+
+    def test_article_merge_respects_pages_and_long_block_limit(self):
+        blocks = [Block('甲' * 190, '第一条', 1), Block('乙' * 190, '第一条', 1),
+                  Block('丙' * 380, '第一条', 2), Block('丁' * 8, '第二条', 2)]
+        chunks = merge_article_chunks(structural_chunks(list(enumerate(blocks)), 360, 0), 360)
+        self.assertEqual([len(chunk['content']) for chunk in chunks], [190, 190, 360, 20, 8])
+        self.assertEqual([chunk['page'] for chunk in chunks], [1, 1, 2, 2, 2])
 
     async def test_copy_alias_reuses_same_artifact_and_acl(self):
         path=self.file();first=await self.pipeline.ingest(path,self.spec)

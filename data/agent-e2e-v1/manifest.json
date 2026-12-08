@@ -1,0 +1,25 @@
+{
+  "id": "agent-e2e-v1",
+  "version": "v1",
+  "created_at": "2026-12-08",
+  "cases": 14,
+  "counts": {
+    "rag": 6,
+    "workflow": 8
+  },
+  "sha256": "b3696ef4e7ad4f233ea8b35ff8bd80c6955a56688702d6243152b869d0c5bcd3",
+  "candidate_labels": true,
+  "human_gold": false,
+  "scope": "end-to-end workflow approval gate + RAG answer/citation/refusal with fixture knowledge",
+  "not_measured": [
+    "production traffic",
+    "human semantic correctness",
+    "real payment",
+    "real customer data"
+  ],
+  "fixtures": {
+    "own_order": "ORDER-A-1001",
+    "foreign_order": "ORDER-B-2002",
+    "own_ticket": "TICKET-A-1001"
+  }
+}

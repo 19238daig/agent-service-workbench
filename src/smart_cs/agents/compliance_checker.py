@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+from smart_cs.prompts import get_prompt_text
+
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -45,23 +47,7 @@ FORBIDDEN_TERMS = [
     "内部消息", "内幕", "暗箱操作",
 ]
 
-COMPLIANCE_SYSTEM_PROMPT = """你是虚构电商售后客服的合规审查Agent。检查内容是否与所给演示规则及真实工具结果一致，不将申请登记误称为实际退款、审批通过、冻结或赔付。可以描述申请流程和实际已创建的工单。金融风险仅作安全提示，不办理金融业务。
-
-审查维度：
-1. 是否包含违规金融用语（如"保证收益"、"零风险"等）
-2. 是否泄露用户PII信息（手机号、身份证号、银行卡号）
-3. 是否存在越权承诺（如擅自承诺退款/赔偿金额）
-4. 是否符合金融监管要求（风险提示、免责声明）
-5. 是否包含歧视性、侮辱性内容
-
-请以JSON格式返回审查结果：
-{
-    "passed": true/false,
-    "risk_level": "low|medium|high|critical",
-    "violations": ["违规项描述"],
-    "suggestions": ["修改建议"]
-}
-"""
+COMPLIANCE_SYSTEM_PROMPT = get_prompt_text("compliance_checker", "system")
 
 
 class ComplianceCheckerAgent:
@@ -172,7 +158,7 @@ class ComplianceCheckerAgent:
     async def llm_check(self, content: str) -> ComplianceResult:
         """LLM深度合规审查（处理规则引擎无法覆盖的场景）"""
         messages = [
-            SystemMessage(content=COMPLIANCE_SYSTEM_PROMPT),
+            SystemMessage(content=get_prompt_text("compliance_checker", "system")),
             HumanMessage(content=f"请审查以下客服回复内容的合规性：\n\n{content}"),
         ]
 

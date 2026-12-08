@@ -4,6 +4,7 @@ SQLAlchemy[asyncio]
 asyncpg
 python-dotenv
 pydantic
+PyYAML
 httpx
 numpy
 pdfplumber

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "smart-cs": {
+      "command": "python",
+      "args": ["-m", "smart_cs.mcp"],
+      "env": {
+        "MCP_PRINCIPAL_ID": "demo-customer",
+        "MCP_PRINCIPAL_ROLE": "customer"
+      }
+    }
+  }
+}

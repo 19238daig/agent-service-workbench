@@ -15,7 +15,7 @@ import pypdfium2 as pdfium
 from reportlab import rl_config
 from smart_cs.settings import PROJECT_ROOT
 
-ROOT = PROJECT_ROOT / 'data/complex-after-sales-v1'
+ROOT = PROJECT_ROOT / 'data/fixtures-document-parser-v1'
 SOURCES = ROOT / 'sources'
 SOURCES.mkdir(parents=True, exist_ok=True)
 rl_config.invariant = 1

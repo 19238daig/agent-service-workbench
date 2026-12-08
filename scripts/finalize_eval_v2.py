@@ -76,7 +76,7 @@ def human_report(report,retrieval,models,contracts):
         '- 25条version题是假设时间元数据控制，不是25个真实法律冲突裁决；新文档独立盲测和人工金标准仍需补充。',
         '- 所有原有业务、知识和检查点行保持不变；数据库仅新增1条release和2100条样本，现用索引保持不变。',
         '', '## 人工复核入口','',
-        '- data/agent-eval-v2/ANNOTATION.md：复核规范；review/intent.md、rag.md、ticket_workflow.md、compliance.md：逐条候选。',
+        '- data/evaluation-agent-candidates-v2/ANNOTATION.md：复核规范；review/intent.md、rag.md、ticket_workflow.md、compliance.md：逐条候选。',
         '- scripts/review_eval_v2.py status：查看未复核数量；record --help：记录实际人工决定。决定绑定case与manifest哈希，保存在.local/eval-v2/reviews.jsonl。',
         '- 标签改动发布新版本，不原地修改本版。后续B2开发只使用train/validation，冻结test作为里程碑。',
         '', f"最终验收记录：.local/eval-v2/final-acceptance.json；完整B1目录：{RUN.relative_to(PROJECT_ROOT).as_posix()}。"]

@@ -1,0 +1,47 @@
+{
+  "release": "portfolio-v1",
+  "human_gold": false,
+  "model_training_performed": false,
+  "remote_ci_executed": false,
+  "source_artifacts": {
+    ".local/quality/comparison.json": "3020e4002010fa89ac32b73404ba6c7b2345f9e2021b8d720fe4d4ad56db9ff3",
+    ".local/delivery/final-acceptance.json": "f5a916cbb70d6612672e2094de972ce9d97d19f0923bec958e96c549426e7baf",
+    ".local/performance/comparison.json": "44289183aacfea990258df07ed3a1a4e1e02f39280dfd8dd4f9c0fe9d245a951",
+    "data/evaluation-agent-candidates-v2/manifest.json": "77be458f63963ab8dde4c72179d0239ef622758e5718d455b0cb3b41ae2d6c39",
+    "data/public-after-sales-v2/source_manifest.json": "7814e439231934622e63bf5e07e21861be09073f9370623043f562ea00ce2335",
+    "data/evaluation-workflow-comparison-v1/manifest.json": "fbd1edeacb981c4fb4fb40b61f6af25777d2275171eb5d64e2a59b1d768700c9"
+  },
+  "metrics": {
+    "quality_components": 399,
+    "intent_route_correct": 300,
+    "intent_selected": 300,
+    "intent_joint_correct": 296,
+    "rag_positive_released": 23,
+    "rag_positive_selected": 32,
+    "clean_negative_refusals": 16,
+    "negative_selected": 16,
+    "single_agent": {
+      "success": 10,
+      "selected": 12
+    },
+    "shared_model_multi_agent": {
+      "success": 5,
+      "selected": 12
+    },
+    "native_multi_agent": {
+      "success": 6,
+      "selected": 12
+    },
+    "human_semantic_accuracy": null,
+    "backend_selected": 422,
+    "backend_passed": 359,
+    "backend_skipped": 63,
+    "new_delivery_tests": 5,
+    "postgres_contract_passed": 290,
+    "frontend_mock_regressions": 32,
+    "real_browser_roles": 3,
+    "restore_tables": 33,
+    "restore_rows": 27697,
+    "restore_files": 110
+  }
+}

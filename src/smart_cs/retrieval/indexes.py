@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from datetime import date,timezone
 from pathlib import Path
 from sqlalchemy import select,update,func,or_,text
@@ -76,13 +77,15 @@ class DenseIndexBuilder:
         rows = (await session.scalars(select(RetrievalIndexDocument).where(RetrievalIndexDocument.index_id==index_id))).all()
         return {row.document_id for row in rows if row.snapshot['document']['access_scope'] != 'public'}
 
-    async def collect(self,session,public_members=None,nonpublic_ids=None):
+    async def collect(self,session,public_members=None,nonpublic_ids=None,public_chunk_sets=None):
         active=await session.scalar(select(RetrievalIndex).where(RetrievalIndex.active.is_(True)))
         rows=(await session.execute(select(KnowledgeDocument,KnowledgeIngestion).outerjoin(KnowledgeIngestion,
             KnowledgeIngestion.document_id==KnowledgeDocument.id).where(KnowledgeDocument.status=='published',
             KnowledgeDocument.domain.in_(COLLECTIONS)).order_by(KnowledgeDocument.id))).all()
         result=[]
         found_public = []
+        replacements = public_chunk_sets or {}
+        found_replacements = set()
         for document,receipt in rows:
             public_key = (document.source, document.content_hash)
             if public_members is not None and document.access_scope == 'public' and public_key not in public_members:
@@ -111,10 +114,18 @@ class DenseIndexBuilder:
                     RetrievalIndex.active.desc(),RetrievalIndex.created_at.desc(),RetrievalIndex.id.desc()).limit(1)
                 expected_set=await session.scalar(query)
                 if expected_set is None:raise ApplicationError('LEGACY_CHUNK_SET_MISSING','旧原生文档缺少可确认的切片集，请重新入库。',409)
+            expected_count=meta.get('ingestion',{}).get('stats',{}).get('chunks') if receipt else None
+            if document.id in replacements:
+                selection = replacements[document.id]
+                if (not receipt or document.access_scope != 'public' or not isinstance(selection, dict)
+                        or not re.fullmatch(r'article-merge-v1-[a-f0-9]{32}', str(selection.get('chunk_set')))
+                        or type(selection.get('chunk_count')) is not int or selection['chunk_count'] < 1):
+                    raise ApplicationError('INDEX_CHUNK_SET_INVALID','候选切片集与公开入库文档不匹配。',409)
+                expected_set, expected_count = selection['chunk_set'], selection['chunk_count']
+                found_replacements.add(document.id)
             chunks=list((await session.scalars(select(KnowledgeChunk).where(KnowledgeChunk.document_id==document.id,
                 KnowledgeChunk.chunk_set==expected_set).order_by(KnowledgeChunk.ordinal,KnowledgeChunk.id))).all())
             if not chunks:raise ApplicationError('DOCUMENT_CHUNKS_MISSING','已发布文档没有完整切片，请先完成入库。',409)
-            expected_count=meta.get('ingestion',{}).get('stats',{}).get('chunks') if receipt else None
             if expected_count is not None and len(chunks)!=expected_count:raise ApplicationError('DOCUMENT_CHUNKS_INCOMPLETE','入库切片数量与回执不一致。',409)
             if [c.ordinal for c in chunks]!=list(range(len(chunks))):raise ApplicationError('DOCUMENT_CHUNKS_INCOMPLETE','切片序号不完整，未切换索引。',409)
             for chunk in chunks:
@@ -125,6 +136,8 @@ class DenseIndexBuilder:
                 found_public.append(public_key)
         if public_members is not None and (set(found_public) != public_members or len(found_public) != len(public_members)):
             raise ApplicationError('PUBLIC_CORPUS_INCOMPLETE','公开知识版本中的资料缺失、未发布或重复。',409)
+        if found_replacements != set(replacements):
+            raise ApplicationError('INDEX_CHUNK_SET_INVALID','部分候选切片对应的文档已退出发布范围。',409)
         if not result:raise ApplicationError('EMPTY_INDEX_CORPUS','没有已发布、带原文件和合法切片的业务资料。',409)
         return result,active
 
@@ -142,10 +155,13 @@ class DenseIndexBuilder:
             return manifest['id'],hashlib.sha256(raw).hexdigest()
         except (ValueError,KeyError,TypeError):return None,None
 
-    async def build(self,*,activate=False,progress=None,public_corpus=None,retain_indexed_nonpublic=False):
+    async def build(self,*,activate=False,progress=None,public_corpus=None,retain_indexed_nonpublic=False,
+                    public_chunk_sets=None,expected_source_index=None):
         identity=await self.adapter.aidentity()
         async with self.database.sessions() as session:
             active = await session.scalar(select(RetrievalIndex).where(RetrievalIndex.active.is_(True)))
+            if expected_source_index and (active is None or active.id != expected_source_index):
+                raise ApplicationError('INDEX_ACTIVE_CHANGED','建立候选索引期间活动索引已变化。',409)
             inherited = active.configuration if active else {}
             members = None
             retained = None
@@ -156,7 +172,9 @@ class DenseIndexBuilder:
                 members, source_hash = self.public_release(public_corpus, inherited['source_manifest_hash'])
             if retain_indexed_nonpublic:
                 retained = await self.indexed_nonpublic_ids(session, active.id) if active else set()
-            rows,previous=await self.collect(session,members,retained)
+            if public_chunk_sets is None and public_corpus == inherited.get('public_corpus'):
+                public_chunk_sets = inherited.get('public_chunk_sets')
+            rows,previous=await self.collect(session,members,retained,public_chunk_sets)
         records=self.records(rows)
         corpus=public_corpus
         if not corpus:
@@ -169,6 +187,9 @@ class DenseIndexBuilder:
             configuration['public_corpus'] = public_corpus
         if retained is not None:
             configuration['nonpublic_ids'] = sorted(retained)
+        if public_chunk_sets:
+            configuration['public_chunk_sets'] = public_chunk_sets
+            configuration['chunker'] = 'article-merge-v1-public'
         identifier='dense-v1-'+digest([identity,configuration])[:40]
         async with self.database.sessions() as session:existing=await session.get(RetrievalIndex,identifier)
         unchanged=existing is not None
@@ -185,7 +206,9 @@ class DenseIndexBuilder:
                 await publication_lock(self.database,session)
                 if public_corpus:
                     self.public_release(public_corpus, source_hash)
-                current,_=await self.collect(session,members,retained)
+                current,current_active=await self.collect(session,members,retained,public_chunk_sets)
+                if expected_source_index and (current_active is None or current_active.id != expected_source_index):
+                    raise ApplicationError('INDEX_ACTIVE_CHANGED','建立候选索引期间活动索引已变化。',409)
                 if digest(self.records(current))!=digest(records):raise ApplicationError('INDEX_CORPUS_CHANGED','构建期间资料或权限发生变化，请重新构建；旧索引保持使用。',409)
                 if await self.adapter.aidentity()!=identity:raise ApplicationError('EMBEDDING_MODEL_CHANGED','构建期间向量模型发生变化，请重新构建。',503)
                 existing=await session.get(RetrievalIndex,identifier)
@@ -257,7 +280,7 @@ class DenseIndexBuilder:
                 # Older frozen public releases can still be reactivated after staging a newer one.
                 members, _ = self.public_release(config['corpus'], config['source_manifest_hash'])
                 retained = await self.indexed_nonpublic_ids(session, index.id)
-            rows,_=await self.collect(session,members,retained)
+            rows,_=await self.collect(session,members,retained,config.get('public_chunk_sets'))
             if digest(self.records(rows))!=index.configuration['manifest_sha256']:raise ApplicationError('INDEX_CORPUS_CHANGED','资料或权限已变化，不能切换到过期的索引。',409)
             await session.execute(update(RetrievalIndex).where(RetrievalIndex.active.is_(True)).values(active=False))
             await session.execute(update(RetrievalIndex).where(RetrievalIndex.id==identifier).values(active=True))

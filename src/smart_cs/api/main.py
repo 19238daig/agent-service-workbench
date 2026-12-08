@@ -125,9 +125,13 @@ async def lifespan(app: FastAPI):
         checkpoint_store=await PostgresCheckpointStore(database).open() if database.engine.dialect.name=='postgresql' else MemoryCheckpointLocks()
         ticket_store = AgentTicketReader(TicketService(PostgresTicketRepository(database)))
         if os.getenv('RAG_ENABLED','false').lower()=='true' and database.engine.dialect.name=='postgresql':
-            from smart_cs.memory.bge_memory import BGEKnowledgeMemory
-            long_term_memory=BGEKnowledgeMemory(database)
-            await long_term_memory.validate_runtime()
+            if os.getenv('RAG_BACKEND','custom').strip().lower() == 'llamaindex':
+                from smart_cs.retrieval.llamaindex_backend import LlamaIndexMemory
+                long_term_memory = await LlamaIndexMemory.create(database)
+            else:
+                from smart_cs.memory.bge_memory import BGEKnowledgeMemory
+                long_term_memory=BGEKnowledgeMemory(database)
+                await long_term_memory.validate_runtime()
         else:
             from smart_cs.retrieval.database_lexical import DatabaseLexicalMemory
             long_term_memory = DatabaseLexicalMemory(database)

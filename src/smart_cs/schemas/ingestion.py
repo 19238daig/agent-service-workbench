@@ -41,14 +41,24 @@ class DocumentSpec(BaseModel):
         return value
 
 
+Chunker = Literal['structural', 'article-merge', 'bge-semantic']
+
+
 class IngestionOptions(BaseModel):
     model_config=ConfigDict(extra='forbid')
-    chunker: Literal['structural','bge-semantic']='structural'
+    chunker: Chunker = 'structural'
     max_chars: int=Field(default=1000,ge=120,le=4000)
     overlap_chars: int=Field(default=100,ge=0,le=600)
     max_tokens: int=Field(default=360,ge=100,le=1000)
     min_tokens: int=Field(default=100,ge=1,le=500)
     semantic_threshold: float=Field(default=0.65,ge=0,le=1)
+
+    @model_validator(mode='before')
+    @classmethod
+    def article_defaults(cls, value):
+        if isinstance(value, dict) and value.get('chunker') == 'article-merge':
+            return {'max_chars': 360, 'overlap_chars': 0, **value}
+        return value
 
     @model_validator(mode='after')
     def limits(self):
