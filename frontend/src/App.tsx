@@ -461,29 +461,14 @@ export default function App({ user }: { user: User }) {
       {connection === 'unconfigured' && <div className="notice" role="status">聊天服务需要先完成模型配置，配置就绪后即可发送消息。</div>}
       <div className="workbench"><div className="chat-column"><div className="chat-scroll" ref={logRef}>
         {!active.messages.length ? <section className="welcome">
-          <div className="welcome-hero" data-reveal>
-            <img className="acoustic-ring" src={new URL('./assets/acoustic-ring.webp', import.meta.url).href} alt="" />
-            <span className="welcome-glow welcome-glow-a" aria-hidden="true" />
-            <span className="welcome-glow welcome-glow-b" aria-hidden="true" />
-            <div className="welcome-copy">
-              <span className="welcome-eyebrow"><i aria-hidden="true" />四 Agent 协作 · 全链路留痕</span>
-              <h1 aria-label="你好，有什么可以帮你？">你好，<span>有什么可以帮你？</span></h1>
-              <p>咨询售后政策、核验订单，或跟进你的服务工单。复杂诉求会由多个 Agent 协同处理，并在回复前完成合规审查。</p>
-              <div className="welcome-chips" aria-hidden="true">
-                <span><GitBranch size={13} />意图路由</span>
-                <span><BookOpen size={13} />知识检索</span>
-                <span><ClipboardCheck size={13} />工单办理</span>
-                <span><ShieldCheck size={13} />合规审查</span>
-              </div>
-            </div>
-            <div className="welcome-signature" aria-hidden="true"><span>Service<br />Intelligence</span><small>Agent Desk · 2026</small></div>
-          </div>
-          {!workflowDocked && <div className="workflow-overview-wrap" data-reveal><WorkflowOverview onOpen={() => showWorkflow()} /></div>}
-          <div className="suggestions-head" data-reveal>
+          <div className="welcome-mark" aria-hidden="true"><Headphones size={24} /><span /></div>
+          <h1 aria-label="你好，有什么可以帮你？">你好，有什么可以帮你？</h1>
+          <p className="welcome-description">咨询售后政策、核验订单，或跟进你的服务工单。回复会附带可核对的知识来源，办理类操作需要你的确认。</p>
+          {!workflowDocked && <div className="workflow-overview-wrap"><WorkflowOverview onOpen={() => showWorkflow()} /></div>}
+          <div className="suggestions-head">
             <h2 className="suggestions-heading">常用咨询</h2>
-            <span>选一个场景，立即开始</span>
           </div>
-          <div className="suggestions">{topics.map((topic, index) => <button key={topic.title} data-reveal style={{ ['--reveal-delay' as string]: `${60 + index * 60}ms` }} onClick={() => { updateConversation(active.id, c => ({ ...c, draft: topic.question })); inputRef.current?.focus(); }}><span className="suggestion-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span><span className="suggestion-icon"><topic.icon size={20} aria-hidden="true" /></span><strong>{topic.title}</strong><span className="suggestion-text">{topic.question}</span><span className="suggestion-meta">开始咨询<ArrowRight size={15} className="suggestion-arrow" aria-hidden="true" /></span></button>)}</div>
+          <div className="suggestions">{topics.map((topic) => <button key={topic.title} onClick={() => { updateConversation(active.id, c => ({ ...c, draft: topic.question })); inputRef.current?.focus(); }}><topic.icon size={18} aria-hidden="true" /><strong>{topic.title}</strong><span>{topic.question}</span><ArrowRight size={15} className="suggestion-arrow" aria-hidden="true" /></button>)}</div>
         </section> : <div className="message-list" role="log" aria-label="聊天记录" aria-live="polite" aria-relevant="additions text">
           <div className="conversation-start">本次对话开始</div>
           {active.hasMore && <button className="history-more" disabled={historyLoading} onClick={() => void refreshHistory(true)}>加载更早消息</button>}

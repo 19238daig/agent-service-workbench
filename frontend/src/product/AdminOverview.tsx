@@ -1,14 +1,13 @@
 import { useMemo, type ReactNode } from 'react';
 import {
   Activity, ArrowUpRight, BookOpen, Bot, ChevronRight, ClipboardCheck, Clock3,
-  FileText, GitBranch, LayoutDashboard, RefreshCw, ShieldCheck, Sparkles, TriangleAlert,
+  FileText, GitBranch, LayoutDashboard, RefreshCw, ShieldCheck, TriangleAlert,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useResource } from './api';
 import { date, label, type ActionRequest, type Document, type IndexVersion, type Job, type Ticket } from './types';
 import type { View } from './useView';
 import type { Profile } from '../workflow';
-import { useCountUp } from '../ui/useCountUp';
 
 type Latency = { samples: number; p50: number | null; p95: number | null };
 type Report = {
@@ -45,34 +44,23 @@ function smoothPath(points: { x: number; y: number }[]) {
   }, '');
 }
 
-function Metric({ label: heading, value, note, icon: Icon, tone, series, delay = 0 }: {
+function Metric({ label: heading, value, note, icon: Icon, tone }: {
   label: string; value?: number | string; note: string; icon: LucideIcon; tone: string;
-  series?: number[]; delay?: number;
 }) {
-  const counted = useCountUp(typeof value === 'number' ? value : undefined);
-  const display = typeof value === 'number' ? counted.toLocaleString('zh-CN') : value ?? '—';
-  const peak = Math.max(1, ...(series || [1]));
-  const spark = (series || []).map((item, index) => {
-    const x = 4 + index * (72 / Math.max(1, (series?.length || 1) - 1));
-    const y = 26 - (item / peak) * 20;
-    return `${x},${y}`;
-  }).join(' ');
-  return <article className={`metric-card tone-${tone}`} data-reveal style={{ ['--reveal-delay' as string]: `${delay}ms` }}>
-    <header><span className="metric-icon"><Icon size={17} aria-hidden="true" /></span><span className="metric-label">{heading}</span></header>
+  const display = typeof value === 'number' ? value.toLocaleString('zh-CN') : value ?? '—';
+  return <article className={`metric-card tone-${tone}`}>
+    <header><span className="metric-icon"><Icon size={16} aria-hidden="true" /></span><span className="metric-label">{heading}</span></header>
     <strong className="metric-value">{display}</strong>
     <p className="metric-note">{note}</p>
-    {!!series?.length && <svg className="metric-spark" viewBox="0 0 80 32" aria-hidden="true">
-      <polyline points={spark} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>}
   </article>;
 }
 
-function Panel({ title, eyebrow, action, children, className = '', delay = 0 }: {
-  title: string; eyebrow?: string; action?: ReactNode; children: ReactNode; className?: string; delay?: number;
+function Panel({ title, action, children, className = '' }: {
+  title: string; action?: ReactNode; children: ReactNode; className?: string;
 }) {
-  return <section className={`console-panel ${className}`} data-reveal style={{ ['--reveal-delay' as string]: `${delay}ms` }}>
+  return <section className={`console-panel ${className}`}>
     <header className="console-panel-head">
-      <div><span className="panel-eyebrow">{eyebrow}</span><h2>{title}</h2></div>
+      <h2>{title}</h2>
       {action}
     </header>
     {children}
@@ -176,47 +164,27 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
     </header>
 
     <div className="desk-page overview-page">
+      <div className="desk-page-heading"><h1>运营总览</h1></div>
       <nav className="console-tabs" aria-label="管理控制台导航">
-        <button type="button" aria-current="page"><LayoutDashboard size={16} aria-hidden="true" />运营总览</button>
-        <button type="button" onClick={() => onNavigate('support')}><ClipboardCheck size={16} aria-hidden="true" />工单与审批</button>
-        <button type="button" onClick={() => onNavigate('knowledge')}><BookOpen size={16} aria-hidden="true" />知识管理</button>
-        <button type="button" onClick={() => onNavigate('performance')}><Activity size={16} aria-hidden="true" />运行观测</button>
+        <button type="button" aria-current="page"><LayoutDashboard size={15} aria-hidden="true" />运营总览</button>
+        <button type="button" onClick={() => onNavigate('support')}><ClipboardCheck size={15} aria-hidden="true" />工单与审批</button>
+        <button type="button" onClick={() => onNavigate('knowledge')}><BookOpen size={15} aria-hidden="true" />知识管理</button>
+        <button type="button" onClick={() => onNavigate('performance')}><Activity size={15} aria-hidden="true" />运行观测</button>
       </nav>
-
-      <section className="overview-hero" data-reveal>
-        <div className="overview-hero-copy">
-          <span className="hero-eyebrow"><Sparkles size={14} aria-hidden="true" />Service Intelligence</span>
-          <h1>运营总览</h1>
-          <p>把对话、工单、知识与运行数据收拢到同一个视角，让每一次服务都可被复盘、可被复用。</p>
-          <div className="hero-stats">
-            <div><strong>{perf.data?.runs ?? '—'}</strong><span>近 200 轮运行</span></div>
-            <div><strong>{perf.data?.observed_attempts ?? '—'}</strong><span>模型请求</span></div>
-            <div><strong>{p95 == null ? '—' : ms(p95)}</strong><span>处理耗时 p95</span></div>
-            <div><strong>{cacheRate == null ? '—' : `${cacheRate}%`}</strong><span>证据缓存命中</span></div>
-          </div>
-        </div>
-        <div className="overview-orbit" aria-hidden="true">
-          <span className="orbit-ring orbit-ring-outer" />
-          <span className="orbit-ring orbit-ring-inner" />
-          <span className="orbit-core"><Bot size={26} /></span>
-          {agentMeta.map((agent, index) => <span key={agent.id} className={`orbit-node orbit-node-${index}`}><agent.icon size={17} /></span>)}
-          <span className="orbit-caption">4 Agents · Supervisor</span>
-        </div>
-      </section>
 
       <div className="metric-grid">
         <Metric label="活跃会话" value={sessions.data?.sessions.length} note={sessions.loading ? '正在同步会话…' : `近 7 日 ${activity.total} 次会话更新`}
-          icon={Bot} tone="pine" series={activity.counts} delay={40} />
+          icon={Bot} tone="pine" />
         <Metric label="待我处理工单" value={tickets.data ? openTickets : undefined} note={tickets.data ? `工单总量 ${tickets.data.total} · 已升级 ${escalated}` : '工单数据暂不可读'}
-          icon={ClipboardCheck} tone="sky" delay={90} />
+          icon={ClipboardCheck} tone="sky" />
         <Metric label="待审批申请" value={approvals.data ? pendingApprovals : undefined} note={pendingApprovals ? '需要人工确认或独立审批' : '当前没有待审批事项'}
-          icon={ShieldCheck} tone="gold" delay={140} />
+          icon={ShieldCheck} tone="gold" />
         <Metric label="已发布知识" value={documents.data ? publishedDocs : undefined} note={documents.data ? `知识总量 ${documents.data.total} 份` : '知识库数据暂不可读'}
-          icon={BookOpen} tone="clay" delay={190} />
+          icon={BookOpen} tone="clay" />
       </div>
 
       <div className="overview-grid">
-        <Panel title="服务运行态势" eyebrow="TRAFFIC" delay={60}
+        <Panel title="服务运行态势"
           action={<span className="panel-chip">近 7 日 · 按会话更新时间</span>} className="panel-chart">
           <div className="chart-summary">
             <strong>{activity.total}</strong><span>次会话更新</span>
@@ -256,7 +224,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
           </div>
         </Panel>
 
-        <Panel title="Agent 健康度" eyebrow="AGENTS" delay={110}
+        <Panel title="Agent 健康度"
           action={<button className="panel-link" type="button" onClick={() => onNavigate('performance')}>运行观测<ArrowUpRight size={14} /></button>}>
           <div className="agent-health">
             {agentMeta.map(agent => {
@@ -281,7 +249,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
       </div>
 
       <div className="overview-grid overview-grid-secondary">
-        <Panel title="待办与风险" eyebrow="QUEUE" delay={80}
+        <Panel title="待办与风险"
           action={<span className="panel-chip">{risks.length} 项</span>}>
           {risks.length ? <div className="risk-list">{risks.map(risk => <button key={risk.id} type="button" className={`risk-item tone-${risk.tone}`} onClick={() => onNavigate(risk.view)}>
             <span className="risk-icon"><risk.icon size={16} aria-hidden="true" /></span>
@@ -290,7 +258,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
           </button>)}</div> : <div className="panel-empty"><ShieldCheck size={22} /><strong>当前没有待处理风险</strong><span>审批、任务与工单队列均已清空。</span></div>}
         </Panel>
 
-        <Panel title="工单状态分布" eyebrow="TICKETS" delay={130}
+        <Panel title="工单状态分布"
           action={<button className="panel-link" type="button" onClick={() => onNavigate('support')}>工单台<ArrowUpRight size={14} /></button>}>
           {distributionTotal ? <div className="donut-layout">
             <svg viewBox="0 0 140 140" className="donut" role="img" aria-label="工单状态分布">
@@ -313,7 +281,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
       </div>
 
       <div className="overview-grid overview-grid-secondary">
-        <Panel title="最近工单" eyebrow="LATEST" delay={60}
+        <Panel title="最近工单"
           action={<button className="panel-link" type="button" onClick={() => onNavigate('support')}>查看全部<ArrowUpRight size={14} /></button>}>
           {ticketRows.length ? <div className="overview-table-wrap"><table className="overview-table">
             <thead><tr><th>工单</th><th>摘要</th><th>状态</th><th>更新</th></tr></thead>
@@ -326,7 +294,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
           </table></div> : <div className="panel-empty"><ClipboardCheck size={22} /><strong>暂无最近工单</strong><span>新工单会在这里按更新时间出现。</span></div>}
         </Panel>
 
-        <Panel title="知识运营" eyebrow="KNOWLEDGE" delay={110}
+        <Panel title="知识运营"
           action={<button className="panel-link" type="button" onClick={() => onNavigate('knowledge')}>知识管理<ArrowUpRight size={14} /></button>}>
           <div className="index-banner">
             <div><span>当前启用索引</span><strong>{activeIndex ? `${activeIndex.documents ?? '—'} 文档 · ${activeIndex.chunks ?? '—'} 向量` : '尚未读取到索引'}</strong></div>
@@ -344,7 +312,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
         </Panel>
       </div>
 
-      <Panel title="最近动态" eyebrow="ACTIVITY" delay={60} className="panel-feed"
+      <Panel title="最近动态" className="panel-feed"
         action={<span className="panel-chip">知识 · 任务</span>}>
         {feed.length ? <ol className="activity-feed">{feed.map(item => <li key={item.id} className={`tone-${item.tone}`}>
           <span className="feed-dot" /><div><strong>{item.title}</strong><small>{item.meta}</small></div><time>{date(item.at)}</time>
