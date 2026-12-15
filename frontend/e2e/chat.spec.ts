@@ -121,3 +121,18 @@ test('desktop, tablet and mobile have no overflow and the mobile conversation dr
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.screenshot({ path: test.info().outputPath('mobile-compose.png'), fullPage: true });
 });
+
+test('customer chat hides internal orchestration panel and model details', async ({ page }) => {
+  await page.unroute('**/api/auth/refresh');
+  await page.route('**/api/auth/refresh', route => route.fulfill({ json: {
+    access_token: 'customer-token', user: { id: 'customer-user', display_name: '普通用户', role: 'customer' },
+  } }));
+  await page.route('**/api/workflow', route => route.fulfill({ json: { ready: true, nodes: [], edges: [] } }));
+  await page.route('**/health', route => route.fulfill({ json: { chat_ready: true } }));
+  await page.route('**/api/history/**', route => route.fulfill({ json: { messages: [] } }));
+  await page.goto('/');
+  await expect(page.getByRole('textbox', { name: '输入消息' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Agent 协作过程' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '协作过程', exact: true })).toHaveCount(0);
+  await expect(page.getByText('router-model')).toHaveCount(0);
+});

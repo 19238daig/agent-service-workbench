@@ -111,7 +111,7 @@ test('customer role hides staff and knowledge; hash navigation cannot grant perm
 });
 
 test('history synchronization preserves an expanded citation and repeated node events keep their order', async ({ page }) => {
-  await setup(page);let historyCalls = 0;
+  await setup(page, 'support');let historyCalls = 0;
   const reply = { response: '可核对的政策正文。[1]', session_id: 'stable-session', compliance_passed: true, citations: [{ number: 1, document_id: 'doc-21', chunk_id: 'chunk-21', source: 'policy.html', url: '/api/knowledge/documents/doc-21/file' }], execution_trace: [{ node: 'knowledge_rag', status: 'done' as const }, { node: 'task_dispatch', status: 'done' as const }, { node: 'knowledge_rag', status: 'done' as const }] };
   await mockAnswer(page, () => reply);
   await page.route('**/api/history/stable-session*', async route => { historyCalls++;await new Promise(resolve => setTimeout(resolve, 1000));return route.fulfill({ json: { persistence: 'postgresql', can_continue: true, messages: [{ id: 'server-user', role: 'user', content: '咨询政策' }, { id: 'server-answer', role: 'assistant', content: reply.response, metadata: { ...reply, run_id: 'fixture-run-1' } }] } }); });

@@ -104,6 +104,7 @@ function FailedReply({ message, disabled, onRetry }: { message: Message; disable
 
 export default function App({ user }: { user: User }) {
   const { view, navigate } = useView(user.role);
+  const canInspectWorkflow = user.role !== 'customer';
   const [focusedTicket, setFocusedTicket] = useState('');
   const [ticketViewVersion, setTicketViewVersion] = useState(0);
   const [selfService, setSelfService] = useState<ServiceIssue>();
@@ -120,7 +121,7 @@ export default function App({ user }: { user: User }) {
   const [serverOffset, setServerOffset] = useState<number | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [isMobile, setIsMobile] = useState(() => matchMedia('(max-width: 800px)').matches);
-  const [workflowDocked, setWorkflowDocked] = useState(() => matchMedia('(min-width: 1180px)').matches);
+  const [workflowDocked, setWorkflowDocked] = useState(() => canInspectWorkflow && matchMedia('(min-width: 1180px)').matches);
   const [workflowOpen, setWorkflowOpen] = useState(false);
   const [profile, setProfile] = useState<Profile>();
   const [selectedReply, setSelectedReply] = useState('');
@@ -166,10 +167,10 @@ export default function App({ user }: { user: User }) {
   }, [connection]);
   useEffect(() => {
     const media = matchMedia('(min-width: 1180px)');
-    const update = () => setWorkflowDocked(media.matches);
+    const update = () => setWorkflowDocked(canInspectWorkflow && media.matches);
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
-  }, []);
+  }, [canInspectWorkflow]);
   useEffect(() => {
     if (workflowOpen && !workflowDocked) workflowDialogRef.current?.showModal();
     else workflowDialogRef.current?.close();
@@ -179,6 +180,7 @@ export default function App({ user }: { user: User }) {
   useEffect(() => { if (view !== 'chat') setWorkflowOpen(false); }, [view]);
 
   function showWorkflow(replyId?: string) {
+    if (!canInspectWorkflow) return;
     if (replyId) setSelectedReply(replyId);
     if (!workflowDocked) setWorkflowOpen(true);
   }
@@ -501,7 +503,7 @@ export default function App({ user }: { user: User }) {
     </aside>
 
     {view === 'chat' && <main className="main-panel" inert={sidebarOpen && isMobile ? true : undefined}>
-      <header className="topbar"><div className="page-location"><button className="icon-button mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button><span className="location-parent">工作区</span><ChevronRight size={14} className="location-parent" aria-hidden="true" /><strong>客服对话</strong></div><div className="topbar-actions">{!workflowDocked && <button className="workflow-toggle" onClick={() => showWorkflow()} aria-haspopup="dialog"><GitBranch size={15} />协作过程{isPending && <span className="pending-indicator" />}</button>}<button className={`connection-status connection-${connection}`} onClick={() => void checkConnection()} title="点击重新检查服务连接"><span aria-hidden="true" />{connectionText}</button></div></header>
+      <header className="topbar"><div className="page-location"><button className="icon-button mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button><span className="location-parent">工作区</span><ChevronRight size={14} className="location-parent" aria-hidden="true" /><strong>客服对话</strong></div><div className="topbar-actions">{canInspectWorkflow && !workflowDocked && <button className="workflow-toggle" onClick={() => showWorkflow()} aria-haspopup="dialog"><GitBranch size={15} />协作过程{isPending && <span className="pending-indicator" />}</button>}<button className={`connection-status connection-${connection}`} onClick={() => void checkConnection()} title="点击重新检查服务连接"><span aria-hidden="true" />{connectionText}</button></div></header>
       {storageWarning && <div className="notice" role="alert">浏览器草稿无法保存；已提交的消息可从服务器历史恢复。</div>}
       {connection === 'offline' && <div className="notice notice-error" role="status">客服服务未连接。请检查网络后<button onClick={() => void checkConnection()}>重新连接</button>。</div>}
       {connection === 'unavailable' && <div className="notice notice-error" role="status">客服暂时无法处理新消息。请稍后<button onClick={() => void checkConnection()}>重新检查</button>。</div>}
@@ -516,7 +518,7 @@ export default function App({ user }: { user: User }) {
             <span><ClipboardCheck size={13} />办理需确认</span>
             <span><GitBranch size={13} />多 Agent 协作</span>
           </div>
-          {!workflowDocked && <div className="workflow-overview-wrap"><WorkflowOverview onOpen={() => showWorkflow()} /></div>}
+          {canInspectWorkflow && !workflowDocked && <div className="workflow-overview-wrap"><WorkflowOverview onOpen={() => showWorkflow()} /></div>}
           <div className="suggestions-head">
             <h2 className="suggestions-heading">常用咨询</h2>
           </div>
@@ -535,7 +537,7 @@ export default function App({ user }: { user: User }) {
               {message.role === 'assistant' && message.status !== 'pending' && message.status !== 'error' && <div className="message-actions"><button className="copy-button" onClick={() => void copyMessage(message)} aria-label={copiedId === message.id ? '已复制回复' : '复制回复'}>{copiedId === message.id ? <Check size={14} /> : <Copy size={14} />}<span>{copiedId === message.id ? '已复制' : '复制'}</span></button><span className={`review-status ${message.reviewed ? '' : 'review-held'}`}><ShieldCheck size={13} aria-hidden="true" />{message.reviewed ? '已通过自动检查' : '需要进一步核实'}</span></div>}
               {message.execution?.ticket_id && message.status === 'done' && <div className="execution-receipt" role="status"><Check size={16} aria-hidden="true" /><strong>办理已提交</strong><button onClick={() => { setFocusedTicket(message.execution!.ticket_id!);navigate('tickets'); }}>{message.execution.ticket_id} · 查看工单</button>{message.execution.requested_amount && <small>已登记申请金额 {message.execution.requested_amount} 元；此结果不代表资金已退回。</small>}</div>}
               {message.role === 'assistant' && message.status === 'done' && <TaskCard plan={message.taskPlan} canFill={!isPending && message.id === [...active.messages].reverse().find(m => m.role === 'assistant')?.id} onFill={value => void sendMessage(undefined, false, { content: value })} />}
-              {message.role === 'assistant' && <button className={`trace-link ${tracedReply?.id === message.id ? 'trace-selected' : ''}`} onClick={() => showWorkflow(message.id)}><GitBranch size={14} />{message.status === 'pending' ? '查看实时协作' : message.trace ? '查看本轮协作' : '查看协作流程'}{message.trace && message.status !== 'pending' && <span>{message.trace.steps.length} 个执行节点</span>}</button>}
+              {canInspectWorkflow && message.role === 'assistant' && <button className={`trace-link ${tracedReply?.id === message.id ? 'trace-selected' : ''}`} onClick={() => showWorkflow(message.id)}><GitBranch size={14} />{message.status === 'pending' ? '查看实时协作' : message.trace ? '查看本轮协作' : '查看协作流程'}{message.trace && message.status !== 'pending' && <span>{message.trace.steps.length} 个执行节点</span>}</button>}
             </div>
           </article>)}
         </div>}
@@ -547,7 +549,7 @@ export default function App({ user }: { user: User }) {
         <textarea id="message-input" ref={inputRef} rows={1} maxLength={8000} placeholder={isPending ? '可以先写下你的下一个问题…' : '输入你的问题，例如：我想了解退款政策…'} value={active.draft} onChange={e => updateConversation(active.id, c => ({ ...c, draft: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); submitMessage(); } }} aria-describedby="composer-hint" />
         <div className="composer-toolbar"><span className="composer-caption"><ShieldCheck size={14} aria-hidden="true" />{isPending ? '正在等待客服回复' : '回复经过内容检查'}</span><div className="composer-controls">{active.activeRunId && <button className="desk-text" type="button" onClick={() => { void apiFetch(`/api/runs/${encodeURIComponent(active.activeRunId!)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(r => { if (!r.ok) throw new Error();setToast('已请求停止后续处理，已提交结果保留。'); }).catch(() => setToast('停止请求未确认，请刷新历史核实。')); }}>停止处理</button>}{active.draft.length > 7000 && <span className="character-count">{active.draft.length}/8000</span>}<button className="send-button" type="submit" disabled={!active.draft.trim() || isPending || connection !== 'online'} aria-label="发送消息" title="发送消息"><ArrowUp size={20} aria-hidden="true" /></button></div></div>
       </form></div><div className="composer-footer" id="composer-hint"><span>服务器保存已提交消息 · 内容由智能客服生成</span><span>Enter 发送<span className="keyboard-divider">/</span>Shift + Enter 换行</span></div></div>
-      </div>{workflowDocked && <aside className="workflow-docked"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} /></aside>}</div>
+      </div>{canInspectWorkflow && workflowDocked && <aside className="workflow-docked"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} /></aside>}</div>
     </main>}
     {view !== 'chat' && <button className="product-mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button>}
     {view === 'tickets' && <TicketsDesk mobile={isMobile} key={'tickets:' + focusedTicket + ':' + ticketViewVersion} initialTicket={focusedTicket} blocked={sidebarOpen && isMobile}
@@ -566,7 +568,7 @@ export default function App({ user }: { user: User }) {
     {view === 'knowledge' && user.role === 'admin' && <KnowledgeDesk user={user} blocked={sidebarOpen && isMobile} />}
     {view === 'performance' && user.role === 'admin' && <PerformanceDesk blocked={sidebarOpen && isMobile} />}
     {view === 'overview' && user.role === 'admin' && <AdminOverview onNavigate={navigate} blocked={sidebarOpen && isMobile} />}
-    {view === 'chat' && !workflowDocked && <dialog ref={workflowDialogRef} className="workflow-dialog" onCancel={e => { e.preventDefault(); setWorkflowOpen(false); }} aria-label="协作过程"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} onClose={() => setWorkflowOpen(false)} /></dialog>}
+    {canInspectWorkflow && view === 'chat' && !workflowDocked && <dialog ref={workflowDialogRef} className="workflow-dialog" onCancel={e => { e.preventDefault(); setWorkflowOpen(false); }} aria-label="协作过程"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} onClose={() => setWorkflowOpen(false)} /></dialog>}
     {toast && <div className="toast" role="status">{toast}</div>}
     <dialog ref={dialogRef} className="delete-dialog" onCancel={e => { e.preventDefault(); setDeleteId(null); }} aria-labelledby="delete-title"><div className="dialog-icon"><Trash2 size={22} aria-hidden="true" /></div><h2 id="delete-title">删除这段对话？</h2><p>仅移除此浏览器的记录。服务器历史仍保留，可刷新历史取回。</p><div className="dialog-actions"><button autoFocus onClick={() => setDeleteId(null)}>保留对话</button><button className="danger-button" onClick={deleteConversation}>删除对话</button></div></dialog>
   </div>;

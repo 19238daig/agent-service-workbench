@@ -17,7 +17,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
   test(`partial task outcome survives server-history reload at ${size.width}px`, async ({ page }) => {
     const mobile = size.width < 800;
     await page.setViewportSize(size);
-    const user = { id: 'sample-a', role: 'customer', display_name: '合成用户' };
+    const user = { id: 'sample-a', role: 'support', display_name: '合成用户' };
     let loggedIn = false;
     const session = 'phase-one-session';
     const auth = { user, access_token: 'synthetic-browser-token' };
