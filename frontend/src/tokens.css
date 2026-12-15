@@ -1,74 +1,95 @@
 /* =========================================================================
-   Design tokens — Linear-inspired dark operations console.
-   Near-black neutral surfaces, hairline borders, one indigo accent,
-   compact type scale. Light theme is an opt-in neutral variant.
+   Design tokens — light enterprise platform.
+   Cool neutral canvas, white elevated panels, indigo brand accent with
+   sky / violet / emerald / amber support colors. Light theme only.
    ========================================================================= */
 :root {
   /* Surfaces */
-  --bg: #08090a;
-  --surface: #0f1011;
-  --surface-2: #141518;
-  --surface-3: #1b1c20;
-  --hover: rgba(255, 255, 255, .045);
-  --hover-strong: rgba(255, 255, 255, .075);
-  --line: rgba(255, 255, 255, .07);
-  --line-strong: rgba(255, 255, 255, .13);
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --surface-2: #f8f9fc;
+  --surface-3: #eef1f7;
+  --hover: #f3f5fa;
+  --hover-strong: #e9edf6;
+  --line: #e4e8f0;
+  --line-strong: #d0d6e3;
 
   /* Type */
-  --text: #f7f8f8;
-  --text-2: #8a8f98;
-  --text-3: #5e636c;
+  --text: #101828;
+  --text-2: #52607a;
+  --text-3: #8b95a7;
 
-  /* Accent: Linear indigo, used for primary actions and selection */
-  --accent: #5e6ad2;
-  --accent-hover: #6e7ae0;
-  --accent-active: #4e59c0;
-  --accent-text: #9aa2ff;
-  --accent-soft: rgba(94, 106, 210, .13);
-  --accent-line: rgba(94, 106, 210, .38);
+  /* Brand + support palette */
+  --accent: #4f5bd5;
+  --accent-hover: #4450c8;
+  --accent-active: #3a46b5;
+  --accent-text: #4450c8;
+  --accent-soft: #eef0ff;
+  --accent-line: #c8cdf7;
+  --accent-gradient: linear-gradient(135deg, #5561de 0%, #7a5af8 100%);
   --on-accent: #ffffff;
 
+  --sky: #0ea5e9;
+  --sky-soft: #e6f5fd;
+  --sky-line: #b9e4fa;
+  --violet: #7a5af8;
+  --violet-soft: #f1edff;
+  --violet-line: #d8cefb;
+  --emerald: #12b76a;
+  --emerald-soft: #e8f8f0;
+  --emerald-line: #b5e6ce;
+  --amber: #f59e0b;
+  --amber-soft: #fff5e5;
+  --amber-line: #fadfa8;
+  --rose: #f04438;
+  --rose-soft: #feeceb;
+  --rose-line: #f9c6c2;
+
   /* Sidebar */
-  --rail: #0a0b0c;
-  --rail-hover: rgba(255, 255, 255, .045);
-  --rail-active: rgba(255, 255, 255, .075);
-  --rail-text: #f7f8f8;
-  --rail-text-2: #8a8f98;
-  --rail-line: rgba(255, 255, 255, .07);
-  --rail-accent: #9aa2ff;
+  --rail: #ffffff;
+  --rail-hover: #f4f6fb;
+  --rail-active: #eef0ff;
+  --rail-text: #101828;
+  --rail-text-2: #667085;
+  --rail-line: #e7eaf2;
+  --rail-accent: #4f5bd5;
 
   /* Status */
-  --st-created: #d4a72c;
-  --st-processing: #6e9bff;
-  --st-review: #b18cff;
-  --st-escalated: #f06a6f;
-  --st-resolved: #4cb782;
-  --st-closed: #8a8f98;
-  --st-created-bg: rgba(212, 167, 44, .13);
-  --st-processing-bg: rgba(110, 155, 255, .13);
-  --st-review-bg: rgba(177, 140, 255, .13);
-  --st-escalated-bg: rgba(240, 106, 111, .13);
-  --st-resolved-bg: rgba(76, 183, 130, .13);
-  --st-closed-bg: rgba(255, 255, 255, .06);
+  --st-created: #b45309;
+  --st-processing: #0369a1;
+  --st-review: #6d28d9;
+  --st-escalated: #b42318;
+  --st-resolved: #067647;
+  --st-closed: #475467;
+  --st-created-bg: #fff4e0;
+  --st-processing-bg: #e4f4fd;
+  --st-review-bg: #f1ebff;
+  --st-escalated-bg: #feeceb;
+  --st-resolved-bg: #e7f8ef;
+  --st-closed-bg: #eef1f6;
 
-  --error-bg: rgba(240, 106, 111, .10);
-  --error-text: #f2868a;
-  --error-line: rgba(240, 106, 111, .28);
-  --warn-bg: rgba(212, 167, 44, .10);
-  --warn-text: #e2b854;
-  --warn-line: rgba(212, 167, 44, .25);
-  --ok-bg: rgba(76, 183, 130, .10);
+  --error-bg: #fef3f2;
+  --error-text: #b42318;
+  --error-line: #fecdca;
+  --warn-bg: #fffaeb;
+  --warn-text: #b54708;
+  --warn-line: #fedf89;
+  --ok-bg: #ecfdf3;
 
-  --toast-bg: #1d1e22;
-  --toast-fg: #f7f8f8;
-  --selection: rgba(94, 106, 210, .35);
+  --toast-bg: #101828;
+  --toast-fg: #ffffff;
+  --selection: rgba(79, 91, 213, .18);
 
   /* Shape & elevation */
-  --radius-ctl: 6px;
-  --radius-card: 8px;
-  --radius-modal: 10px;
-  --shadow-modal: 0 24px 64px rgba(0, 0, 0, .55);
-  --shadow-toast: 0 10px 30px rgba(0, 0, 0, .45);
+  --radius-ctl: 8px;
+  --radius-card: 12px;
+  --radius-modal: 14px;
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, .05);
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
+  --shadow-card-hover: 0 8px 24px rgba(16, 24, 40, .08), 0 2px 6px rgba(16, 24, 40, .04);
+  --shadow-pop: 0 12px 32px rgba(16, 24, 40, .12);
+  --shadow-modal: 0 24px 64px rgba(16, 24, 40, .18);
+  --shadow-accent: 0 2px 8px rgba(79, 91, 213, .30);
 
   /* Type */
   --font-sans: "Inter", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
@@ -77,72 +98,12 @@
   --fs-15: 15px; --fs-20: 20px; --fs-24: 24px;
 
   /* Motion */
-  --dur: 140ms;
-  --ease: cubic-bezier(.25, .6, .3, 1);
+  --dur: 180ms;
+  --ease: cubic-bezier(.2, .7, .3, 1);
 
   /* Layout */
-  --rail-w: 236px;
-  --content-w: 720px;
-
-  color-scheme: dark;
-}
-
-html[data-theme="light"] {
-  --bg: #fbfbfc;
-  --surface: #ffffff;
-  --surface-2: #f5f5f6;
-  --surface-3: #ebebee;
-  --hover: rgba(15, 16, 17, .04);
-  --hover-strong: rgba(15, 16, 17, .065);
-  --line: rgba(15, 16, 17, .08);
-  --line-strong: rgba(15, 16, 17, .15);
-
-  --text: #16171a;
-  --text-2: #64676f;
-  --text-3: #9a9da5;
-
-  --accent: #5e6ad2;
-  --accent-hover: #4f5ac2;
-  --accent-active: #434db0;
-  --accent-text: #4f5ac2;
-  --accent-soft: rgba(94, 106, 210, .10);
-  --accent-line: rgba(94, 106, 210, .32);
-  --on-accent: #ffffff;
-
-  --rail: #f6f6f7;
-  --rail-hover: rgba(15, 16, 17, .045);
-  --rail-active: rgba(15, 16, 17, .07);
-  --rail-text: #18191c;
-  --rail-text-2: #666972;
-  --rail-line: rgba(15, 16, 17, .08);
-  --rail-accent: #4f5ac2;
-
-  --st-created: #a16207;
-  --st-processing: #2563eb;
-  --st-review: #7c3aed;
-  --st-escalated: #dc2626;
-  --st-resolved: #15803d;
-  --st-closed: #71717a;
-  --st-created-bg: rgba(161, 98, 7, .10);
-  --st-processing-bg: rgba(37, 99, 235, .10);
-  --st-review-bg: rgba(124, 58, 237, .10);
-  --st-escalated-bg: rgba(220, 38, 38, .09);
-  --st-resolved-bg: rgba(21, 128, 61, .10);
-  --st-closed-bg: rgba(15, 16, 17, .055);
-
-  --error-bg: rgba(220, 38, 38, .07);
-  --error-text: #b91c1c;
-  --error-line: rgba(220, 38, 38, .22);
-  --warn-bg: rgba(161, 98, 7, .08);
-  --warn-text: #92400e;
-  --warn-line: rgba(161, 98, 7, .22);
-  --ok-bg: rgba(21, 128, 61, .08);
-
-  --toast-bg: #18181b;
-  --toast-fg: #fafafa;
-  --selection: rgba(94, 106, 210, .22);
-  --shadow-modal: 0 16px 48px rgba(15, 16, 17, .16), 0 0 0 1px rgba(15, 16, 17, .06);
-  --shadow-toast: 0 8px 24px rgba(15, 16, 17, .16);
+  --rail-w: 248px;
+  --content-w: 760px;
 
   color-scheme: light;
 }

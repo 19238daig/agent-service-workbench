@@ -13,13 +13,12 @@ import { safeCitationUrl } from './workflow';
 import { applyHistory } from './history';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, ClipboardCheck, Copy, FileText,
-  Headphones, LayoutDashboard, LogOut, Menu, MessageSquare, Moon, Plus, RefreshCw, Search, ShieldCheck, Sun, Trash2, UserRound, X, GitBranch } from 'lucide-react';
+  Headphones, LayoutDashboard, LogOut, Menu, MessageSquare, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X, GitBranch } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
 import WorkflowPanel, { WorkflowOverview } from './WorkflowPanel';
 import { findRunByRequest, streamChat, subscribeRun, RunFailure, defaultNodes, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
-import { useTheme } from './ui/theme';
 
 const topics = [
   { icon: RefreshCw, title: '退货规则查询', question: '哪些商品不适用七日无理由退货？请说明资料来源。' },
@@ -56,7 +55,6 @@ function FailedReply({ message, disabled, onRetry }: { message: Message; disable
 
 export default function App({ user }: { user: User }) {
   const { view, navigate } = useView(user.role);
-  const { theme, toggle: toggleTheme } = useTheme();
   const [focusedTicket, setFocusedTicket] = useState('');
   const [ticketViewVersion, setTicketViewVersion] = useState(0);
   const [selfService, setSelfService] = useState<ServiceIssue>();
@@ -450,7 +448,7 @@ export default function App({ user }: { user: User }) {
         {!conversations.length && <p className="no-results">没有找到相关对话</p>}
       </nav>
       <div className="history-controls"><button onClick={() => { checkedSessions.current.clear(); void syncSessions(); void refreshHistory(); }}>刷新历史</button>{serverOffset !== null && <button onClick={() => void syncSessions(serverOffset)}>更多会话</button>}</div>
-      <div className="sidebar-footer"><div className="workspace-label"><span className="workspace-avatar" aria-hidden="true"><UserRound size={17} /></span><div><strong>{user.display_name}</strong><span>{{ customer: '用户', support: '客服', admin: '管理员' }[user.role]} · 当前账号的会话</span></div></div><div className="footer-actions"><button className="icon-button theme-toggle" onClick={toggleTheme} title={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'} aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}>{theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}</button><button className="account-logout" onClick={() => { void logoutAccount().catch(error => setToast(error.message)); }} title="退出登录" aria-label="退出登录"><LogOut size={16} aria-hidden="true" /></button></div>{!pilot && <a href="/docs" target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />接口文档<ArrowRight size={14} aria-hidden="true" /></a>}</div>
+      <div className="sidebar-footer"><div className="workspace-label"><span className="workspace-avatar" aria-hidden="true"><UserRound size={17} /></span><div><strong>{user.display_name}</strong><span>{{ customer: '用户', support: '客服', admin: '管理员' }[user.role]} · 当前账号的会话</span></div></div><div className="footer-actions"><button className="account-logout" onClick={() => { void logoutAccount().catch(error => setToast(error.message)); }} title="退出登录" aria-label="退出登录"><LogOut size={16} aria-hidden="true" /></button></div>{!pilot && <a href="/docs" target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />接口文档<ArrowRight size={14} aria-hidden="true" /></a>}</div>
     </aside>
 
     {view === 'chat' && <main className="main-panel" inert={sidebarOpen && isMobile ? true : undefined}>
@@ -464,6 +462,11 @@ export default function App({ user }: { user: User }) {
           <div className="welcome-mark" aria-hidden="true"><Headphones size={24} /><span /></div>
           <h1 aria-label="你好，有什么可以帮你？">你好，有什么可以帮你？</h1>
           <p className="welcome-description">咨询售后政策、核验订单，或跟进你的服务工单。回复会附带可核对的知识来源，办理类操作需要你的确认。</p>
+          <div className="welcome-pills" aria-hidden="true">
+            <span><ShieldCheck size={13} />引用可溯源</span>
+            <span><ClipboardCheck size={13} />办理需确认</span>
+            <span><GitBranch size={13} />多 Agent 协作</span>
+          </div>
           {!workflowDocked && <div className="workflow-overview-wrap"><WorkflowOverview onOpen={() => showWorkflow()} /></div>}
           <div className="suggestions-head">
             <h2 className="suggestions-heading">常用咨询</h2>
