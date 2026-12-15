@@ -1,5 +1,6 @@
 """Bounded lexical search over currently visible, published ingestion snapshots."""
 import asyncio
+import os
 from contextlib import nullcontext
 from hashlib import sha256
 
@@ -13,6 +14,22 @@ from smart_cs.retrieval.lexical import LexicalSnapshot
 from smart_cs.retrieval.policy import COLLECTIONS, business_date, current_document_ids
 from smart_cs.schemas.errors import ApplicationError
 
+DEFAULT_MAX_CHUNKS = 512
+MAX_CHUNKS_LIMIT = 4096
+
+
+def configured_max_chunks():
+    raw = os.getenv('RAG_LEXICAL_MAX_CHUNKS')
+    if raw is None or raw.strip() == '':
+        return DEFAULT_MAX_CHUNKS
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError('RAG_LEXICAL_MAX_CHUNKS must be an integer') from None
+    if not 1 <= value <= MAX_CHUNKS_LIMIT:
+        raise ValueError(f'RAG_LEXICAL_MAX_CHUNKS must be between 1 and {MAX_CHUNKS_LIMIT}')
+    return value
+
 
 class DatabaseLexicalMemory:
     retrieval_mode = LEXICAL_MODE
@@ -20,10 +37,10 @@ class DatabaseLexicalMemory:
     candidate_k = 20
     context_k = 3
 
-    def __init__(self, database, *, clock=business_date, max_chunks=512):
+    def __init__(self, database, *, clock=business_date, max_chunks=None):
         self.database = database
         self.clock = clock
-        self.max_chunks = max_chunks
+        self.max_chunks = configured_max_chunks() if max_chunks is None else max_chunks
 
     def eligible(self, identity):
         document, chunk, receipt = KnowledgeDocument, KnowledgeChunk, KnowledgeIngestion

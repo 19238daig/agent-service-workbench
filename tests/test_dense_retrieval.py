@@ -108,6 +108,19 @@ class DenseRetrievalTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ApplicationError, 'RETRIEVAL_AUTHORIZATION_CHANGED'):
             await memory.revalidate(hits, self.alice)
 
+    async def test_database_lexical_capacity_env_is_bounded(self):
+        from unittest.mock import patch
+        from smart_cs.retrieval.database_lexical import DatabaseLexicalMemory, configured_max_chunks
+        with patch.dict(os.environ, {'RAG_LEXICAL_MAX_CHUNKS': ''}):
+            self.assertEqual(configured_max_chunks(), 512)
+            self.assertEqual(DatabaseLexicalMemory(self.db).max_chunks, 512)
+        with patch.dict(os.environ, {'RAG_LEXICAL_MAX_CHUNKS': '2048'}):
+            self.assertEqual(DatabaseLexicalMemory(self.db).max_chunks, 2048)
+        for invalid in ('0', '4097', 'abc'):
+            with self.subTest(invalid=invalid), patch.dict(os.environ, {'RAG_LEXICAL_MAX_CHUNKS': invalid}):
+                with self.assertRaises(ValueError):
+                    DatabaseLexicalMemory(self.db)
+
     async def test_database_lexical_rechecks_private_quote_and_locator_before_release(self):
         from copy import deepcopy
         from smart_cs.retrieval.database_lexical import DatabaseLexicalMemory

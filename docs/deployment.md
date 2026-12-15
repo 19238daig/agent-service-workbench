@@ -44,6 +44,8 @@ DELIVERY_APP_MODE=pilot
 DELIVERY_APP_ORIGINS=https://support.example.com
 DELIVERY_AUTH_COOKIE_SECURE=true
 DELIVERY_RAG_ENABLED=false
+# 当 RAG_ENABLED=false 时，轻量数据库词法检索最多授权的切片数（默认 512，最大 4096）。
+DELIVERY_RAG_LEXICAL_MAX_CHUNKS=512
 ```
 
 在新环境依次执行 `docker compose … build app`、`docker compose … up -d --wait postgres redis`、`docker compose … run --rm init`、`docker compose … up -d --wait app`。用 `docker compose … exec app python scripts/manage_accounts.py create --login <登录名> --role customer` 为首批用户逐个创建账号。管理员和客服分别使用相应角色。密码文件仅供部署人员读取，通过私密渠道交付给对应用户。

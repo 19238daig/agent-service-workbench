@@ -48,6 +48,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       JOB_BROKER_URL: redis://job-redis:6379/0
       RAG_ENABLED: ${DELIVERY_RAG_ENABLED:-false}
+      RAG_LEXICAL_MAX_CHUNKS: ${DELIVERY_RAG_LEXICAL_MAX_CHUNKS:-512}
       RAG_EMBEDDING_URL: ${CONTAINER_EMBEDDING_URL:-http://host.docker.internal:61535}
       RAG_RERANKER_URL: ${CONTAINER_RERANKER_URL:-http://host.docker.internal:61536}
       HOST: 0.0.0.0
