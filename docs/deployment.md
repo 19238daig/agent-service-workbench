@@ -69,8 +69,10 @@ DELIVERY_APP_MODE=pilot
 
 ```bash
 COMPOSE="docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml -p smart-cs-delivery"
-$COMPOSE --profile https up -d --wait caddy
+$COMPOSE -f deploy/compose.https.yml up -d --wait caddy
 ```
+
+启动时只使用 `deploy/compose.delivery.yml` + `deploy/compose.https.yml`，不要加载 `compose.public.yml`。`compose.https.yml` 不参与普通部署，未配置 `DELIVERY_DOMAIN` 不影响 HTTP 部署的构建和启动。
 
 `deploy/Caddyfile` 会自动申请和续期证书、把 HTTP 重定向到 HTTPS、开启 HTTP/2 与 gzip/zstd 压缩，并为带哈希的 `/assets/*` 设置长期缓存；SSE 转发使用 `flush_interval -1` 保持流式输出。若 ECS 无法直连 Docker Hub，先从可用镜像源拉取 `caddy:2.10-alpine` 并在本机 `docker tag` 成同名镜像。
 

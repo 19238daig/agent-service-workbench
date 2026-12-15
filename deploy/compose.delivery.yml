@@ -85,19 +85,6 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
     restart: 'no'
-  caddy:
-    image: caddy:2.10-alpine
-    profiles: ['https']
-    environment:
-      DELIVERY_DOMAIN: ${DELIVERY_DOMAIN:?Set DELIVERY_DOMAIN to enable the HTTPS profile}
-    ports: ['80:80', '443:443']
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      app: {condition: service_healthy}
-    restart: unless-stopped
   worker:
     profiles: ['jobs']
     image: smart-cs-delivery-worker:local
@@ -138,5 +125,3 @@ volumes:
   job_redis_data:
   data:
   app_state:
-  caddy_data:
-  caddy_config:
