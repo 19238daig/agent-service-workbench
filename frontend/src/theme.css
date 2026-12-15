@@ -1,15 +1,11 @@
-/* Compatibility layer while the v5 token system replaces this file.
-   All previously layered skins have been consolidated; only a few
-   aliases that older class names still reference remain here. */
+/* Compatibility aliases for older class names. Real values live in tokens.css. */
 :root {
-  /* Legacy aliases -> v5 tokens (used by older class names in TSX) */
   --ink: var(--text);
   --muted: var(--text-2);
   --green: var(--accent);
   --green-hover: var(--accent-hover);
   --pale: var(--accent-soft);
-  --line: var(--line);
-  --sidebar: var(--surface-2);
+  --sidebar: var(--rail);
   --paper: var(--bg);
   --glass: var(--surface);
   --lift: none;

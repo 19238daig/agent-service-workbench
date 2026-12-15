@@ -5,13 +5,13 @@ const STORAGE_KEY = 'smartcs.theme';
 
 function paintMeta(theme: Theme) {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (meta) meta.content = theme === 'dark' ? '#071713' : '#fbf8f1';
+  if (meta) meta.content = theme === 'dark' ? '#08090a' : '#fbfbfc';
 }
 
 export function initTheme() {
-  let theme: Theme = 'light';
+  let theme: Theme = 'dark';
   try {
-    if (localStorage.getItem(STORAGE_KEY) === 'dark') theme = 'dark';
+    if (localStorage.getItem(STORAGE_KEY) === 'light') theme = 'light';
   } catch { /* Private mode may not expose storage. */ }
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
@@ -19,7 +19,7 @@ export function initTheme() {
 }
 
 export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
   const apply = useCallback((next: Theme) => {
     setTheme(next);
     document.documentElement.dataset.theme = next;
