@@ -78,6 +78,13 @@ class GroundedAnswerTests(unittest.IsolatedAsyncioTestCase):
             result=await self.engine(value).answer('提醒',[document()])
             self.assertEqual(result['reason_code'],'invalid_output')
 
+    async def test_rejected_output_logs_stage_without_source_or_model_text(self):
+        with self.assertLogs('smart_cs.retrieval.grounding', level='WARNING') as logs:
+            result=await self.engine('not json').answer('提醒',[document()])
+        self.assertEqual(result['reason_code'],'invalid_output')
+        self.assertIn('stage=draft',logs.output[0]);self.assertIn('JSONDecodeError',logs.output[0])
+        self.assertNotIn(TEXT,logs.output[0]);self.assertNotIn('not json',logs.output[0])
+
     async def test_missing_duplicate_extra_and_string_verdicts_are_not_approved(self):
         for changes in [{'claims':[]},{'claims':[{'claim':1,'supported':True}]*2},
             {'claims':[{'claim':2,'supported':True}]},{'answers_question':'true'},

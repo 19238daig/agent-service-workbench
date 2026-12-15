@@ -5,6 +5,7 @@ check, never a probability or a substitute for independently reviewed labels.
 """
 import hashlib
 import json
+import logging
 import re
 from datetime import date
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -13,6 +14,8 @@ from smart_cs.observability.models import invoke_model
 from smart_cs.retrieval.policy import business_date
 from smart_cs.schemas.grounding import AnswerDraft, SupportReview
 from smart_cs.tracing.otel_config import trace_agent_call
+
+logger = logging.getLogger(__name__)
 
 PROTOCOL = 'grounded-rag-v1'
 SCOPE_NOTICE = '以上依据本地资料快照；法规须核对现行文本，Zammad 手册仅说明对应软件版本，不代表本项目已实现或执行相关功能。'
@@ -152,6 +155,7 @@ class GroundedAnswerService:
             return self.stopped('no_evidence')
         # Authorization failures propagate; they are not disguised as "no answer".
         await self.check_access(documents)
+        stage = 'draft'
         try:
             if not self.valid_dates(documents):
                 return self.stopped('not_current')
@@ -160,10 +164,13 @@ class GroundedAnswerService:
             if draft.status != 'answered':
                 await self.check_access(documents)
                 return self.stopped(draft.status)
+            stage = 'anchors'
             citations, claims = self.anchors(draft, documents)
             await self.check_access(documents)
+            stage = 'review'
             review = await self.review(query, documents, draft)
             if audit is not None:audit['support_review']=review.model_dump()
+            stage = 'review_indices'
             indices = [item.claim for item in review.claims]
             if sorted(indices) != list(range(1, len(claims) + 1)):
                 raise ValueError('Incomplete support review')
@@ -173,8 +180,15 @@ class GroundedAnswerService:
             if not review.answers_question or not review.scope_valid or not all(c.supported for c in review.claims):
                 await self.check_access(documents)
                 return self.stopped('unsupported_claim')
-        except (ValueError, KeyError, TypeError, ValidationError):
+        except ValidationError as error:
             await self.check_access(documents)
+            logger.warning('grounded_answer_rejected stage=%s error=%s fields=%s', stage, type(error).__name__,
+                           ['.'.join(map(str, item['loc'])) for item in error.errors(include_input=False)])
+            return self.stopped('invalid_output')
+        except (ValueError, KeyError, TypeError) as error:
+            await self.check_access(documents)
+            detail = f'line={error.lineno} col={error.colno}' if isinstance(error, json.JSONDecodeError) else str(error)
+            logger.warning('grounded_answer_rejected stage=%s error=%s detail=%s', stage, type(error).__name__, detail[:200])
             return self.stopped('invalid_output')
         # Re-check after generation/review and across a business-date rollover.
         await self.check_access(documents)
