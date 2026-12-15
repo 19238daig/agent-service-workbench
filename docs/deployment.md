@@ -52,6 +52,37 @@ DELIVERY_RAG_LEXICAL_MAX_CHUNKS=512
 
 反向代理终止 HTTPS 后转发到主机的 `127.0.0.1:18000`。对 SSE 禁用缓冲，保持长连接，并覆盖来自客户端的转发头。部署时用 `DELIVERY_FORWARDED_ALLOW_IPS` 填写从应用容器实际看到的受信代理地址，核对登录限流看到的是客户端地址。PostgreSQL、Redis 和应用原始端口保持内网或回环访问。试用模式仅接受配置的浏览器来源、使用 Secure 登录 Cookie，并关闭演示信息接口和 API 文档。
 
+### HTTPS 反向代理（Caddy，可选）
+
+应用会给所有响应加 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`、`Permissions-Policy` 和最小 CSP（`frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`），文档下载接口自己的 `Content-Security-Policy: sandbox` 不会被覆盖。`Strict-Transport-Security` 在 `AUTH_COOKIE_SECURE=true` 或 `APP_MODE=pilot` 时自动启用，也可用 `SECURITY_HSTS=true/false` 显式覆盖。
+
+需要公网 HTTPS 时，将域名解析到 ECS，安全组放行 `80/443`（同时把 `22` 限制为管理 IP，删除无用的 `3389`），并在 `.local/delivery/environment.env` 增加：
+
+```dotenv
+DELIVERY_DOMAIN=support.example.com
+DELIVERY_APP_ORIGINS=https://support.example.com
+DELIVERY_AUTH_COOKIE_SECURE=true
+DELIVERY_APP_MODE=pilot
+```
+
+不要加载把 18000 暴露到公网的 `.local/delivery/compose.public.yml`；`deploy/compose.delivery.yml` 默认只把 app 绑定到 `127.0.0.1:${DELIVERY_APP_PORT:-18000}`。启动 Caddy：
+
+```bash
+COMPOSE="docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml -p smart-cs-delivery"
+$COMPOSE --profile https up -d --wait caddy
+```
+
+`deploy/Caddyfile` 会自动申请和续期证书、把 HTTP 重定向到 HTTPS、开启 HTTP/2 与 gzip/zstd 压缩，并为带哈希的 `/assets/*` 设置长期缓存；SSE 转发使用 `flush_interval -1` 保持流式输出。若 ECS 无法直连 Docker Hub，先从可用镜像源拉取 `caddy:2.10-alpine` 并在本机 `docker tag` 成同名镜像。
+
+验证：
+
+```bash
+curl -sSI https://support.example.com/ | grep -iE 'strict-transport|content-security|x-frame|x-content-type'
+curl -sS -o /dev/null -w '%{http_code}\n' http://support.example.com/
+```
+
+第二条应返回 308/301 跳转。切到 `pilot` 前确认账号已创建，`DELIVERY_APP_ORIGINS` 与实际访问来源完全一致；`pilot` 会要求 Secure Cookie 并关闭 `/docs`、`/openapi.json` 与演示信息接口。`DELIVERY_FORWARDED_ALLOW_IPS` 需要按 Caddy 容器的实际地址或 Docker 网段配置，确保登录限流看到真实客户端地址。
+
 放量前用实际 HTTPS 域名完成登录、投诉登记、确认和重查历史，验证模型供应商、SSE、反向代理限流、备份恢复及资源余量。将合成订单与评测数据留在演练环境。上线前需独立核对真实政策、资料授权、人工客服接手和数据保留规则；当前工单只登记申请，不接通实际支付。知识库需要授权语料和兼容的嵌入、重排、索引。需要从界面后台入库时，再部署并验证独立任务 Redis、Worker 和 dispatcher。
 
 镜像排除`.env`、`.venv`、本地备份与原始PDF/HTML/上传附件，以非root用户运行，包含构建好的React。原文件在命名卷中持久化；备份必须同时包含数据库、`data/`及`.local/background-jobs/`，不靠重新生成向量代替恢复。
