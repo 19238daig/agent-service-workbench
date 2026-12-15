@@ -90,3 +90,30 @@ test('refresh cannot bind a different account from another tab to the current wo
   expect(sentAsBob).toBe(false);
   expect(await page.evaluate(() => localStorage.getItem('smart-cs.workspace.v2:alice'))).toBeNull();
 });
+
+test('customer self-registration validates confirmation and signs in', async ({ page }) => {
+  await page.route('**/api/auth/refresh', route => route.fulfill({ status: 401, json: {} }));
+  await page.route('**/api/auth/options', route => route.fulfill({ json: { registration_enabled: true, min_password_length: 6, max_password_length: 128 } }));
+  let registered: unknown;
+  await page.route('**/api/auth/register', route => {
+    registered = route.request().postDataJSON();
+    return route.fulfill({ status: 201, json: { registered: true, user: { id: 'new-user', display_name: '新用户', role: 'customer' } } });
+  });
+  await page.route('**/api/auth/login', route => route.fulfill({ json: { access_token: 'new-token', user: { id: 'new-user', display_name: '新用户', role: 'customer' } } }));
+  await page.route('**/health', route => route.fulfill({ json: { chat_ready: true } }));
+  await page.route('**/api/workflow', route => route.fulfill({ json: { nodes: [] } }));
+  await page.route('**/api/sessions?*', route => route.fulfill({ json: { sessions: [] } }));
+  await page.goto('/');
+  await page.getByRole('button', { name: '没有账号？注册新账号' }).click();
+  await expect(page.getByRole('heading', { name: '注册新账号' })).toBeVisible();
+  await page.getByLabel('账号', { exact: true }).fill('new-user');
+  await page.getByLabel('显示名称', { exact: true }).fill('新用户');
+  await page.getByLabel('密码', { exact: true }).fill('123456');
+  await page.getByLabel('确认密码', { exact: true }).fill('654321');
+  await page.getByRole('button', { name: '注册并登录' }).click();
+  await expect(page.getByRole('alert')).toContainText('两次输入的密码不一致');
+  await page.getByLabel('确认密码', { exact: true }).fill('123456');
+  await page.getByRole('button', { name: '注册并登录' }).click();
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
+  expect(registered).toEqual({ login_name: 'new-user', password: '123456', display_name: '新用户' });
+});

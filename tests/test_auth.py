@@ -110,6 +110,34 @@ class AuthTests(unittest.TestCase):
         self.assertIn('HttpOnly',refresh_cookie);self.assertIn('SameSite=strict',refresh_cookie);self.assertIn('Path=/api/auth',refresh_cookie)
         self.assertEqual(response.headers['cache-control'],'no-store')
 
+    def test_self_registration_is_disabled_by_default_and_creates_customer_only(self):
+        options=self.client.get('/api/auth/options')
+        self.assertEqual(options.status_code,200);self.assertFalse(options.json()['registration_enabled'])
+        self.assertEqual(options.headers['cache-control'],'no-store')
+        payload={'login_name':'new-user','display_name':'新用户','password':'123456'}
+        closed=self.client.post('/api/auth/register',json=payload)
+        self.assertEqual(closed.status_code,403);self.assertEqual(closed.json()['error']['code'],'REGISTRATION_DISABLED')
+        with patch.dict(os.environ,{'AUTH_REGISTRATION_ENABLED':'true','AUTH_MIN_PASSWORD_LENGTH':'6'}):
+            configured=self.client.get('/api/auth/options').json()
+            self.assertTrue(configured['registration_enabled']);self.assertEqual(configured['min_password_length'],6)
+            evil=self.client.post('/api/auth/register',json=payload,headers={'Origin':'https://evil.invalid'})
+            self.assertEqual(evil.status_code,403)
+            self.assertEqual(self.client.post('/api/auth/register',json={**payload,'role':'admin'}).status_code,422)
+            short=self.client.post('/api/auth/register',json={**payload,'password':'12345'})
+            self.assertEqual(short.status_code,422);self.assertEqual(short.json()['error']['code'],'INVALID_PASSWORD')
+            badname=self.client.post('/api/auth/register',json={**payload,'login_name':'Bad Name'})
+            self.assertEqual(badname.status_code,422)
+            created=self.client.post('/api/auth/register',json={**payload,'login_name':'New-User'},headers={'Origin':'http://127.0.0.1:8000'})
+            self.assertEqual(created.status_code,201,created.text)
+            self.assertTrue(created.json()['registered']);self.assertEqual(created.json()['user']['role'],'customer')
+            self.assertEqual(created.headers['cache-control'],'no-store');self.assertNotIn('password',created.text.lower())
+            duplicate=self.client.post('/api/auth/register',json={**payload,'login_name':'new-user'})
+            self.assertEqual(duplicate.status_code,409);self.assertEqual(duplicate.json()['error']['code'],'ACCOUNT_EXISTS')
+            login=self.client.post('/api/auth/login',json={'login_name':'new-user','password':'123456'})
+            self.assertEqual(login.status_code,200)
+            token=login.json()['access_token']
+            self.assertEqual(self.client.get('/api/metrics',headers={'Authorization':'Bearer '+token}).status_code,403)
+
     def test_refresh_requires_csrf_and_trusted_origin_rotates_and_rejects_replay(self):
         old=self.login();refresh=self.client.cookies.get('smartcs_refresh');csrf=self.client.cookies.get('smartcs_csrf')
         self.assertEqual(self.client.post('/api/auth/refresh').status_code,401)

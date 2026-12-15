@@ -50,6 +50,14 @@ DELIVERY_RAG_LEXICAL_MAX_CHUNKS=512
 
 在新环境依次执行 `docker compose … build app`、`docker compose … up -d --wait postgres redis`、`docker compose … run --rm init`、`docker compose … up -d --wait app`。用 `docker compose … exec app python scripts/manage_accounts.py create --login <登录名> --role customer` 为首批用户逐个创建账号。管理员和客服分别使用相应角色。密码文件仅供部署人员读取，通过私密渠道交付给对应用户。
 
+需要访客自助注册时，在部署环境文件中设置 `AUTH_REGISTRATION_ENABLED=true`。自助注册只能创建 `customer` 角色，`role` 等额外字段会被拒绝，且受登录限流和 Origin 校验保护。`AUTH_MIN_PASSWORD_LENGTH` 默认 12，可在本地演示环境降到 6；公开演示站不建议降低密码长度或使用简单密码，尤其当前 HTTP 演示环境不要复用真实密码。管理员重置口令时从标准输入读取，避免密码出现在命令历史：
+
+```bash
+read -rsp 'New password: ' PW; echo
+printf '%s\n' "$PW" | $COMPOSE exec -T app python scripts/manage_accounts.py reset --login admin --password-stdin
+unset PW
+```
+
 反向代理终止 HTTPS 后转发到主机的 `127.0.0.1:18000`。对 SSE 禁用缓冲，保持长连接，并覆盖来自客户端的转发头。部署时用 `DELIVERY_FORWARDED_ALLOW_IPS` 填写从应用容器实际看到的受信代理地址，核对登录限流看到的是客户端地址。PostgreSQL、Redis 和应用原始端口保持内网或回环访问。试用模式仅接受配置的浏览器来源、使用 Secure 登录 Cookie，并关闭演示信息接口和 API 文档。
 
 ### HTTPS 反向代理（Caddy，可选）

@@ -1,34 +1,59 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Headphones, LockKeyhole, ArrowRight, ShieldCheck, ClipboardCheck, GitBranch } from 'lucide-react';
 import App from './App';
-import { loginAccount, restoreAuthentication, type User } from './auth';
+import { authOptions, loginAccount, registerAccount, restoreAuthentication, type AuthOptions, type User } from './auth';
 import { workspaceKey } from './workspace';
 import './auth.css';
+
+const DEFAULT_OPTIONS: AuthOptions = { registration_enabled: false, min_password_length: 12, max_password_length: 128 };
 
 export default function AuthGate() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [options, setOptions] = useState<AuthOptions>(DEFAULT_OPTIONS);
   useEffect(() => {
     let alive = true;
     void restoreAuthentication().then(result => { if (alive) setUser(result?.user || null); })
       .catch(() => { if (alive) setError('暂时无法连接登录服务，请检查本地服务后重试。'); })
       .finally(() => { if (alive) setChecking(false); });
+    void authOptions().then(value => { if (alive) setOptions(value); });
     return () => { alive = false; };
   }, []);
   useEffect(() => {
     const clear = () => {
       if (user) { try { localStorage.removeItem(workspaceKey(user.id)); } catch { /* restricted storage */ } }
-      setUser(null); setPassword(''); setError('');
+      setUser(null); setPassword(''); setConfirmPassword(''); setError(''); setMode('login');
     };
     window.addEventListener('smartcs:logout', clear);
     return () => window.removeEventListener('smartcs:logout', clear);
   }, [user]);
+  function switchMode() {
+    setMode(current => current === 'login' ? 'register' : 'login');
+    setError(''); setPassword(''); setConfirmPassword('');
+  }
   async function submit(event: FormEvent) {
     event.preventDefault(); if (busy) return;
+    setError('');
+    if (mode === 'register') {
+      if (!displayName.trim()) { setError('请填写显示名称。'); return; }
+      if (password.length < options.min_password_length) { setError(`密码至少需要 ${options.min_password_length} 个字符。`); return; }
+      if (password !== confirmPassword) { setError('两次输入的密码不一致。'); return; }
+      setBusy(true);
+      try {
+        await registerAccount(name.trim(), password, displayName.trim());
+        setUser(await loginAccount(name.trim(), password));
+        setPassword(''); setConfirmPassword('');
+      } catch (failure) { setError(failure instanceof Error ? failure.message : '注册未完成，请重试。'); }
+      finally { setBusy(false); }
+      return;
+    }
     setBusy(true); setError('');
     try { setUser(await loginAccount(name.trim(), password)); setPassword(''); }
     catch (failure) { setError(failure instanceof Error ? failure.message : '登录未完成，请重试。'); }
@@ -36,6 +61,7 @@ export default function AuthGate() {
   }
   if (checking) return <main className="auth-loading" role="status">正在恢复登录会话…</main>;
   if (user) return <App key={user.id} user={user} />;
+  const registering = mode === 'register';
   return <main className="auth-page">
     <section className="auth-intro" aria-label="智能客服工作台">
       <div className="auth-brand"><span><Headphones size={20} /></span><div><strong>售后协作台</strong><small>多 Agent 客服工作台</small></div><em>本地部署</em></div>
@@ -53,12 +79,22 @@ export default function AuthGate() {
     </section>
     <section className="auth-form-panel"><form className="auth-form" onSubmit={submit}>
       <span className="auth-lock"><LockKeyhole size={20} /></span>
-      <h2>登录工作台</h2><p>使用管理员为你创建的账号继续。你的会话与草稿只属于当前账号。</p>
-      <label htmlFor="login-name">账号</label><input id="login-name" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={64} value={name} onChange={e => setName(e.target.value)} disabled={busy} />
-      <label htmlFor="login-password">密码</label><input id="login-password" name="password" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
+      <h2>{registering ? '注册新账号' : '登录工作台'}</h2>
+      <p>{registering ? '注册后即可使用客服对话、工单查询和售后自助处理，账号为普通用户权限。' : '使用管理员为你创建的账号继续，或注册新账号。你的会话与草稿只属于当前账号。'}</p>
+      <label htmlFor="login-name">账号</label><input id="login-name" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={3} maxLength={64} value={name} onChange={e => setName(e.target.value)} disabled={busy} />
+      {registering && <>
+        <label htmlFor="display-name">显示名称</label><input id="display-name" name="nickname" autoComplete="nickname" required maxLength={40} value={displayName} onChange={e => setDisplayName(e.target.value)} disabled={busy} />
+      </>}
+      <label htmlFor="login-password">密码</label><input id="login-password" name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} required minLength={registering ? options.min_password_length : undefined} maxLength={options.max_password_length} value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
+      {registering && <>
+        <label htmlFor="confirm-password">确认密码</label><input id="confirm-password" name="confirm-password" type="password" autoComplete="new-password" required maxLength={options.max_password_length} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} disabled={busy} />
+        <p className="auth-field-hint">账号为 3–64 位小写字母、数字或 . _ -；密码至少 {options.min_password_length} 位。</p>
+      </>}
       {error && <p className="auth-error" role="alert">{error}</p>}
-      <button className="auth-submit" type="submit" disabled={busy || !name.trim() || !password}>{busy ? '正在验证…' : '登录工作台'}<ArrowRight size={16} /></button>
-      <p className="auth-help">忘记密码或需要新账号，请联系本机管理员。</p>
+      <button className="auth-submit" type="submit" disabled={busy || !name.trim() || !password || (registering && (!displayName.trim() || !confirmPassword))}>{busy ? (registering ? '正在注册…' : '正在验证…') : (registering ? '注册并登录' : '登录工作台')}<ArrowRight size={16} /></button>
+      {options.registration_enabled || registering
+        ? <button className="auth-switch" type="button" onClick={switchMode} disabled={busy}>{registering ? '已有账号？返回登录' : '没有账号？注册新账号'}</button>
+        : <p className="auth-help">忘记密码或需要新账号，请联系本机管理员。</p>}
     </form></section>
   </main>;
 }

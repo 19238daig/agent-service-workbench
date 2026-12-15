@@ -1,4 +1,5 @@
 export type User = { id: string; display_name: string; role: 'customer' | 'support' | 'admin' };
+export type AuthOptions = { registration_enabled: boolean; min_password_length: number; max_password_length: number };
 type LoginResult = { access_token: string; user: User };
 let accessToken = '';
 let subjectId = '';
@@ -44,6 +45,38 @@ export async function loginAccount(login_name: string, password: string): Promis
   const result: LoginResult = await response.json();
   generation++; lifetime.abort(); lifetime = new AbortController(); accessToken = result.access_token; subjectId = result.user.id;
   return result.user;
+}
+
+export async function authOptions(): Promise<AuthOptions> {
+  try {
+    const response = await fetch('/api/auth/options', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    return {
+      registration_enabled: data.registration_enabled === true,
+      min_password_length: Number.isInteger(data.min_password_length) ? data.min_password_length : 12,
+      max_password_length: Number.isInteger(data.max_password_length) ? data.max_password_length : 128,
+    };
+  } catch {
+    return { registration_enabled: false, min_password_length: 12, max_password_length: 128 };
+  }
+}
+
+export async function registerAccount(login_name: string, password: string, display_name: string): Promise<void> {
+  const response = await fetch('/api/auth/register', { method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login_name, password, display_name }), signal: AbortSignal.timeout(20000) });
+  if (response.ok) return;
+  let message = response.status === 429 ? '操作过于频繁，请稍后再试。'
+    : response.status === 409 ? '该账号已被注册，请更换账号名或直接登录。'
+    : response.status === 403 ? '当前未开放自助注册，请联系管理员。'
+    : response.status === 422 ? '输入不符合要求，请检查账号、昵称和密码。'
+    : '注册服务暂时不可用，请稍后重试。';
+  try {
+    const body = await response.json();
+    if (typeof body?.detail === 'string' && body.detail) message = body.detail;
+  } catch { /* keep the status-based message */ }
+  throw new Error(message);
 }
 
 export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {

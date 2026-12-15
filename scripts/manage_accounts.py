@@ -4,6 +4,7 @@ import asyncio
 import json
 import secrets
 import os
+import sys
 import getpass
 import subprocess
 from pathlib import Path
@@ -30,6 +31,13 @@ def private_output(path, accounts):
         json.dump({'url':'http://127.0.0.1:8000','accounts':accounts},stream,ensure_ascii=False,indent=2)
         stream.write('\n')
     restrict_file(path)
+
+
+def supplied_password(args):
+    if not getattr(args,'password_stdin',False):return None
+    value=sys.stdin.readline().rstrip('\r\n')
+    if not value:raise ValueError('Password from stdin is empty')
+    return value
 
 
 async def execute(args):
@@ -73,7 +81,7 @@ async def execute(args):
             if pending.exists():pending.unlink()
             print('Credentials saved privately: .local/auth/bootstrap-accounts.json')
         elif args.action=='create':
-            password=secrets.token_urlsafe(24)
+            password=supplied_password(args) or secrets.token_urlsafe(24)
             user=await service.provision(args.login,password,args.display_name or args.login,args.role)
             output=PROJECT_ROOT/'.local/auth'/('account-'+user.id+'.json')
             private_output(output,[{'login_name':args.login,'password':password,'user_id':user.id,'role':user.role}])
@@ -84,7 +92,7 @@ async def execute(args):
                 if credential is None:raise ValueError('Account does not exist')
                 if args.action=='disable':credential.enabled=False
                 if args.action=='reset':
-                    password=secrets.token_urlsafe(24)
+                    password=supplied_password(args) or secrets.token_urlsafe(24)
                     credential.password_hash=await asyncio.to_thread(hash_password,password)
                     credential.enabled=True;credential.updated_at=utcnow()
                     output=PROJECT_ROOT/'.local/auth'/('reset-'+secrets.token_hex(6)+'.json')
@@ -102,6 +110,7 @@ def main():
     parser.add_argument('--login')
     parser.add_argument('--display-name')
     parser.add_argument('--role',choices=['customer','support','admin'],default='customer')
+    parser.add_argument('--password-stdin',action='store_true',help='Read the password from stdin instead of generating one (never pass passwords in argv)')
     args=parser.parse_args()
     if args.action!='bootstrap' and not args.login:parser.error('--login is required')
     try:asyncio.run(execute(args))

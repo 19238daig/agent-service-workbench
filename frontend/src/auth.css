@@ -40,6 +40,10 @@
 .auth-submit:active:not(:disabled) { transform: scale(.98); }
 .auth-submit:disabled { opacity: .5; cursor: default; }
 .auth-form .auth-help { font-size: 11px; margin: 18px 0 0; text-align: center; color: var(--text-3); }
+.auth-form .auth-switch { margin: 16px auto 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; padding: 4px; cursor: pointer; }
+.auth-form .auth-switch:hover:not(:disabled) { text-decoration: underline; }
+.auth-form .auth-switch:disabled { opacity: .5; cursor: default; }
+.auth-form .auth-field-hint { font-size: 11px; color: var(--text-3); margin: -8px 0 14px; line-height: 1.6; }
 .auth-form .auth-error { color: var(--error-text); background: var(--error-bg); padding: 9px 12px; margin: 0 0 14px; border-radius: var(--radius-ctl); font-size: 12px; border: 1px solid var(--error-line); }
 .auth-loading { min-height: 100dvh; display: grid; place-items: center; color: var(--text-2); background: var(--bg); }
 .account-logout { width: 100%; display: flex; align-items: center; gap: 8px; margin-top: 8px; border: 1px solid var(--rail-line); border-radius: var(--radius-ctl); padding: 8px 10px; background: transparent; color: var(--rail-text-2); }

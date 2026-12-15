@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from smart_cs.api.dependencies import auth_service, current_identity
 from smart_cs.db.models import User
 from smart_cs.schemas.errors import ApplicationError
-from smart_cs.services.auth import ACCESS_SECONDS, REFRESH_SECONDS
+from smart_cs.services.auth import ACCESS_SECONDS, REFRESH_SECONDS, password_min_length, registration_enabled
 
 router=APIRouter(prefix='/api/auth',tags=['身份认证'])
 REFRESH_COOKIE='smartcs_refresh'
@@ -41,6 +41,13 @@ class LoginRequest(BaseModel):
     password: str=Field(min_length=1,max_length=128)
 
 
+class RegisterRequest(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    login_name: str=Field(min_length=3,max_length=64)
+    display_name: str=Field(min_length=1,max_length=40)
+    password: str=Field(min_length=1,max_length=128)
+
+
 def origin_check(request):
     origin=request.headers.get('origin')
     # Missing Origin is allowed for non-browser clients, which still need CSRF.
@@ -59,6 +66,20 @@ def issue(response, result):
     response.set_cookie(REFRESH_COOKIE,refresh,max_age=REFRESH_SECONDS,httponly=True,secure=secure,samesite='strict',path='/api/auth')
     response.set_cookie(CSRF_COOKIE,csrf,max_age=REFRESH_SECONDS,httponly=False,secure=secure,samesite='strict',path='/')
     return {'access_token':access,'token_type':'bearer','expires_in':ACCESS_SECONDS,'user':user_view(user)}
+
+
+@router.get('/options')
+async def auth_options(response: Response):
+    response.headers['Cache-Control']='no-store'
+    return {'registration_enabled':registration_enabled(),'min_password_length':password_min_length(),'max_password_length':128}
+
+
+@router.post('/register',status_code=201)
+async def register(body: RegisterRequest, request: Request, response: Response, service=Depends(auth_service)):
+    origin_check(request)
+    user=await service.register(body.login_name,body.password,body.display_name,request.client.host if request.client else 'unknown')
+    response.headers['Cache-Control']='no-store'
+    return {'registered':True,'user':user_view(user)}
 
 
 @router.post('/login')

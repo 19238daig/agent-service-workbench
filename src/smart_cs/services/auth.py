@@ -2,11 +2,13 @@
 import asyncio
 import hashlib
 import hmac
+import os
 import re
 import secrets
 from datetime import timedelta, timezone
 from uuid import uuid4
 from sqlalchemy import select, update, case
+from sqlalchemy.exc import IntegrityError
 from smart_cs.db.models import AuthCredential, AuthSession, AuthLoginAttempt, User, utcnow
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.schemas.identity import IdentityContext
@@ -14,15 +16,33 @@ from smart_cs.schemas.identity import IdentityContext
 ACCESS_SECONDS = 900
 REFRESH_SECONDS = 604800
 PASSWORD_SLOTS = asyncio.Semaphore(2)
+PASSWORD_MIN_DEFAULT = 12
+PASSWORD_MIN_FLOOR = 6
 
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def registration_enabled():
+    return os.getenv('AUTH_REGISTRATION_ENABLED', 'false').strip().lower() == 'true'
+
+
+def password_min_length():
+    raw = os.getenv('AUTH_MIN_PASSWORD_LENGTH', str(PASSWORD_MIN_DEFAULT)).strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError('AUTH_MIN_PASSWORD_LENGTH must be an integer') from None
+    if not PASSWORD_MIN_FLOOR <= value <= 128:
+        raise ValueError(f'AUTH_MIN_PASSWORD_LENGTH must be between {PASSWORD_MIN_FLOOR} and 128')
+    return value
+
+
 def hash_password(password):
-    if not isinstance(password, str) or not 12 <= len(password) <= 128 or len(password.encode()) > 512:
-        raise ValueError('Password must contain 12–128 characters, at most 512 UTF-8 bytes')
+    minimum = password_min_length()
+    if not isinstance(password, str) or not minimum <= len(password) <= 128 or len(password.encode()) > 512:
+        raise ValueError(f'Password must contain {minimum}–128 characters, at most 512 UTF-8 bytes')
     salt = secrets.token_hex(16)
     value = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=131072, r=8, p=1, maxmem=268435456)
     return 'scrypt$131072$8$1$' + salt + '$' + value.hex()
@@ -139,6 +159,34 @@ class AuthService:
         async with self.database.sessions.begin() as session:
             await session.execute(update(AuthSession).where(AuthSession.id==identity.auth_session_id,
                 AuthSession.user_id==identity.subject_id).values(revoked_at=utcnow()))
+
+    async def register(self, login_name, password, display_name, client_ip):
+        """Self-registration creates customer accounts only; roles are never client-supplied."""
+        if not registration_enabled():
+            raise ApplicationError('REGISTRATION_DISABLED', '当前未开放自助注册，请联系管理员创建账号。', 403)
+        name = login_name.strip().lower()
+        display = display_name.strip()
+        if not re.fullmatch(r'[a-z0-9][a-z0-9._-]{2,63}', name):
+            raise ApplicationError('INVALID_LOGIN_NAME', '账号需为 3–64 位小写字母、数字或 . _ -，且以字母或数字开头。', 422)
+        if not display or len(display) > 40 or any(ord(char) < 32 for char in display):
+            raise ApplicationError('INVALID_DISPLAY_NAME', '显示名称需为 1–40 个字符。', 422)
+        await self.throttle('register:' + name, client_ip)
+        try:
+            encoded = await asyncio.to_thread(hash_password, password)
+        except ValueError:
+            raise ApplicationError('INVALID_PASSWORD', f'密码长度需为 {password_min_length()}–128 个字符。', 422) from None
+        try:
+            async with self.database.sessions.begin() as session:
+                existing = await session.scalar(select(AuthCredential.user_id).where(AuthCredential.login_name == name))
+                if existing:
+                    raise ApplicationError('ACCOUNT_EXISTS', '该账号已被注册，请直接登录或更换账号名。', 409)
+                user = User(id='account-' + uuid4().hex, display_name=display, role='customer', source='self_registered')
+                session.add(user)
+                await session.flush()
+                session.add(AuthCredential(user_id=user.id, login_name=name, password_hash=encoded))
+            return user
+        except IntegrityError:
+            raise ApplicationError('ACCOUNT_EXISTS', '该账号已被注册，请直接登录或更换账号名。', 409) from None
 
     async def provision(self, login_name, password, display_name, role='customer', user_id=None):
         if not re.fullmatch(r'[a-z0-9][a-z0-9._-]{2,63}',login_name) or role not in {'customer','support','admin'}:
