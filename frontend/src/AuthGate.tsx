@@ -21,7 +21,7 @@ export default function AuthGate() {
   useEffect(() => {
     let alive = true;
     void restoreAuthentication().then(result => { if (alive) setUser(result?.user || null); })
-      .catch(() => { if (alive) setError('暂时无法连接登录服务，请检查本地服务后重试。'); })
+      .catch(() => { if (alive) setError('暂时无法连接登录服务，请检查网络后重试。'); })
       .finally(() => { if (alive) setChecking(false); });
     void authOptions().then(value => { if (alive) setOptions(value); });
     return () => { alive = false; };
@@ -64,7 +64,7 @@ export default function AuthGate() {
   const registering = mode === 'register';
   return <main className="auth-page">
     <section className="auth-intro" aria-label="智能客服工作台">
-      <div className="auth-brand"><span><Headphones size={20} /></span><div><strong>售后协作台</strong><small>多 Agent 客服工作台</small></div><em>本地部署</em></div>
+      <div className="auth-brand"><span><Headphones size={20} /></span><div><strong>售后协作台</strong><small>多 Agent 客服工作台</small></div></div>
       <div className="auth-intro-copy">
         <span className="auth-eyebrow">智能客服 · 售后服务</span>
         <h1>政策问答、工单办理，全程可追溯</h1>
