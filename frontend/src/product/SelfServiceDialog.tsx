@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { BookOpen, X } from 'lucide-react';
+import { BookOpen, ChevronRight, FileText, ShieldCheck, X } from 'lucide-react';
 import { apiFetch } from '../auth';
+import AgentAvatar from '../ui/AgentAvatar';
 import { post, request, useCommand } from './api';
 import type { Ticket } from './types';
 import { uid } from '../workspace';
@@ -147,52 +148,101 @@ export default function SelfServiceDialog({ userId, initial, onClose, onTicket }
   const receipt = result?.receipt;
   return <dialog ref={dialog} className="self-service-dialog" aria-labelledby={title}
     onCancel={event => { event.preventDefault(); onClose(); }}>
-    <div className="self-service-content">
-      <header className="desk-card-heading">
-        <BookOpen size={20} aria-hidden="true" /><h2 id={title}>售后自助处理</h2>
-        <button type="button" className="desk-icon" aria-label="关闭自助处理" onClick={onClose}><X size={19} /></button>
+    <div className="self-service-shell">
+      <header className="self-service-topbar">
+        <div className="page-location">
+          <BookOpen size={15} aria-hidden="true" />
+          <span className="location-parent">工作区</span>
+          <ChevronRight size={14} className="location-parent" aria-hidden="true" />
+          <strong>售后自助处理</strong>
+        </div>
+        <button type="button" className="desk-secondary self-service-close" aria-label="关闭自助处理" onClick={onClose}><X size={16} aria-hidden="true" />关闭</button>
       </header>
-      {initial.ticket && <p className="desk-meta">关联工单 {initial.ticket.ticket_id}</p>}
-      {loading ? <p role="status">正在核对上次处理结果…</p> : receipt ? <>
-        <p className="desk-success" role="status">{result?.status === 'resolved' ? '已记录为自助解决。'
-          : receipt.assigned_to_staff ? '已转人工，客服可查看问题摘要和待核实事项。' : '已记录人工处理请求，等待分派客服。'}</p>
-        <div className="desk-actions">
-          <button className="desk-primary" onClick={() => onTicket(receipt.ticket_id)}>查看工单 {receipt.ticket_id}</button>
-          {!initial.ticket && <button className="desk-secondary" onClick={startOver}>处理其他问题</button>}
+      <div className="self-service-scroll">
+        <div className="self-service-page">
+          <div className="self-service-heading">
+            <div>
+              <h2 id={title}>售后自助处理</h2>
+              <p>查找商品说明书，或把需要人工核实的问题整理后转交客服。</p>
+            </div>
+            {initial.ticket && <span className="self-service-ticket">关联工单 {initial.ticket.ticket_id}</span>}
+          </div>
+          <div className="self-service-grid">
+            <section className="self-service-card">
+              {loading ? <div className="self-service-state" role="status">
+                <span className="self-service-spinner" aria-hidden="true" />
+                <div><strong>正在核对上次处理结果</strong><p>请稍候，马上就好。</p></div>
+              </div> : receipt ? <>
+                <div className="self-service-state success" role="status">
+                  <span className="self-service-state-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
+                  <div>
+                    <strong>{result?.status === 'resolved' ? '已记录为自助解决' : receipt.assigned_to_staff ? '已转人工处理' : '已记录人工处理请求'}</strong>
+                    <p>{result?.status === 'resolved' ? '系统已保存本次处理结果，可在工单中查看记录。'
+                      : receipt.assigned_to_staff ? '客服可查看问题摘要和待核实事项，请留意工单进度。'
+                      : '等待分派客服，请留意工单进度。'}</p>
+                  </div>
+                </div>
+                <div className="desk-actions self-service-actions">
+                  <button className="desk-primary" onClick={() => onTicket(receipt.ticket_id)}>查看工单 {receipt.ticket_id}</button>
+                  {!initial.ticket && <button className="desk-secondary" onClick={startOver}>处理其他问题</button>}
+                </div>
+              </> : result ? <>
+                <div className="self-service-result-head">
+                  <span className="desk-status">问题摘要</span>
+                  <p className="desk-hint self-service-issue-text">{result.request.issue}</p>
+                </div>
+                {result.manual ? <>
+                  <div className="self-service-manual">
+                    <span className="self-service-manual-icon"><FileText size={20} aria-hidden="true" /></span>
+                    <div>
+                      <h3>{result.manual.title}</h3>
+                      <p className="desk-meta">型号 {result.request.model_number} · 版本 {result.manual.version}{result.manual.publisher && ' · ' + result.manual.publisher}</p>
+                    </div>
+                  </div>
+                  <p className="desk-hint">下载后先核对型号和内容。确认问题解决后，系统会记录工单结果。</p>
+                  <button className="desk-secondary" disabled={command.busy} onClick={() => void download()}>下载说明书</button>
+                  <label className="desk-check"><input type="checkbox" checked={confirmed} disabled={!fileViewed || command.busy}
+                    onChange={e => setConfirmed(e.target.checked)} />我已核对说明书，问题已解决</label>
+                </> : <p className="self-service-note" role="status">{result.status === 'expired' ? '本次查找已过期。你可以重新查找或交给人工核实。'
+                  : result.request.kind === 'manual' ? '这次没有可用于自助处理的匹配说明书，可把已知情况交给客服。' : '这个问题需要人工核实。提交后会把情况和待核实事项一起记录到工单。'}</p>}
+                <div className="desk-actions self-service-actions">
+                  {result.manual && <button className="desk-primary" type="button" disabled={command.busy || !fileViewed || !confirmed}
+                    onClick={() => void decide('resolved')}>确认已解决</button>}
+                  <button type="button" className={result.manual ? 'desk-secondary' : 'desk-primary'} disabled={command.busy}
+                    onClick={() => void decide('handoff')}>转人工处理</button>
+                  <button type="button" className="desk-text" disabled={command.busy} onClick={startOver}>重新填写</button>
+                </div>
+              </> : <form className="self-service-form" onSubmit={event => { event.preventDefault(); void start(); }}>
+                <label className="desk-field">问题类型<select value={kind} disabled={command.busy} onChange={e => setKind(e.target.value as Kind)}>
+                  <option value="manual">查找商品说明书</option><option value="damage">商品或包裹破损</option>
+                  <option value="compensation">赔偿问题</option><option value="other">其他需要人工核实的问题</option>
+                </select></label>
+                {kind === 'manual' && <label className="desk-field">商品型号<input value={model} required maxLength={64} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}"
+                  disabled={command.busy} onChange={e => setModel(e.target.value)} /><small>填写包装或铭牌上的完整型号。</small></label>}
+                {!initial.ticket && <label className="desk-field">本人订单号（选填）<input value={order} maxLength={64} disabled={command.busy} onChange={e => setOrder(e.target.value)} /></label>}
+                <label className="desk-field">问题描述<textarea value={issue} required minLength={2} maxLength={500} rows={4}
+                  disabled={command.busy} onChange={e => setIssue(e.target.value)} /></label>
+                <button className="desk-primary self-service-submit" disabled={command.busy}>{kind === 'manual' ? '查找说明书' : '核对转人工信息'}</button>
+              </form>}
+              {command.busy && <p role="status" className="desk-meta">正在处理，请稍候…</p>}
+              {command.error && <p role="alert" className="desk-error">{command.error}</p>}
+              {command.error && previousId && <button className="desk-secondary" disabled={command.busy} onClick={() => void refresh()}>刷新处理结果</button>}
+            </section>
+            <aside className="self-service-guide" aria-label="自助处理指引">
+              <div className="self-service-guide-head">
+                <AgentAvatar size={44} />
+                <div><strong>自助处理指引</strong><span>通常 1 分钟内完成</span></div>
+              </div>
+              <ol>
+                <li><b>1</b><div><strong>选择问题类型</strong><p>说明书、破损、赔偿或其他问题。</p></div></li>
+                <li><b>2</b><div><strong>填写关键信息</strong><p>查找说明书需填写商品型号，订单号可选填。</p></div></li>
+                <li><b>3</b><div><strong>查看处理结果</strong><p>有匹配说明书可直接下载，否则转交人工核实。</p></div></li>
+              </ol>
+              <p className="self-service-guide-note"><ShieldCheck size={13} aria-hidden="true" />仅处理本人订单，处理记录会保存到工单。</p>
+            </aside>
+          </div>
         </div>
-      </> : result ? <>
-        <p className="desk-hint">{result.request.issue}</p>
-        {result.manual ? <>
-          <h3>{result.manual.title}</h3>
-          <p className="desk-meta">型号 {result.request.model_number} · 版本 {result.manual.version}{result.manual.publisher && ' · ' + result.manual.publisher}</p>
-          <p className="desk-hint">下载后先核对型号和内容。确认问题解决后，系统会记录工单结果。</p>
-          <button className="desk-secondary" disabled={command.busy} onClick={() => void download()}>下载说明书</button>
-          <label className="desk-check"><input type="checkbox" checked={confirmed} disabled={!fileViewed || command.busy}
-            onChange={e => setConfirmed(e.target.checked)} />我已核对说明书，问题已解决</label>
-        </> : <p role="status">{result.status === 'expired' ? '本次查找已过期。你可以重新查找或交给人工核实。'
-          : result.request.kind === 'manual' ? '这次没有可用于自助处理的匹配说明书，可把已知情况交给客服。' : '这个问题需要人工核实。提交后会把情况和待核实事项一起记录到工单。'}</p>}
-        <div className="desk-actions">
-          {result.manual && <button className="desk-primary" type="button" disabled={command.busy || !fileViewed || !confirmed}
-            onClick={() => void decide('resolved')}>确认已解决</button>}
-          <button type="button" className={result.manual ? 'desk-secondary' : 'desk-primary'} disabled={command.busy}
-            onClick={() => void decide('handoff')}>转人工处理</button>
-          <button type="button" className="desk-text" disabled={command.busy} onClick={startOver}>重新填写</button>
-        </div>
-      </> : <form onSubmit={event => { event.preventDefault(); void start(); }}>
-        <label className="desk-field">问题类型<select value={kind} disabled={command.busy} onChange={e => setKind(e.target.value as Kind)}>
-          <option value="manual">查找商品说明书</option><option value="damage">商品或包裹破损</option>
-          <option value="compensation">赔偿问题</option><option value="other">其他需要人工核实的问题</option>
-        </select></label>
-        {kind === 'manual' && <label className="desk-field">商品型号<input value={model} required maxLength={64} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}"
-          disabled={command.busy} onChange={e => setModel(e.target.value)} /><small>填写包装或铭牌上的完整型号。</small></label>}
-        {!initial.ticket && <label className="desk-field">本人订单号（选填）<input value={order} maxLength={64} disabled={command.busy} onChange={e => setOrder(e.target.value)} /></label>}
-        <label className="desk-field">问题描述<textarea value={issue} required minLength={2} maxLength={500} rows={3}
-          disabled={command.busy} onChange={e => setIssue(e.target.value)} /></label>
-        <button className="desk-primary" disabled={command.busy}>{kind === 'manual' ? '查找说明书' : '核对转人工信息'}</button>
-      </form>}
-      {command.busy && <p role="status" className="desk-meta">正在处理，请稍候…</p>}
-      {command.error && <p role="alert" className="desk-error">{command.error}</p>}
-      {command.error && previousId && <button className="desk-secondary" disabled={command.busy} onClick={() => void refresh()}>刷新处理结果</button>}
+      </div>
     </div>
   </dialog>;
 }

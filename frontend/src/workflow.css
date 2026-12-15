@@ -8,15 +8,8 @@
 
 /* -------------------------------------------------------------- Welcome */
 .welcome { width: 100%; max-width: var(--content-w); margin: clamp(40px, 9vh, 92px) auto 26px; padding: 0 24px; animation: fade-up .28s var(--ease) both; }
-.welcome-mark {
-  position: relative; display: grid; place-items: center;
-  width: 48px; height: 48px; border-radius: 14px;
-  background: linear-gradient(135deg, var(--accent-soft), var(--sky-soft));
-  border: 1px solid var(--accent-line); color: var(--accent);
-  box-shadow: var(--shadow-card); margin: 0 auto 16px;
-}
-.welcome-mark > span { position: absolute; width: 10px; height: 10px; background: var(--emerald); border: 2px solid var(--surface); border-radius: 50%; right: -2px; bottom: 4px; }
-.welcome-mark svg { width: 22px; height: 22px; }
+.welcome-mark { margin: 0 auto 16px; width: 48px; height: 48px; display: block; }
+.welcome-mark svg { display: block; width: 48px; height: 48px; border-radius: 14px; box-shadow: 0 4px 14px rgba(67, 83, 214, .16); }
 .welcome h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.03em; line-height: 1.35; text-align: center; color: var(--text); }
 .welcome-description { color: var(--text-2); font-size: 13.5px; line-height: 1.75; margin: 10px auto 14px; text-align: center; max-width: 35em; }
 .welcome-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 26px; }
@@ -94,8 +87,8 @@
   display: grid; place-items: center; height: 28px; width: 28px;
   border-radius: 8px; flex-shrink: 0; margin-top: 1px;
 }
-.message-assistant .message-avatar { background: linear-gradient(135deg, var(--accent-soft), var(--violet-soft)); color: var(--accent); border: 1px solid var(--accent-line); }
-.message-assistant .message-avatar svg { width: 16px; height: 16px; }
+.message-assistant .message-avatar { background: transparent; border: 0; }
+.message-assistant .message-avatar svg { width: 28px; height: 28px; border-radius: 8px; box-shadow: 0 1px 3px rgba(16, 24, 40, .08); }
 .message-user .message-avatar { background: var(--surface-3); color: var(--text-2); border: 1px solid var(--line); }
 .message-user .message-avatar svg { width: 15px; height: 15px; }
 .message-content { min-width: 0; flex: 1; }

@@ -7,6 +7,7 @@ import PerformanceDesk from './product/PerformanceDesk';
 import AdminOverview from './product/AdminOverview';
 import SelfServiceDialog, { serviceIssueFromChat, type ServiceIssue } from './product/SelfServiceDialog';
 import { useView } from './product/useView';
+import AgentAvatar from './ui/AgentAvatar';
 import type { ActionRequest } from './product/types';
 import { apiFetch, logoutAccount, isCurrentAccount, type User } from './auth';
 import { safeCitationUrl } from './workflow';
@@ -510,7 +511,7 @@ export default function App({ user }: { user: User }) {
       {connection === 'unconfigured' && <div className="notice" role="status">聊天服务需要先完成模型配置，配置就绪后即可发送消息。</div>}
       <div className="workbench"><div className="chat-column"><div className="chat-scroll" ref={logRef}>
         {!active.messages.length ? <section className="welcome">
-          <div className="welcome-mark" aria-hidden="true"><Headphones size={24} /><span /></div>
+          <div className="welcome-mark" aria-hidden="true"><AgentAvatar size={48} /></div>
           <h1 aria-label="你好，有什么可以帮你？">你好，有什么可以帮你？</h1>
           <p className="welcome-description">咨询售后政策、核验订单，或跟进你的服务工单。回复会附带可核对的知识来源，办理类操作需要你的确认。</p>
           <div className="welcome-pills" aria-hidden="true">
@@ -528,7 +529,7 @@ export default function App({ user }: { user: User }) {
           {active.hasMore && <button className="history-more" disabled={historyLoading} onClick={() => void refreshHistory(true)}>加载更早消息</button>}
           {active.expired && <div className="session-notice">{active.localOnlyHistory ? '服务器没有此旧版消息记录，当前展示浏览器保留的旧记录。继续发送将新建会话。' : active.persistence ? '此会话的流程或授权上下文已变化。历史已保留，继续发送将新建会话。' : '历史消息已保留在此浏览器。服务记录已重置，继续发送将建立新的服务会话。'}</div>}
           {active.messages.map(message => <article key={message.id} className={`message message-${message.role}`} aria-label={message.role === 'user' ? '你的消息' : '客服回复'}>
-            <div className="message-avatar" aria-hidden="true">{message.role === 'assistant' ? <Headphones size={19} /> : <UserRound size={18} />}</div>
+            <div className="message-avatar" aria-hidden="true">{message.role === 'assistant' ? <AgentAvatar size={28} /> : <UserRound size={18} />}</div>
             <div className="message-content"><div className="message-byline"><strong>{message.role === 'user' ? '你' : '智能客服'}</strong>{message.intent && <span>{intentNames[message.intent] || '客服答复'}</span>}</div>
               {message.status === 'pending' ? <PendingReply trace={message.trace} phase={message.runPhase} /> : message.status === 'error' ? <FailedReply message={message} onRetry={() => void sendMessage(message)} disabled={isPending || connection !== 'online'} />
                 : <div className={`message-text ${message.role === 'assistant' ? 'markdown-body' : ''}`}>{message.role === 'assistant' ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener">{children}</a>, img: ({ alt }) => <span>[{alt || '图片'}]</span> }}>{message.content}</ReactMarkdown> : message.content}</div>}
