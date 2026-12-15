@@ -12,13 +12,13 @@ import { apiFetch, logoutAccount, isCurrentAccount, type User } from './auth';
 import { safeCitationUrl } from './workflow';
 import { applyHistory } from './history';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, ClipboardCheck, Copy, FileText,
-  Headphones, LayoutDashboard, LogOut, Menu, MessageSquare, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X, GitBranch } from 'lucide-react';
+import { ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, CircleAlert, ClipboardCheck, Copy, FileText,
+  Headphones, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquare, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X, GitBranch } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
 import WorkflowPanel, { WorkflowOverview } from './WorkflowPanel';
-import { findRunByRequest, streamChat, subscribeRun, RunFailure, defaultNodes, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
+import { findRunByRequest, streamChat, subscribeRun, RunFailure, defaultNodes, facts, seconds, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
 
 const topics = [
   { icon: RefreshCw, title: '退货规则查询', question: '哪些商品不适用七日无理由退货？请说明资料来源。' },
@@ -27,16 +27,65 @@ const topics = [
 ];
 const intentNames: Record<string, string> = { knowledge_rag: '知识答复', ticket_handler: '工单服务', compliance_checker: '内容审查' };
 
+const pendingStepLabels: Record<string, string> = {
+  memory_recall: '读取会话记忆', intent_router: '识别问题意图', supervisor_route: '分派处理分支',
+  knowledge_rag: '检索知识并组织回答', ticket_handler: '核验订单与工单', compliance_check: '内容与合规检查',
+  synthesize: '汇总最终答复', task_planner: '规划处理任务', task_dispatch: '分派子任务',
+  action_review: '审查办理动作', approval_gate: '确认与审批检查', execute_action: '提交办理', execution_review: '核验办理结果',
+};
+
 function PendingReply({ trace, phase }: { trace?: Trace; phase?: Message['runPhase'] }) {
-  const [longWait, setLongWait] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setLongWait(true), 15000); return () => clearTimeout(timer); }, []);
-  const running = trace?.steps.find(s => s.status === 'running');
-  const label = phase === 'submitting' ? '正在提交请求…'
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => clearInterval(timer);
+  }, []);
+  const steps = trace?.steps || [];
+  const running = steps.find(step => step.status === 'running');
+  const phaseText = phase === 'submitting' ? '正在提交请求…'
     : phase === 'queued' ? '已受理，正在排队…'
     : phase === 'reconnecting' ? '正在重新连接本轮处理…'
-    : running ? `${defaultNodes.find(n => n.id === running.node)?.label || '工作流'}正在执行…`
-    : longWait ? '仍在处理你的问题，请稍候…' : '正在处理你的问题…';
-  return <div className="pending-reply" role="status"><span className="thinking-dots" aria-hidden="true"><i /><i /><i /></span><span>{label}</span></div>;
+    : '';
+  const title = phaseText || '正在思考';
+  const fallback = phase === 'queued' ? '等待可用执行槽位'
+    : phase === 'reconnecting' ? '恢复已保存的运行进度'
+    : phase === 'submitting' ? '准备问题与上下文' : '分析问题并规划处理路径';
+  const waitingTrail = steps.length > 0 && !running && trace?.status === 'running';
+  return <div className="pending-reply" role="status">
+    <div className="pending-head">
+      <span className="thinking-badge" aria-hidden="true"><span className="thinking-bars"><i /><i /><i /></span></span>
+      <span className={`thinking-title ${phaseText ? 'plain' : 'shimmer'}`}>{title}</span>
+      <span className="thinking-meta" aria-hidden="true"><i />{elapsed}s</span>
+    </div>
+    <ol className="pending-steps">
+      {!steps.length && <li className="thinking-step running">
+        <LoaderCircle size={12} className="spinning" aria-hidden="true" />
+        <span className="thinking-step-name">{fallback}</span>
+      </li>}
+      {steps.map((step, index) => {
+        const Icon = step.status === 'running' ? LoaderCircle : step.status === 'done' ? Check : CircleAlert;
+        const summary = facts(step).slice(0, 2).join(' · ');
+        const last = index === steps.length - 1;
+        return <li key={`${step.node}-${index}`} className={`thinking-step ${step.status}`}>
+          <Icon size={12} className={step.status === 'running' ? 'spinning' : undefined} aria-hidden="true" />
+          <span className="thinking-step-name">
+            {pendingStepLabels[step.node] || defaultNodes.find(node => node.id === step.node)?.label.replace(' Agent', '') || step.node}
+            {last && step.status === 'running' && summary && <small className="thinking-step-detail">{summary}</small>}
+          </span>
+          {step.duration_ms !== undefined && <span className="thinking-step-duration">{seconds(step.duration_ms)}</span>}
+        </li>;
+      })}
+      {waitingTrail && <li className="thinking-step running">
+        <LoaderCircle size={12} className="spinning" aria-hidden="true" />
+        <span className="thinking-step-name">继续整理答复…</span>
+      </li>}
+      {elapsed >= 15 && <li className="thinking-step waiting">
+        <span className="thinking-step-name">处理时间较长，仍在继续，请稍候…</span>
+      </li>}
+    </ol>
+    <div className="thinking-progress" aria-hidden="true"><i /></div>
+  </div>;
 }
 
 function FailedReply({ message, disabled, onRetry }: { message: Message; disabled: boolean; onRetry: () => void }) {

@@ -158,6 +158,82 @@
 .history-controls button, .history-more { background: none; border: 0; color: var(--accent-text); font: inherit; font-size: 12px; padding: 5px; }
 .history-controls button:hover, .history-more:hover { text-decoration: underline; }
 
+/* ------------------------------------------------------ Thinking state */
+.pending-reply {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px;
+  margin-top: 2px; padding: 12px 14px 15px; max-width: 100%;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: linear-gradient(180deg, #ffffff, #fbfcff);
+  box-shadow: var(--shadow-xs);
+  animation: fade-up .22s var(--ease) both;
+}
+.pending-head { display: flex; align-items: center; gap: 9px; min-height: 26px; }
+.thinking-badge {
+  width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+  display: grid; place-items: center; color: var(--accent);
+  background: linear-gradient(135deg, var(--accent-soft), var(--sky-soft));
+  border: 1px solid var(--accent-line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+}
+.thinking-bars { display: flex; align-items: center; gap: 2px; }
+.thinking-bars i { width: 2.5px; height: 9px; border-radius: 2px; background: currentColor; animation: think-bar 1.1s ease-in-out infinite; }
+.thinking-bars i:nth-child(2) { animation-delay: .16s; }
+.thinking-bars i:nth-child(3) { animation-delay: .32s; }
+@keyframes think-bar {
+  0%, 100% { transform: scaleY(.45); opacity: .5; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+.thinking-title { font-size: 13px; font-weight: 600; letter-spacing: -.01em; line-height: 1.4; white-space: nowrap; }
+.thinking-title.shimmer {
+  background: linear-gradient(90deg, #48536b 0%, #4353d6 34%, #7a5af8 50%, #48536b 66%, #48536b 100%);
+  background-size: 240% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  animation: thinking-shimmer 2.4s linear infinite;
+}
+.thinking-title.plain { color: var(--text); }
+@keyframes thinking-shimmer {
+  from { background-position: 130% 0; }
+  to { background-position: -130% 0; }
+}
+.thinking-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.thinking-meta i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse-dot 1.2s ease-in-out infinite; }
+@keyframes pulse-dot {
+  0%, 100% { opacity: .3; transform: scale(.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+.pending-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.thinking-step {
+  display: flex; align-items: flex-start; gap: 7px;
+  font-size: 11.5px; line-height: 1.5; color: var(--text-3);
+  animation: step-in .22s var(--ease) both;
+}
+@keyframes step-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.thinking-step > svg { margin-top: 2px; flex-shrink: 0; }
+.thinking-step.done { color: var(--text-2); }
+.thinking-step.done > svg { color: var(--emerald); }
+.thinking-step.running { color: var(--accent-text); font-weight: 500; }
+.thinking-step.running > svg { color: var(--accent); }
+.thinking-step.blocked, .thinking-step.error { color: var(--st-escalated); }
+.thinking-step.blocked > svg, .thinking-step.error > svg { color: var(--rose); }
+.thinking-step.waiting { color: var(--st-created); }
+.thinking-step-name { display: flex; flex-direction: column; min-width: 0; }
+.thinking-step-detail { display: block; margin-top: 1px; font-size: 11px; font-weight: 400; color: var(--text-3); }
+.thinking-step-duration { margin-left: auto; padding-left: 8px; font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.thinking-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--surface-3); overflow: hidden; }
+.thinking-progress i {
+  position: absolute; top: 0; bottom: 0; width: 36%; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #4353d6, #7a5af8, transparent);
+  animation: thinking-slide 1.4s ease-in-out infinite;
+}
+@keyframes thinking-slide {
+  from { left: -42%; }
+  to { left: 106%; }
+}
+
 /* ------------------------------------------------- Workflow panel (chat) */
 .workflow-docked { width: 336px; flex: 0 0 336px; border-left: 1px solid var(--line); background: var(--surface); overflow-y: auto; box-shadow: -1px 0 2px rgba(16, 24, 40, .02); }
 .workflow-panel { color: var(--text); padding: 18px 16px; }
