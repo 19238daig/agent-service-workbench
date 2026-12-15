@@ -3,6 +3,7 @@ import { BookOpen, X } from 'lucide-react';
 import { apiFetch } from '../auth';
 import { post, request, useCommand } from './api';
 import type { Ticket } from './types';
+import { uid } from '../workspace';
 
 type Kind = 'manual' | 'damage' | 'compensation' | 'other';
 export type ServiceIssue = { kind?: Kind; issue?: string; model_number?: string; order_id?: string; ticket?: Ticket; autoLookup?: boolean };
@@ -88,7 +89,7 @@ export default function SelfServiceDialog({ userId, initial, onClose, onTicket }
         order_id: initial.ticket?.order_id || order.trim() || null, ticket_id: initial.ticket?.ticket_id || null,
       };
       const serial = JSON.stringify(body);
-      if (submitted.current?.body !== serial) submitted.current = { body: serial, id: crypto.randomUUID() };
+      if (submitted.current?.body !== serial) submitted.current = { body: serial, id: uid() };
       remember(submitted.current.id);
       const value = await post<CaseResult>('/api/self-service/cases', { ...body, request_id: submitted.current.id });
       setFileViewed(false); setConfirmed(false); setResult(value);

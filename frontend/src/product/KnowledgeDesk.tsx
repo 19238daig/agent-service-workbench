@@ -4,6 +4,7 @@ import { BookOpen, ChevronRight, RefreshCw, Upload, FileText } from 'lucide-reac
 import type { User } from '../auth';
 import { post, request, useCommand, useResource } from './api';
 import { date, label, type Document, type IndexVersion, type Job } from './types';
+import { uid } from '../workspace';
 
 function DocumentPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   const source = useResource<Document>(`/api/admin/knowledge/documents/${encodeURIComponent(id)}`);const command = useCommand();
@@ -42,13 +43,13 @@ function UploadDocument({ user, onQueued }: { user: User; onQueued: (job: Job) =
       const work = { kind: 'ingest', artifact_sha256: artifact.artifact_sha256, extension: artifact.extension, publish: false,
         document: { source_key: sourceKey, title, version, publisher, license, source_url: url || null, domain, access_scope: scope,
           owner_id: scope === 'private' ? user.id : null, effective_from: effective, source_type: 'operator_document', expected_sha256: artifact.artifact_sha256 }, options: { chunker } };
-      const serial = JSON.stringify(work);if (submitted.current?.serial !== serial) submitted.current = { serial, key: crypto.randomUUID() };
+      const serial = JSON.stringify(work);if (submitted.current?.serial !== serial) submitted.current = { serial, key: uid() };
       const job = await post<Job>('/api/admin/jobs', { idempotency_key: submitted.current.key, work });onQueued(job);
     });
   }
   return <section className="desk-card upload-card"><h2>上传知识原文件</h2><p className="desk-hint">解析入库在后台运行，先保存为草稿。核对来源和切片后再发布。</p>
     <form onSubmit={e => { e.preventDefault();void upload(); }}>
-      <label className="desk-file"><Upload size={26} aria-hidden="true" /><strong>{file?.name || '选择知识文件'}</strong><span>PDF / HTML / Markdown / TXT · 最大25MiB</span><input type="file" aria-label="知识原文件" required accept=".pdf,.html,.htm,.md,.txt" disabled={command.busy} onChange={e => { const value = e.target.files?.[0];setFile(value);if (value && !title) setTitle(value.name.replace(/\.[^.]+$/, ''));if (!sourceKey) setSourceKey('operator-' + crypto.randomUUID()); }} /></label>
+      <label className="desk-file"><Upload size={26} aria-hidden="true" /><strong>{file?.name || '选择知识文件'}</strong><span>PDF / HTML / Markdown / TXT · 最大25MiB</span><input type="file" aria-label="知识原文件" required accept=".pdf,.html,.htm,.md,.txt" disabled={command.busy} onChange={e => { const value = e.target.files?.[0];setFile(value);if (value && !title) setTitle(value.name.replace(/\.[^.]+$/, ''));if (!sourceKey) setSourceKey('operator-' + uid()); }} /></label>
       <div className="desk-fields"><label className="desk-field">文档标题<input required maxLength={180} value={title} onChange={e => setTitle(e.target.value)} /></label><label className="desk-field">来源标识<input required maxLength={256} value={sourceKey} onChange={e => setSourceKey(e.target.value)} /><small>同一资料更新版本时沿用标识。公开说明书可用 manual:型号小写，例如 manual:demo-x1。</small></label>
         <label className="desk-field">版本<input required maxLength={32} value={version} onChange={e => setVersion(e.target.value)} /></label><label className="desk-field">生效日期<input required type="date" value={effective} onChange={e => setEffective(e.target.value)} /></label>
         <label className="desk-field">发布者<input required maxLength={180} value={publisher} onChange={e => setPublisher(e.target.value)} /></label><label className="desk-field">使用许可<input required maxLength={180} value={license} onChange={e => setLicense(e.target.value)} /></label>
@@ -86,7 +87,7 @@ function IndexPanel({ onQueued }: { onQueued: (job: Job) => void }) {
   const audit = useResource<{ events: { id: string; kind: string; resource_id: string; created_at: string }[] }>('/api/admin/knowledge/events');
   const command = useCommand();const [target, setTarget] = useState('');const [checked, setChecked] = useState(false);const [notice, setNotice] = useState('');const submitted = useRef<{ kind: string; key: string } | undefined>(undefined);
   async function queue(kind: 'index' | 'retrieval_evaluation') {
-    await command.run(async () => { if (submitted.current?.kind !== kind) submitted.current = { kind, key: crypto.randomUUID() };const job = await post<Job>('/api/admin/jobs', { idempotency_key: submitted.current.key, work: kind === 'index' ? { kind } : { kind, split: 'validation' } });submitted.current = undefined;onQueued(job); });
+    await command.run(async () => { if (submitted.current?.kind !== kind) submitted.current = { kind, key: uid() };const job = await post<Job>('/api/admin/jobs', { idempotency_key: submitted.current.key, work: kind === 'index' ? { kind } : { kind, split: 'validation' } });submitted.current = undefined;onQueued(job); });
   }
   async function activate() {
     if (!source.data || !target) return;
