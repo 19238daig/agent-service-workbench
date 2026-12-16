@@ -195,32 +195,22 @@ class DurableRunsTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
         await self.runs.cancel(job['run_id'], self.a)
 
     @unittest.skipUnless(os.getenv('AUTH_VERIFY_SCHEMA'), 'Requires a restricted PostgreSQL schema')
-    async def test_separate_processes_share_admission_lock(self):
+    async def test_admission_locks_are_per_user_and_preserve_quotas(self):
         worker = Path(__file__).parent / 'fixtures' / 'run_admission_worker.py'
 
-        async def race(actor_ids, max_user, max_queue, keys=None):
-            processes = []
+        async def spawn(specs, max_user, max_queue):
+            processes = [subprocess.Popen([sys.executable, str(worker), actor_id, str(max_user), str(max_queue), key],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE) for actor_id, key in specs]
             try:
-                async with self.db.sessions.begin() as session:
-                    await self.runs.lock_admission(session)
-                    for actor_id, key in zip(actor_ids, keys or [uuid4().hex for _ in actor_ids]):
-                        processes.append(subprocess.Popen([sys.executable, str(worker), actor_id, str(max_user), str(max_queue), key],
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE))
-                    for process in processes:
-                        ready = await asyncio.wait_for(asyncio.to_thread(process.stdout.readline), 25)
-                        self.assertEqual(ready.strip(), b'ready')
-                    async with asyncio.timeout(10):
-                        while await session.scalar(text('''
-                            SELECT count(*) FROM pg_locks AS waiting
-                            JOIN pg_locks AS held USING (locktype, database, classid, objid, objsubid)
-                            WHERE held.pid = pg_backend_pid() AND held.locktype = 'advisory'
-                            AND held.granted AND NOT waiting.granted
-                        ''')) < len(processes):
-                            await asyncio.sleep(.05)
+                for process in processes:
+                    ready = await asyncio.wait_for(asyncio.to_thread(process.stdout.readline), 25)
+                    self.assertEqual(ready.strip(), b'ready')
                 results = await asyncio.gather(*(asyncio.to_thread(p.communicate, timeout=25) for p in processes))
-                for process, (_, stderr) in zip(processes, results):
+                output = []
+                for process, (stdout, stderr) in zip(processes, results):
                     self.assertEqual(process.returncode, 0, stderr.decode(errors='replace')[-1500:])
-                return [json.loads(stdout) for stdout, _ in results]
+                    output.append(json.loads(stdout))
+                return output
             finally:
                 for process in processes:
                     if process.poll() is None:
@@ -231,18 +221,39 @@ class DurableRunsTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
 
         async with self.db.sessions() as session:
             baseline = await session.scalar(select(func.count()).select_from(RunControl).where(RunControl.status == 'queued'))
-        checks = [(self.a, self.a, 1, baseline + 2, 'RUN_USER_ACTIVE_LIMIT'),
-                  (self.a, self.b, 2, baseline + 1, 'RUN_QUEUE_FULL')]
-        for first, second, user_limit, queue_limit, rejected_code in checks:
-            results = await race([first.subject_id, second.subject_id], user_limit, queue_limit)
-            self.assertEqual([row['code'] for row in results if 'code' in row], [rejected_code])
-            winner = next(row for row in results if 'run_id' in row)
-            owner = first if winner['owner'] == first.subject_id else second
-            await self.runs.cancel(winner['run_id'], owner)
+        # Holding one owner's lock must not block another owner's submission.
+        other = subprocess.Popen([sys.executable, str(worker), self.b.subject_id, '2', str(baseline + 5), uuid4().hex],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            async with self.db.sessions.begin() as session:
+                await self.runs.lock_user(session, self.a.subject_id)
+                ready = await asyncio.wait_for(asyncio.to_thread(other.stdout.readline), 25)
+                self.assertEqual(ready.strip(), b'ready')
+                line = await asyncio.wait_for(asyncio.to_thread(other.stdout.readline), 25)
+                independent = json.loads(line)
+                self.assertIn('run_id', independent)
+            await self.runs.cancel(independent['run_id'], self.b)
+        finally:
+            if other.poll() is None:
+                other.kill()
+            await asyncio.to_thread(other.wait)
+            other.stdout.close()
+            other.stderr.close()
+        # Same-owner duplicate submissions stay idempotent across processes.
         key = uuid4().hex
-        first, second = await race([self.a.subject_id] * 2, 1, baseline + 1, keys=[key, key])
+        first, second = await spawn([(self.a.subject_id, key), (self.a.subject_id, key)], 2, baseline + 5)
         self.assertEqual(first['run_id'], second['run_id'])
         await self.runs.cancel(first['run_id'], self.a)
+        # Per-user active quota still holds for concurrent same-owner submissions.
+        results = await spawn([(self.a.subject_id, uuid4().hex), (self.a.subject_id, uuid4().hex)], 1, baseline + 5)
+        self.assertEqual([row['code'] for row in results if 'code' in row], ['RUN_USER_ACTIVE_LIMIT'])
+        winner = next(row for row in results if 'run_id' in row)
+        await self.runs.cancel(winner['run_id'], self.a)
+        # Global queue capacity is still enforced under the short queue-slot lock.
+        results = await spawn([(self.a.subject_id, uuid4().hex), (self.b.subject_id, uuid4().hex)], 2, baseline + 1)
+        self.assertEqual([row['code'] for row in results if 'code' in row], ['RUN_QUEUE_FULL'])
+        winner = next(row for row in results if 'run_id' in row)
+        await self.runs.cancel(winner['run_id'], self.a if winner['owner'] == self.a.subject_id else self.b)
 
     async def test_full_worker_expires_waiting_run_and_only_explicit_retry_executes_it(self):
         self.executor.concurrency = 1
@@ -434,6 +445,48 @@ class DurableRunsTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
         replay=[f async for f in self.runs.subscribe(job['run_id'],self.a,1)]
         self.assertIn('event: complete',''.join(replay));self.assertEqual(self.calls,before)
         self.assertNotIn('id: 1\n',''.join(replay))
+
+    async def test_subscription_failures_are_categorized_without_leaking_details(self):
+        job=await self.submit();await self.executor.execute(job['run_id'])
+        foreign=[frame async for frame in self.runs.subscribe(job['run_id'],self.b,0)]
+        payload=json.loads(foreign[0].split('data: ',1)[1])
+        self.assertEqual((payload['type'],payload['code'],payload['category'],payload['retryable'],payload['stage']),
+                         ('subscription_error','RUN_NOT_FOUND','not_found',False,'read'))
+        ahead=[frame async for frame in self.runs.subscribe(job['run_id'],self.a,99999)]
+        payload=json.loads(ahead[0].split('data: ',1)[1])
+        self.assertEqual((payload['code'],payload['category'],payload['retryable']),('RUN_CURSOR_AHEAD','cursor',False))
+        with patch.object(self.runs,'page',side_effect=RuntimeError('private storage detail')):
+            failed=[frame async for frame in self.runs.subscribe(job['run_id'],self.a,0)]
+        payload=json.loads(failed[0].split('data: ',1)[1])
+        self.assertEqual((payload['code'],payload['category'],payload['retryable'],payload['stage']),
+                         ('SUBSCRIPTION_FAILED','unexpected',True,'read'))
+        self.assertNotIn('private storage detail',failed[0])
+
+    async def test_idle_subscription_waits_instead_of_polling_the_database(self):
+        job=await self.submit();calls=0
+        original=self.runs.page
+        async def counted(*args,**kwargs):
+            nonlocal calls
+            calls+=1
+            return await original(*args,**kwargs)
+        self.runs.idle_poll_seconds=10.0;self.runs.heartbeat_seconds=300.0
+        with patch.object(self.runs,'page',side_effect=counted):
+            stream=self.runs.subscribe(job['run_id'],self.a,0);frame=await anext(stream)
+            self.assertIn('id: 1',frame)
+            await asyncio.sleep(.35)
+            self.assertLessEqual(calls,2)
+            await stream.aclose()
+
+    async def test_committed_events_wake_subscribers_without_waiting_for_the_poll_interval(self):
+        self.hold='compliance_check';job=await self.submit();task=await self.running(job)
+        self.runs.idle_poll_seconds=10.0;self.runs.heartbeat_seconds=300.0
+        async def collect():
+            return [frame async for frame in self.runs.subscribe(job['run_id'],self.a,0)]
+        reader=asyncio.create_task(collect())
+        await asyncio.sleep(.15)
+        self.release.set();await asyncio.wait_for(task,10)
+        frames=await asyncio.wait_for(reader,2.5)
+        self.assertIn('event: complete',''.join(frames))
 
     async def test_duplicate_executors_only_one_graph(self):
         self.hold='intent_router';job=await self.submit();task=await self.running(job)

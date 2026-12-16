@@ -34,7 +34,7 @@ test('confirmation requires checked consent and current hash; continue uses one 
   await page.route('**/api/action-requests/action-21', route => route.fulfill({ json: current }));
   await page.route('**/api/action-requests/action-21/confirm', route => { writes.push('confirm');expect(route.request().postDataJSON()).toMatchObject({ parameter_hash: action.parameter_hash, decision: 'approve' });current = { ...current, status: 'approved' };return route.fulfill({ json: current }); });
   await page.route('**/api/sessions/session-21/runs/resume', route => { writes.push('resume');expect(route.request().postDataJSON().client_request_id).toBeTruthy();return route.fulfill({ status: 202, json: { run_id: 'resumed-21', session_id: 'session-21', status: 'queued' } }); });
-  await page.route('**/api/runs/resumed-21/events', route => route.fulfill({ contentType: 'text/event-stream', body: `id: 1\ndata: ${JSON.stringify({ type: 'complete', session_id: 'session-21', response: '申请已登记。', compliance_passed: true, action_execution: { ticket_id: ticket.ticket_id } })}\n\n` }));
+  await page.route('**/api/runs/resumed-21/events', route => route.fulfill({ contentType: 'text/event-stream', body: `id: 1\ndata: ${JSON.stringify({ type: 'complete', session_id: 'session-21', response: '申请已登记。', compliance_passed: true, action_execution: { ticket_id: ticket.ticket_id, status: 'succeeded' } })}\n\n` }));
   await page.goto('/');await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();await page.getByRole('textbox', { name: '输入消息' }).fill('登记服务工单');await page.getByRole('button', { name: '发送消息' }).click();
   const card = page.getByRole('region', { name: '申请确认', exact: true });await expect(card.getByRole('button', { name: '确认申请', exact: true })).toBeDisabled();expect(writes).toEqual([]);
   await card.getByRole('checkbox').check();await card.getByRole('button', { name: '确认申请', exact: true }).click();await expect(card.getByRole('button', { name: '继续办理', exact: true })).toBeVisible();expect(writes).toEqual(['confirm']);
@@ -222,4 +222,22 @@ test('ticket labels and filter codes come from the semantic catalog', async ({ p
   expect((await filtered).method()).toBe('GET');
   await list.getByRole('button', { name: /TK-PRODUCT-21/ }).click();
   await expect(page.getByRole('region', { name: '工单详情' }).locator('.ticket-status').first()).toHaveText('等待客服处理');
+});
+
+test('an inconsistent action receipt is never reported as confirmed', async ({ page }) => {
+  await setup(page);
+  await mockAnswer(page, () => ({ response: '请核对服务申请。', session_id: 'session-21', compliance_passed: true, action_request: action }));
+  await page.route('**/api/action-requests/action-21', route => route.fulfill({ json: action }));
+  await page.route('**/api/action-requests/action-21/confirm', route => route.fulfill({ json: {
+    action_id: action.action_id, parameter_hash: action.parameter_hash, status: 'awaiting_user',
+  } }));
+  await page.goto('/');
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: '输入消息' }).fill('登记服务工单');
+  await page.getByRole('button', { name: '发送消息' }).click();
+  const card = page.getByRole('region', { name: '申请确认', exact: true });
+  await card.getByRole('checkbox').check();
+  await card.getByRole('button', { name: '确认申请', exact: true }).click();
+  await expect(card.getByRole('alert')).toContainText('服务回执与当前申请不一致');
+  await expect(card).not.toContainText('确认已记录');
 });

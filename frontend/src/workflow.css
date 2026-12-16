@@ -364,7 +364,7 @@
   .workflow-overview { padding: 10px 12px; margin-bottom: 14px; }
   .overview-path { font-size: 11px; gap: 5px; }
   .overview-branches { padding: 0 9px; }
-  .trace-link { min-height: 30px; }
+  .trace-link { min-height: 38px; padding: 8px 0; }
   .suggestions { grid-template-columns: 1fr; gap: 8px; }
   .suggestions > button { min-height: 0; padding: 11px 11px 11px 54px; }
   .suggestions > button > svg:first-child { position: absolute; top: 12px; left: 12px; width: 32px; margin: 0; }
@@ -375,9 +375,16 @@
   .composer textarea { font-size: 16px; }
   .composer-footer > span:last-child { display: none; }
   .composer-toolbar { margin-top: 3px; }
-  .send-button, .topbar .icon-button, .workflow-toggle, .connection-status { min-height: 38px; }
-  .send-button, .topbar .icon-button { width: 38px; }
+  .send-button, .topbar .icon-button, .workflow-toggle, .connection-status { min-height: 40px; }
+  .send-button, .topbar .icon-button { width: 40px; }
   .workflow-dialog { inset: auto 0 0; width: 100%; max-width: 100%; height: min(85dvh, 780px); border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   .self-service-dialog { max-height: calc(100dvh - 24px); }
+}
+@media (max-width: 800px) {
+  .copy-button { min-height: 36px; padding: 8px 6px; margin-left: 0; }
+  .source-citations button { padding: 4px 0; }
+  .desk-text { min-height: 36px; padding: 8px 8px; }
+  .recovery-notice button { min-height: 40px; }
+  .workflow-detail summary { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .node-running .agent-state svg, .spinning { animation: none; } }

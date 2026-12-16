@@ -14,7 +14,7 @@ from smart_cs.db.models import MemoryEvent, MemoryProfileVersion, MemorySummary,
 class Database:
     def __init__(self, url: str, schema: str | None = None):
         self.schema=schema
-        self.run_admission_lock = asyncio.Lock()
+        self._run_user_locks: dict[str, asyncio.Lock] = {}
         if not url.startswith(('postgresql+asyncpg://', 'sqlite+aiosqlite://')):
             raise ValueError('Use postgresql+asyncpg or the explicit SQLite test adapter')
         options = {}
@@ -32,6 +32,14 @@ class Database:
             @event.listens_for(self.engine.sync_engine, 'connect')
             def configure_sqlite(connection, _record):
                 connection.execute('PRAGMA foreign_keys=ON')
+
+    def run_user_lock(self, user_id: str) -> asyncio.Lock:
+        """In-process serialization for one owner's submissions (SQLite adapter and hot path)."""
+        lock = self._run_user_locks.get(user_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._run_user_locks[user_id] = lock
+        return lock
 
     async def initialize(self, create_schema=False):
         async with self.engine.begin() as connection:

@@ -117,3 +117,34 @@ test('customer self-registration validates confirmation and signs in', async ({ 
   await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
   expect(registered).toEqual({ login_name: 'new-user', password: '123456', display_name: '新用户' });
 });
+
+test('successful registration with failed auto-login switches to login instead of duplicate registration', async ({ page }) => {
+  await page.route('**/api/auth/refresh', route => route.fulfill({ status: 401, json: {} }));
+  await page.route('**/api/auth/options', route => route.fulfill({ json: { registration_enabled: true, min_password_length: 6, max_password_length: 128 } }));
+  let registered = 0;
+  let logins = 0;
+  await page.route('**/api/auth/register', route => { registered++; return route.fulfill({ status: 201, json: { registered: true, user: { id: 'new-user', display_name: '新用户', role: 'customer' } } }); });
+  await page.route('**/api/auth/login', route => {
+    logins++;
+    return logins === 1 ? route.fulfill({ status: 502, json: {} })
+      : route.fulfill({ json: { access_token: 'new-token', user: { id: 'new-user', display_name: '新用户', role: 'customer' } } });
+  });
+  await page.route('**/health', route => route.fulfill({ json: { chat_ready: true } }));
+  await page.route('**/api/workflow', route => route.fulfill({ json: { nodes: [] } }));
+  await page.route('**/api/sessions?*', route => route.fulfill({ json: { sessions: [] } }));
+  await page.goto('/');
+  await page.getByRole('button', { name: '没有账号？注册新账号' }).click();
+  await page.getByLabel('账号', { exact: true }).fill('new-user');
+  await page.getByLabel('显示名称', { exact: true }).fill('新用户');
+  await page.getByLabel('密码', { exact: true }).fill('123456');
+  await page.getByLabel('确认密码', { exact: true }).fill('123456');
+  await page.getByRole('button', { name: '注册并登录' }).click();
+  await expect(page.getByRole('heading', { name: '登录工作台' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('账号已创建成功，自动登录失败');
+  expect(registered).toBe(1);
+  await page.getByLabel('密码', { exact: true }).fill('123456');
+  await page.getByRole('button', { name: '登录工作台' }).click();
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
+  expect(registered).toBe(1);
+  expect(logins).toBe(2);
+});

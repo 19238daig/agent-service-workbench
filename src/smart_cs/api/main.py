@@ -42,7 +42,7 @@ from fastapi.responses import JSONResponse
 from smart_cs.services.chat import ChatService
 from smart_cs.repositories.runs import MemoryRunRepository, DatabaseRunRepository
 from smart_cs.api.observability import CorrelationMiddleware, install_error_handlers
-from smart_cs.api.security_headers import SecurityHeadersMiddleware
+from smart_cs.api.security_headers import HttpsRedirectMiddleware, SecurityHeadersMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -187,6 +187,7 @@ app.add_middleware(
 
 
 app.add_middleware(CorrelationMiddleware)
+app.add_middleware(HttpsRedirectMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 install_error_handlers(app)
 app.include_router(auth_router)

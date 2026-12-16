@@ -62,7 +62,7 @@ unset PW
 
 ### HTTPS 反向代理（Caddy，可选）
 
-应用会给所有响应加 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`、`Permissions-Policy` 和最小 CSP（`frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`），文档下载接口自己的 `Content-Security-Policy: sandbox` 不会被覆盖。`Strict-Transport-Security` 在 `AUTH_COOKIE_SECURE=true` 或 `APP_MODE=pilot` 时自动启用，也可用 `SECURITY_HSTS=true/false` 显式覆盖。
+应用会给所有响应加 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`、`Permissions-Policy` 和最小 CSP（`frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`），文档下载接口自己的 `Content-Security-Policy: sandbox` 不会被覆盖。`Strict-Transport-Security` 在 `AUTH_COOKIE_SECURE=true` 或 `APP_MODE=pilot` 时自动启用，也可用 `SECURITY_HSTS=true/false` 显式覆盖。设置 `DELIVERY_FORCE_HTTPS=true`（应用内 `FORCE_HTTPS=true`）后，除容器健康检查 `/health/live` 外的明文请求会收到 308 跳转到 `https://`；只有反向代理已正确传递 `X-Forwarded-Proto: https` 时才应开启，否则会形成重定向循环。未启用 HTTPS 的公网站点不应承载明文登录和真实账号密码。
 
 需要公网 HTTPS 时，将域名解析到 ECS，安全组放行 `80/443`（同时把 `22` 限制为管理 IP，删除无用的 `3389`），并在 `.local/delivery/environment.env` 增加：
 
@@ -70,6 +70,7 @@ unset PW
 DELIVERY_DOMAIN=support.example.com
 DELIVERY_APP_ORIGINS=https://support.example.com
 DELIVERY_AUTH_COOKIE_SECURE=true
+DELIVERY_FORCE_HTTPS=true
 DELIVERY_APP_MODE=pilot
 ```
 
@@ -91,7 +92,7 @@ curl -sSI https://support.example.com/ | grep -iE 'strict-transport|content-secu
 curl -sS -o /dev/null -w '%{http_code}\n' http://support.example.com/
 ```
 
-第二条应返回 308/301 跳转。切到 `pilot` 前确认账号已创建，`DELIVERY_APP_ORIGINS` 与实际访问来源完全一致；`pilot` 会要求 Secure Cookie 并关闭 `/docs`、`/openapi.json` 与演示信息接口。`DELIVERY_FORWARDED_ALLOW_IPS` 需要按 Caddy 容器的实际地址或 Docker 网段配置，确保登录限流看到真实客户端地址。
+第二条应返回 308/301 跳转。切到 `pilot` 前确认账号已创建，`DELIVERY_APP_ORIGINS` 与实际访问来源完全一致；`pilot` 会要求 Secure Cookie 并关闭 `/docs`、`/openapi.json` 与演示信息接口。`compose.https.yml` 会为 app 打开 `FORCE_HTTPS=true` 并默认把 `FORWARDED_ALLOW_IPS` 设为 `*`（因为 app 只绑定回环地址，只接受同项目 Caddy 容器转发）；如代理在宿主机或其它网络，请设置 `DELIVERY_FORWARDED_ALLOW_IPS` 为实际代理地址并核对登录限流看到真实客户端地址。
 
 放量前用实际 HTTPS 域名完成登录、投诉登记、确认和重查历史，验证模型供应商、SSE、反向代理限流、备份恢复及资源余量。将合成订单与评测数据留在演练环境。上线前需独立核对真实政策、资料授权、人工客服接手和数据保留规则；当前工单只登记申请，不接通实际支付。知识库需要授权语料和兼容的嵌入、重排、索引。需要从界面后台入库时，再部署并验证独立任务 Redis、Worker 和 dispatcher。
 

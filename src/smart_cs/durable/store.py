@@ -1,8 +1,10 @@
 """Owner-scoped public events, monotonically numbered inside SQL transactions."""
+import asyncio
 import json
 from datetime import timezone
 from uuid import uuid4
-from sqlalchemy import select,func,text,update
+from sqlalchemy import event, select,func,text,update
+from sqlalchemy.orm import Session
 from smart_cs.db.models import RunControl,RunEvent,ChatTurn,ChatSession,User,AuthCredential,AuthSession,ExecutionRun,ModelCallRecord,ActionRequest,utcnow
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.durable.context import run_attempt
@@ -15,6 +17,41 @@ MESSAGES={'RUN_CANCELLED':'已停止后续处理；已提交的业务结果仍�
     'EXECUTION_INTERRUPTED':'执行进程已中断，请查看已有结果后显式恢复；重连不会自动重做。',
     'RUN_AUTHORIZATION_CHANGED':'运行授权已变化，已停止后续处理。',
     'RUN_TIME_LIMIT':'本轮达到运行时限，请核实已有结果后再决定是否恢复。'}
+
+# Local, same-process wake-up for SSE subscribers. Cross-process subscribers
+# still fall back to a bounded database poll in RunService.subscribe.
+_RUN_WAITERS={}
+
+
+def signal_run(run_id):
+    for waiter in tuple(_RUN_WAITERS.get(run_id, ())):
+        waiter.set()
+
+
+async def wait_for_run(run_id, timeout):
+    waiter=asyncio.Event()
+    waiters=_RUN_WAITERS.setdefault(run_id,set())
+    waiters.add(waiter)
+    try:
+        try:
+            await asyncio.wait_for(waiter.wait(), timeout)
+        except asyncio.TimeoutError:
+            pass
+    finally:
+        waiters.discard(waiter)
+        if not waiters:
+            _RUN_WAITERS.pop(run_id,None)
+
+
+@event.listens_for(Session,'after_commit')
+def _notify_committed_run(session):
+    for run_id in session.info.pop('_notify_run_ids',()):
+        signal_run(run_id)
+
+
+@event.listens_for(Session,'after_rollback')
+def _clear_rolled_back_run(session):
+    session.info.pop('_notify_run_ids',None)
 
 def fail(code,message='运行不可用。',status=409):return ApplicationError(code,message,status)
 
@@ -76,6 +113,10 @@ async def append(session,control,payload):
     sequence=next_value-1
     session.add(RunEvent(run_id=control.run_id,sequence=sequence,event_type=safe['type'],payload=safe))
     control.next_event_sequence=next_value
+    sync=getattr(session,'sync_session',session)
+    info=getattr(sync,'info',None)
+    if info is not None:
+        info.setdefault('_notify_run_ids',set()).add(control.run_id)
     return sequence
 
 async def check_attempt(session,identity=None,*,allow_cancel=False):

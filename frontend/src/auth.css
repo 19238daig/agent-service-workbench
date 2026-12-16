@@ -117,5 +117,6 @@
   .auth-form { padding: 24px 20px 22px; }
   .auth-form input { font-size: 16px; height: 46px; }
   .auth-submit { height: 46px; }
+  .auth-form .auth-switch { min-height: 40px; padding: 10px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .auth-copy, .auth-preview, .auth-form-panel { animation: none; } }

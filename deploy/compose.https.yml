@@ -1,5 +1,9 @@
 name: smart-cs-delivery
 services:
+  app:
+    environment:
+      FORCE_HTTPS: 'true'
+      FORWARDED_ALLOW_IPS: ${DELIVERY_FORWARDED_ALLOW_IPS:-*}
   caddy:
     image: caddy:2.10-alpine
     environment:

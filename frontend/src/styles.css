@@ -254,6 +254,15 @@ time { font-variant-numeric: tabular-nums; }
   .page-location { gap: 5px; }
   .location-parent { display: none; }
   .conversation-actions { opacity: 1; }
+  .icon-button, .conversation-actions .icon-button { width: 36px; height: 36px; min-width: 36px; }
+  .conversation-select { padding-top: 9px; padding-bottom: 9px; }
+  .new-conversation { height: 42px; }
+  .search-box { height: 38px; }
+  .history-controls button, .history-more { min-height: 38px; padding: 8px 6px; }
+  .sidebar-footer > a { min-height: 40px; }
+  .account-logout { width: 36px; height: 36px; }
+  .dialog-actions button { min-height: 40px; padding: 8px 14px; }
+  .mobile-menu { width: 40px; height: 40px; }
 }
 @media (max-width: 540px) {
   .topbar { padding: 0 12px; gap: 6px; }

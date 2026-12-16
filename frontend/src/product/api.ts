@@ -11,6 +11,7 @@ export async function request<T>(url: string, init: RequestInit = {}): Promise<T
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new DeskError(body?.error?.message || body?.detail || '操作未完成，请刷新后重试。', body?.error?.code || 'REQUEST_FAILED', response.status);
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new DeskError('服务返回内容异常，请刷新后核实结果。', 'INVALID_RESPONSE', response.status);
   return body as T;
 }
 export const post = <T,>(url: string, body: object) => request<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

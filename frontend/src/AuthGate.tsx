@@ -49,10 +49,18 @@ export default function AuthGate() {
       setBusy(true);
       try {
         await registerAccount(name.trim(), password, displayName.trim());
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : '注册未完成，请重试。');
+        setBusy(false);
+        return;
+      }
+      try {
         setUser(await loginAccount(name.trim(), password));
         setPassword(''); setConfirmPassword('');
-      } catch (failure) { setError(failure instanceof Error ? failure.message : '注册未完成，请重试。'); }
-      finally { setBusy(false); }
+      } catch {
+        setMode('login'); setPassword(''); setConfirmPassword('');
+        setError('账号已创建成功，自动登录失败，请使用刚设置的密码登录。');
+      } finally { setBusy(false); }
       return;
     }
     setBusy(true); setError('');

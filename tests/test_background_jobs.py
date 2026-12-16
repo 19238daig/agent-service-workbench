@@ -58,6 +58,25 @@ class BackgroundJobsTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
         files.input(data['artifact_sha256'],'.html').write_bytes(b'changed')
         with self.assertRaises(ApplicationError):files.verify(data['artifact_sha256'],'.html')
         with self.assertRaises(ApplicationError):files.input('../escape','.html')
+    async def test_streamed_artifact_receive_validates_without_buffering(self):
+        import smart_cs.background.files as files_module
+        files=JobFiles(Path(self.temp.name))
+        async def chunks():
+            yield b'<html>';yield b' streamed </html>'
+        data=await files.receive(chunks(),'.html')
+        self.assertEqual(data['bytes'],23)
+        self.assertEqual(files.verify(data['artifact_sha256'],'.html').read_bytes(),b'<html> streamed </html>')
+        async def empty():
+            if False:yield b''
+        with self.assertRaises(ApplicationError):await files.receive(empty(),'.html')
+        async def text():
+            yield b'x'
+        with self.assertRaises(ApplicationError):await files.receive(text(),'.exe')
+        with patch.object(files_module,'MAX_BYTES',10):
+            async def too_big():
+                yield b'123456';yield b'78901'
+            with self.assertRaises(ApplicationError):await files.receive(too_big(),'.html')
+        self.assertFalse(any((Path(self.temp.name)/'.local/background-jobs/staging').iterdir()))
     async def test_real_worker_duplicate_delivery_once(self):
         self.postgres();job=await self.new();entered=asyncio.Event();release=asyncio.Event();calls=[]
         async def handler(ctx,db):

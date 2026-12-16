@@ -515,3 +515,15 @@
   .self-service-close { padding: 5px 8px; }
   .self-service-form input, .self-service-form select, .self-service-form textarea { font-size: 16px; }
 }
+@media (max-width: 800px) {
+  .desk-primary, .desk-secondary { min-height: 40px; padding: 8px 13px; }
+  .desk-icon { min-width: 40px; min-height: 40px; }
+  .desk-tabs button, .console-tabs button, .ticket-filters button { min-height: 38px; padding: 7px 12px; }
+  .panel-link { min-height: 36px; padding: 8px 0; }
+  .desk-pages button { min-height: 38px; padding: 8px 12px; }
+  .topbar-refresh, .self-service-close { min-height: 40px; padding: 8px 12px; }
+  .ticket-back { min-height: 38px; }
+  .desk-field input, .desk-field select, .desk-field textarea, .desk-toolbar select { min-height: 42px; font-size: 16px; }
+  .desk-check input { width: 18px; height: 18px; }
+  .desk-file input { min-height: 38px; }
+}

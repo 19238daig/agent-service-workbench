@@ -1,9 +1,8 @@
 """Administrator-only job submission, persistent status/events and cancellation."""
-import asyncio
 from pathlib import Path
 from fastapi import APIRouter,Depends,Request,Query
 from smart_cs.api.dependencies import administrator
-from smart_cs.background.files import JobFiles,MAX_BYTES
+from smart_cs.background.files import JobFiles
 from smart_cs.background.service import JobService
 from smart_cs.schemas.jobs import JobRequest,JobRetry
 from smart_cs.schemas.errors import ApplicationError
@@ -17,13 +16,9 @@ def service(request):
 @router.post('/job-artifacts',status_code=201,openapi_extra={'requestBody':{'required':True,'content':{'application/octet-stream':{'schema':{'type':'string','format':'binary'}}}}})
 async def upload(request:Request,filename:str=Query(min_length=1,max_length=180),identity=Depends(administrator)):
     # Raw file body; no multipart parser, remote URL, arbitrary server path or parsing in API.
-    extension=Path(filename).suffix.lower();chunks=[];size=0
-    async for chunk in request.stream():
-        size+=len(chunk)
-        if size>MAX_BYTES:raise ApplicationError('JOB_FILE_TOO_LARGE','文件超过25MiB。',413)
-        chunks.append(chunk)
+    extension=Path(filename).suffix.lower()
     service(request)
-    return await asyncio.to_thread(JobFiles().store,b''.join(chunks),extension)
+    return await JobFiles().receive(request.stream(),extension)
 
 @router.post('/jobs',status_code=202)
 async def submit(body:JobRequest,request:Request,identity=Depends(administrator)):return await service(request).submit(identity,body)

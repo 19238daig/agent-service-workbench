@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { BookOpen, ChevronRight, FileText, ShieldCheck, X } from 'lucide-react';
 import { apiFetch } from '../auth';
 import AgentAvatar from '../ui/AgentAvatar';
-import { post, request, useCommand } from './api';
+import { DeskError, post, request, useCommand } from './api';
 import type { Ticket } from './types';
 import { uid } from '../workspace';
 
@@ -51,6 +51,11 @@ export default function SelfServiceDialog({ userId, initial, onClose, onTicket }
   const [confirmed, setConfirmed] = useState(false);
   const command = useCommand();
   const storageKey = 'smartcs.self-service:' + userId + ':' + (initial.ticket?.ticket_id || 'new');
+  function validResult(value: CaseResult | null | undefined): value is CaseResult {
+    return !!value && typeof value === 'object' && typeof value.id === 'string' && typeof value.status === 'string'
+      && !!value.request && typeof value.request.issue === 'string'
+      && (value.receipt === undefined || value.receipt === null || (!!value.receipt && typeof value.receipt.ticket_id === 'string'));
+  }
   const [loading, setLoading] = useState(!initial.issue);
   const [previousId, setPreviousId] = useState('');
   const automaticLookupStarted = useRef(false);
@@ -69,7 +74,7 @@ export default function SelfServiceDialog({ userId, initial, onClose, onTicket }
     if (!id) { setLoading(false); return; }
     setPreviousId(id);
     void request<CaseResult>('/api/self-service/cases/' + encodeURIComponent(id), { signal: controller.signal })
-      .then(value => { if (!controller.signal.aborted) setResult(value); })
+      .then(value => { if (!controller.signal.aborted && validResult(value)) setResult(value); })
       .catch(() => { if (!controller.signal.aborted) command.setError('暂时无法读取上次结果，可刷新核对或重新开始。'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -93,6 +98,7 @@ export default function SelfServiceDialog({ userId, initial, onClose, onTicket }
       if (submitted.current?.body !== serial) submitted.current = { body: serial, id: uid() };
       remember(submitted.current.id);
       const value = await post<CaseResult>('/api/self-service/cases', { ...body, request_id: submitted.current.id });
+      if (!validResult(value)) throw new DeskError('服务回执异常，处理结果未确认，请刷新后核实。', 'INVALID_RECEIPT');
       setFileViewed(false); setConfirmed(false); setResult(value);
     });
   }
@@ -107,13 +113,18 @@ export default function SelfServiceDialog({ userId, initial, onClose, onTicket }
     if (!result) return;
     await command.run(async () => {
       const value = await post<CaseResult>('/api/self-service/cases/' + result.id + '/decision', { decision });
+      if (!validResult(value) || !value.receipt) throw new DeskError('服务回执异常，办理结果未确认，请刷新后核实。', 'INVALID_RECEIPT');
       setResult(value);
     });
   }
 
   async function refresh() {
     const id = result?.id || previousId;
-    if (id) await command.run(async () => setResult(await request<CaseResult>('/api/self-service/cases/' + encodeURIComponent(id))));
+    if (id) await command.run(async () => {
+      const value = await request<CaseResult>('/api/self-service/cases/' + encodeURIComponent(id));
+      if (!validResult(value)) throw new DeskError('服务回执异常，处理结果未确认，请刷新后核实。', 'INVALID_RECEIPT');
+      setResult(value);
+    });
   }
 
   async function download() {

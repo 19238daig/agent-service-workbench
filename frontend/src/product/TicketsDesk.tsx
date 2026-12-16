@@ -3,7 +3,7 @@ import {
   ArrowLeft, ArrowRight, ArrowUpRight, CircleCheck, CircleHelp, CircleMinus,
   ClipboardCheck, ClipboardList, Clock3, Hourglass, RefreshCw,
 } from 'lucide-react';
-import { post, useCommand, useResource } from './api';
+import { DeskError, post, useCommand, useResource } from './api';
 import { date, label, type ActionRequest, type Ticket, type TicketEvent } from './types';
 import ActionCard from './ActionCard';
 
@@ -74,11 +74,14 @@ function TicketDetail({ id, statusLabel, onDraft, onChanged, onSelfService, onBa
     if (!ticket || !staff.data || selectedAssignee === currentAssignee || !assignmentReason.trim()) return;
     setNotice('');
     await command.run(async () => {
-      await post(url + '/assignment', {
+      const response = await post<{ ticket: Ticket }>(url + '/assignment', {
         assignee_id: selectedAssignee || null,
         expected_version: ticket.version,
         reason: assignmentReason.trim(),
       });
+      const updated = response?.ticket;
+      if (!updated || updated.ticket_id !== id || updated.version <= ticket.version || (updated.assignee_id || '') !== (selectedAssignee || ''))
+        throw new DeskError('服务回执与当前工单不一致，分派结果未确认，请刷新后核实。', 'INVALID_RECEIPT');
       setAssignee(undefined);
       setAssignmentReason('');
       setNotice('分派已更新。');
@@ -94,11 +97,14 @@ function TicketDetail({ id, statusLabel, onDraft, onChanged, onSelfService, onBa
       return;
     }
     await command.run(async () => {
-      await post(url + '/transitions', {
+      const response = await post<{ ticket: Ticket }>(url + '/transitions', {
         target_status: activeTarget,
         expected_version: ticket.version,
         reason: transitionReason.trim(),
       });
+      const updated = response?.ticket;
+      if (!updated || updated.ticket_id !== id || updated.version <= ticket.version || updated.status !== activeTarget)
+        throw new DeskError('服务回执与当前工单不一致，状态变更未确认，请刷新后核实。', 'INVALID_RECEIPT');
       setTarget('');
       setTransitionReason('');
       setNotice('工单状态已更新。');

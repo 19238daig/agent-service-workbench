@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { apiFetch } from '../auth';
 import { BookOpen, ChevronRight, RefreshCw, Upload, FileText } from 'lucide-react';
 import type { User } from '../auth';
-import { post, request, useCommand, useResource } from './api';
+import { DeskError, post, request, useCommand, useResource } from './api';
 import { date, label, type Document, type IndexVersion, type Job } from './types';
 import { uid } from '../workspace';
 
@@ -11,7 +11,12 @@ function DocumentPanel({ id, onChanged }: { id: string; onChanged: () => void })
   const [checked, setChecked] = useState(false);const [notice, setNotice] = useState('');const doc = source.data;
   async function change(kind: 'publish' | 'withdraw') {
     if (!doc) return;
-    await command.run(async () => { await post(`/api/admin/knowledge/documents/${encodeURIComponent(id)}/${kind}`, { content_hash: doc.content_hash, version: doc.version });setNotice(kind === 'publish' ? '文档已发布。构建并校验索引后，可启用新版本。' : '文档已撤回，后续检索会排除此版本。');onChanged(); });setChecked(false);source.refresh();
+    await command.run(async () => {
+      const result = await post<{ document?: { status?: string } }>(`/api/admin/knowledge/documents/${encodeURIComponent(id)}/${kind}`, { content_hash: doc.content_hash, version: doc.version });
+      const expected = kind === 'publish' ? 'published' : 'withdrawn';
+      if (!result?.document || result.document.status !== expected) throw new DeskError('服务回执异常，文档状态未确认，请刷新后核实。', 'INVALID_RECEIPT');
+      setNotice(kind === 'publish' ? '文档已发布。构建并校验索引后，可启用新版本。' : '文档已撤回，后续检索会排除此版本。');onChanged();
+    });setChecked(false);source.refresh();
   }
   async function openFile() {
     await command.run(async () => {
@@ -44,7 +49,9 @@ function UploadDocument({ user, onQueued }: { user: User; onQueued: (job: Job) =
         document: { source_key: sourceKey, title, version, publisher, license, source_url: url || null, domain, access_scope: scope,
           owner_id: scope === 'private' ? user.id : null, effective_from: effective, source_type: 'operator_document', expected_sha256: artifact.artifact_sha256 }, options: { chunker } };
       const serial = JSON.stringify(work);if (submitted.current?.serial !== serial) submitted.current = { serial, key: uid() };
-      const job = await post<Job>('/api/admin/jobs', { idempotency_key: submitted.current.key, work });onQueued(job);
+      const job = await post<Job>('/api/admin/jobs', { idempotency_key: submitted.current.key, work });
+      if (!job?.id || !job.kind || !job.status) throw new DeskError('服务回执异常，任务未确认入队，请刷新后台任务核实。', 'INVALID_RECEIPT');
+      onQueued(job);
     });
   }
   return <section className="desk-card upload-card"><h2>上传知识原文件</h2><p className="desk-hint">解析入库在后台运行，先保存为草稿。核对来源和切片后再发布。</p>
@@ -87,11 +94,11 @@ function IndexPanel({ onQueued }: { onQueued: (job: Job) => void }) {
   const audit = useResource<{ events: { id: string; kind: string; resource_id: string; created_at: string }[] }>('/api/admin/knowledge/events');
   const command = useCommand();const [target, setTarget] = useState('');const [checked, setChecked] = useState(false);const [notice, setNotice] = useState('');const submitted = useRef<{ kind: string; key: string } | undefined>(undefined);
   async function queue(kind: 'index' | 'retrieval_evaluation') {
-    await command.run(async () => { if (submitted.current?.kind !== kind) submitted.current = { kind, key: uid() };const job = await post<Job>('/api/admin/jobs', { idempotency_key: submitted.current.key, work: kind === 'index' ? { kind } : { kind, split: 'validation' } });submitted.current = undefined;onQueued(job); });
+    await command.run(async () => { if (submitted.current?.kind !== kind) submitted.current = { kind, key: uid() };const job = await post<Job>('/api/admin/jobs', { idempotency_key: submitted.current.key, work: kind === 'index' ? { kind } : { kind, split: 'validation' } });if (!job?.id || !job.kind || !job.status) throw new DeskError('服务回执异常，任务未确认入队，请刷新后台任务核实。', 'INVALID_RECEIPT');submitted.current = undefined;onQueued(job); });
   }
   async function activate() {
     if (!source.data || !target) return;
-    await command.run(async () => { await post(`/api/admin/knowledge/indexes/${encodeURIComponent(target)}/activate`, { expected_active_index_id: source.data!.active_index_id });setNotice('新索引已启用，原版本保留。'); });setChecked(false);source.refresh();audit.refresh();
+    await command.run(async () => { const result = await post<{ index_id?: string; active?: boolean }>(`/api/admin/knowledge/indexes/${encodeURIComponent(target)}/activate`, { expected_active_index_id: source.data!.active_index_id });if (result?.index_id !== target || result.active !== true) throw new DeskError('服务回执异常，索引切换未确认，请刷新后核实。', 'INVALID_RECEIPT');setNotice('新索引已启用，原版本保留。'); });setChecked(false);source.refresh();audit.refresh();
   }
   return <><section className="desk-card"><header className="desk-card-heading"><h2>向量索引版本</h2><button className="desk-icon" onClick={source.refresh} aria-label="刷新索引版本"><RefreshCw size={16} /></button></header>
     <p className="desk-hint">构建完成后先保留为待校验版本。启用前会核对实际模型、文档范围和向量完整性。</p><div className="desk-actions"><button className="desk-primary" disabled={command.busy} onClick={() => void queue('index')}>后台构建新索引</button><button className="desk-secondary" disabled={command.busy} onClick={() => void queue('retrieval_evaluation')}>运行开发检索评测</button></div>
