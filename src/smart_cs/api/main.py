@@ -31,7 +31,7 @@ from smart_cs.tools.business import tool_catalog,READ_TOOLS
 from smart_cs.semantic.catalog import describe_operations, enabled as semantic_enabled
 from smart_cs.semantic.contracts import SEMANTIC_VERSION, SemanticCatalog
 from smart_cs.db.models import ChatSession
-from smart_cs.schemas.chat import ChatRequest, ChatResponse, ResumeRequest
+from smart_cs.schemas.chat import ChatRequest, ChatResponse, ResumeRequest, SessionRenameRequest
 from smart_cs.schemas.errors import ApplicationError, ErrorResponse
 from smart_cs.observability.tools import observe_read
 from smart_cs.schemas.observability import RunRecord
@@ -524,6 +524,21 @@ async def list_sessions(identity=Depends(current_identity),limit:int=Query(defau
 async def session_detail(session_id:str,identity=Depends(current_identity)):
     require_local_database()
     return await chat_service(graph).conversations.detail(session_id,identity)
+
+
+@app.patch('/api/sessions/{session_id}')
+async def rename_chat_session(session_id:str,body:SessionRenameRequest,identity=Depends(current_identity)):
+    from smart_cs.services.sessions import rename_session
+    db=require_local_database()
+    return {'session':await rename_session(db,session_id,body.title,identity)}
+
+
+@app.delete('/api/sessions/{session_id}',status_code=204)
+async def delete_chat_session(session_id:str,identity=Depends(current_identity)):
+    from smart_cs.services.sessions import archive_session
+    db=require_local_database()
+    await archive_session(db,session_id,identity)
+    return Response(status_code=204)
 
 
 @app.get('/api/tools')

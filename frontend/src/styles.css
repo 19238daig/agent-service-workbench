@@ -130,10 +130,12 @@ time { font-variant-numeric: tabular-nums; }
 .pending-indicator { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; animation: fade-in 1s ease-in-out infinite alternate; }
 .icon-button { border: 0; background: transparent; display: grid; place-items: center; height: 28px; width: 28px; padding: 0; border-radius: 7px; color: var(--rail-text-2); }
 .icon-button:hover { color: var(--rail-text); background: var(--rail-hover); }
-.delete-conversation { flex-shrink: 0; width: 24px; height: 24px; margin-right: 3px; opacity: 0; }
-.conversation-item:hover .delete-conversation, .conversation-item:focus-within .delete-conversation { opacity: 1; }
-.delete-conversation:disabled { opacity: .25; }
-.delete-conversation:hover { background: var(--rose-soft); color: var(--st-escalated); }
+.conversation-actions { display: flex; align-items: center; gap: 1px; padding-right: 3px; flex-shrink: 0; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.conversation-item:hover .conversation-actions, .conversation-item:focus-within .conversation-actions, .conversation-item.is-active .conversation-actions { opacity: 1; }
+.edit-conversation, .delete-conversation { flex-shrink: 0; width: 24px; height: 24px; margin: 0; opacity: 1; }
+.edit-conversation:disabled, .delete-conversation:disabled { opacity: .25; }
+.edit-conversation:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-text); }
+.delete-conversation:hover:not(:disabled) { background: var(--rose-soft); color: var(--st-escalated); }
 .no-results { color: var(--text-3); text-align: center; font-size: 12px; padding: 16px 0; }
 .history-controls { display: flex; gap: 10px; padding: 6px 9px 0; }
 .history-controls button, .history-more { background: none; border: 0; color: var(--accent-text); font-size: 11.5px; padding: 4px 0; }
@@ -217,6 +219,15 @@ time { font-variant-numeric: tabular-nums; }
 .dialog-actions button:hover { background: var(--hover); }
 .dialog-actions .danger-button { color: #fff; background: var(--rose); border-color: var(--rose); }
 .dialog-actions .danger-button:hover { background: #dc3a30; }
+.dialog-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.delete-error { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--error-text); background: var(--error-bg); border: 1px solid var(--error-line); border-radius: 6px; padding: 8px 10px; }
+.rename-dialog .dialog-icon { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+.rename-dialog form { display: flex; flex-direction: column; }
+.rename-label { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 10px 0 6px; }
+.rename-input { width: 100%; height: 38px; border: 1px solid var(--line-strong); border-radius: var(--radius-ctl); padding: 8px 10px; background: var(--surface); color: var(--text); font-size: 13px; box-sizing: border-box; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.rename-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.rename-dialog .rename-save { background: var(--accent); color: #fff; border-color: var(--accent); }
+.rename-dialog .rename-save:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 
 /* ------------------------------------------------------- Shared micro UI */
 .desk-text { border: 0; background: transparent; color: var(--accent-text); font-size: 12px; min-height: 28px; padding: 5px 7px; border-radius: 6px; }
@@ -242,7 +253,7 @@ time { font-variant-numeric: tabular-nums; }
   .topbar { height: 52px; padding: 0 14px; }
   .page-location { gap: 5px; }
   .location-parent { display: none; }
-  .delete-conversation { opacity: 1; }
+  .conversation-actions { opacity: 1; }
 }
 @media (max-width: 540px) {
   .topbar { padding: 0 12px; gap: 6px; }

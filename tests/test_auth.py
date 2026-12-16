@@ -110,6 +110,26 @@ class AuthTests(unittest.TestCase):
         self.assertIn('HttpOnly',refresh_cookie);self.assertIn('SameSite=strict',refresh_cookie);self.assertIn('Path=/api/auth',refresh_cookie)
         self.assertEqual(response.headers['cache-control'],'no-store')
 
+    def test_session_rename_and_archive_are_owner_scoped(self):
+        alice=self.login('alice');bob=self.login('bob')
+        async def create(db):
+            async with db.sessions.begin() as session:
+                session.add(ChatSession(id='sess-alice',user_id='alice',title='旧标题',status='active'))
+                session.add(ChatSession(id='sess-bob',user_id='bob',title='别人的会话',status='active'))
+        self.execute(create)
+        self.assertEqual(self.client.patch('/api/sessions/sess-alice',json={'title':'新标题'}).status_code,401)
+        self.assertEqual(self.client.patch('/api/sessions/sess-alice',headers=bob,json={'title':'劫持'}).status_code,404)
+        self.assertEqual(self.client.delete('/api/sessions/sess-alice',headers=bob).status_code,404)
+        for body in [{'title':''},{'title':'   '},{'title':'x'*61},{'title':'改名','extra':1}]:
+            self.assertEqual(self.client.patch('/api/sessions/sess-alice',headers=alice,json=body).status_code,422,body)
+        renamed=self.client.patch('/api/sessions/sess-alice',headers=alice,json={'title':'  新的标题  '})
+        self.assertEqual(renamed.status_code,200,renamed.text)
+        self.assertEqual(renamed.json()['session']['title'],'新的标题')
+        self.assertEqual(self.client.delete('/api/sessions/sess-alice',headers=alice).status_code,204)
+        listed=self.client.get('/api/sessions',headers=alice).json()['sessions']
+        self.assertEqual([(row['id'],row['title'],row['status']) for row in listed],[('sess-alice','新的标题','archived')])
+        self.assertEqual(self.client.patch('/api/sessions/sess-alice',headers=alice,json={'title':'再改'}).status_code,409)
+
     def test_self_registration_is_disabled_by_default_and_creates_customer_only(self):
         options=self.client.get('/api/auth/options')
         self.assertEqual(options.status_code,200);self.assertFalse(options.json()['registration_enabled'])

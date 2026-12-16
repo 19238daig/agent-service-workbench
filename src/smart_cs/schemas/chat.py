@@ -47,3 +47,8 @@ class ChatResponse(BaseModel):
 class ResumeRequest(BaseModel):
     model_config=ConfigDict(extra='forbid')
     client_request_id: str|None=Field(default=None,min_length=16,max_length=100,pattern=r'^[A-Za-z0-9_.:-]+$')
+
+
+class SessionRenameRequest(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    title: str=Field(min_length=1,max_length=60)

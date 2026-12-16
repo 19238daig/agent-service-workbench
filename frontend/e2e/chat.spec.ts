@@ -42,6 +42,8 @@ test('send, follow up in the same session, render safely, and restore after relo
 
 test('an error can be retried without duplicating the user turn, and conversations can be deleted', async ({ page }) => {
   await health(page);
+  await page.route('**/api/sessions/retry-session', route => route.request().method() === 'DELETE'
+    ? route.fulfill({ status: 204 }) : route.fulfill({ status: 404, json: {} }));
   let attempts = 0;
   await mockAnswer(page, () => {
     attempts++;
@@ -135,4 +137,42 @@ test('customer chat hides internal orchestration panel and model details', async
   await expect(page.getByRole('region', { name: 'Agent 协作过程' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '协作过程', exact: true })).toHaveCount(0);
   await expect(page.getByText('router-model')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /接口文档/ })).toHaveCount(0);
+});
+
+test('conversation titles can be edited and deleting archives the server session', async ({ page }) => {
+  await health(page);
+  let currentTitle = '请帮我申请退款';
+  let archived = false;
+  const patches: unknown[] = [];
+  let deletes = 0;
+  await page.unroute('**/api/sessions?*');
+  await page.route('**/api/sessions?*', route => route.fulfill({ json: { sessions: archived ? [] : [
+    { id: 'retry-session', title: currentTitle, status: 'active', updated_at: '2026-12-16T00:00:00Z' },
+  ] } }));
+  await page.route('**/api/sessions/retry-session', route => {
+    const method = route.request().method();
+    if (method === 'PATCH') {
+      const body = route.request().postDataJSON(); patches.push(body); currentTitle = body.title;
+      return route.fulfill({ json: { session: { id: 'retry-session', title: currentTitle, status: 'active', updated_at: '2026-12-16T00:00:00Z' } } });
+    }
+    if (method === 'DELETE') { deletes++; archived = true; return route.fulfill({ status: 204 }); }
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await mockAnswer(page, () => ({ response: '退款工单已创建：TK-TEST-001', session_id: 'retry-session', intent: 'ticket_handler', compliance_passed: true }));
+  await page.goto('/');
+  await page.getByRole('textbox', { name: '输入消息' }).fill('请帮我申请退款');
+  await page.getByRole('button', { name: '发送消息' }).click();
+  await expect(page.getByText('退款工单已创建：TK-TEST-001', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '编辑对话标题：请帮我申请退款' }).click();
+  const renameDialog = page.getByRole('dialog');
+  await expect(renameDialog).toBeVisible();
+  await renameDialog.getByLabel('对话标题').fill('退款进度咨询');
+  await renameDialog.getByRole('button', { name: '保存标题' }).click();
+  await expect(page.getByRole('button', { name: '编辑对话标题：退款进度咨询' })).toBeVisible();
+  expect(patches).toEqual([{ title: '退款进度咨询' }]);
+  await page.getByRole('button', { name: '删除对话：退款进度咨询' }).click();
+  await page.getByRole('button', { name: '删除对话', exact: true }).click();
+  await expect(page.getByRole('button', { name: '删除对话：退款进度咨询' })).toHaveCount(0);
+  expect(deletes).toBe(1);
 });

@@ -12,9 +12,9 @@ import type { ActionRequest } from './product/types';
 import { apiFetch, logoutAccount, isCurrentAccount, type User } from './auth';
 import { safeCitationUrl } from './workflow';
 import { applyHistory } from './history';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, CircleAlert, ClipboardCheck, Copy, FileText,
-  Headphones, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquare, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X, GitBranch } from 'lucide-react';
+  Headphones, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X, GitBranch } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
@@ -119,6 +119,12 @@ export default function App({ user }: { user: User }) {
   const [copiedId, setCopiedId] = useState('');
   const [toast, setToast] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameTitle, setRenameTitle] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState('');
   const [serverOffset, setServerOffset] = useState<number | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [isMobile, setIsMobile] = useState(() => matchMedia('(max-width: 800px)').matches);
@@ -131,6 +137,7 @@ export default function App({ user }: { user: User }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const renameDialogRef = useRef<HTMLDialogElement>(null);
   const pending = useRef(new Set<string>());
   const checkedSessions = useRef(new Set<string>());
   const activeIdRef = useRef(workspace.activeId);
@@ -197,6 +204,9 @@ export default function App({ user }: { user: User }) {
   useEffect(() => {
     if (deleteId) dialogRef.current?.showModal(); else dialogRef.current?.close();
   }, [deleteId]);
+  useEffect(() => {
+    if (renameId) renameDialogRef.current?.showModal(); else renameDialogRef.current?.close();
+  }, [renameId]);
   useEffect(() => {
     const media = matchMedia('(max-width: 800px)');
     const update = () => setIsMobile(media.matches);
@@ -461,14 +471,66 @@ export default function App({ user }: { user: User }) {
     catch { setToast('未能复制，请选择回复文字后手动复制。'); }
   }
 
-  function deleteConversation() {
-    if (!deleteId || pending.current.has(deleteId)) return;
-    setWorkspace(w => {
-      const remaining = w.conversations.filter(c => c.id !== deleteId);
-      const conversations = remaining.length ? remaining : [newConversation()];
-      return { ...w, conversations, activeId: w.activeId === deleteId ? conversations[0].id : w.activeId };
-    });
-    setDeleteId(null);
+  function closeDelete() {
+    if (deleteBusy) return;
+    setDeleteError(''); setDeleteId(null);
+  }
+
+  async function deleteConversation() {
+    if (!deleteId || pending.current.has(deleteId) || deleteBusy) return;
+    const conversation = workspace.conversations.find(c => c.id === deleteId);
+    if (!conversation) { setDeleteId(null); return; }
+    setDeleteBusy(true); setDeleteError('');
+    try {
+      if (conversation.sessionId) {
+        const response = await apiFetch(`/api/sessions/${encodeURIComponent(conversation.sessionId)}`, { method: 'DELETE' });
+        if (!response.ok && response.status !== 404) {
+          const body = await response.json().catch(() => null);
+          throw new Error(body?.error?.message || body?.detail || '删除未完成，请稍后重试。');
+        }
+      }
+      setWorkspace(w => {
+        const remaining = w.conversations.filter(c => c.id !== conversation.id);
+        const conversations = remaining.length ? remaining : [newConversation()];
+        return { ...w, conversations, activeId: w.activeId === conversation.id ? conversations[0].id : w.activeId };
+      });
+      setDeleteId(null);
+    } catch (failure) { setDeleteError(failure instanceof Error ? failure.message : '删除未完成，请稍后重试。'); }
+    finally { setDeleteBusy(false); }
+  }
+
+  function openRename(conversation: Conversation) {
+    if (conversation.messages.some(m => m.status === 'pending')) return;
+    setRenameError(''); setRenameTitle(conversation.title); setRenameId(conversation.id);
+  }
+
+  function closeRename() {
+    if (renameBusy) return;
+    setRenameError(''); setRenameId(null);
+  }
+
+  async function renameConversation(event: FormEvent) {
+    event.preventDefault();
+    if (!renameId || renameBusy) return;
+    const title = renameTitle.trim();
+    if (!title) { setRenameError('请输入对话标题。'); return; }
+    const conversation = workspace.conversations.find(c => c.id === renameId);
+    if (!conversation) { setRenameId(null); return; }
+    setRenameBusy(true); setRenameError('');
+    try {
+      if (conversation.sessionId) {
+        const response = await apiFetch(`/api/sessions/${encodeURIComponent(conversation.sessionId)}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => null);
+          throw new Error(body?.error?.message || body?.detail || '标题保存失败，请稍后重试。');
+        }
+      }
+      setWorkspace(w => ({ ...w, conversations: w.conversations.map(c => c.id === conversation.id ? { ...c, title } : c) }));
+      setRenameId(null);
+    } catch (failure) { setRenameError(failure instanceof Error ? failure.message : '标题保存失败，请稍后重试。'); }
+    finally { setRenameBusy(false); }
   }
 
   const connectionText = { checking: '连接中', online: '服务已连接', offline: '服务未连接', unconfigured: '需要配置模型', unavailable: '聊天暂不可用' }[connection];
@@ -493,14 +555,20 @@ export default function App({ user }: { user: User }) {
       <label className="search-box"><Search size={16} aria-hidden="true" /><input aria-label="搜索对话" placeholder="搜索对话" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <div className="history-heading">最近对话<span>{workspace.conversations.filter(c => c.messages.length).length}</span></div>
       <nav className="conversation-list" aria-label="最近对话">
-        {conversations.map(c => <div key={c.id} className={`conversation-item ${c.id === active.id ? 'is-active' : ''}`}>
-          <button className="conversation-select" aria-current={c.id === active.id ? 'page' : undefined} title={c.title} onClick={() => { setWorkspace(w => ({ ...w, activeId: c.id })); navigate('chat');setSidebarOpen(false); }}><MessageSquare size={16} aria-hidden="true" /><span>{c.title}</span>{c.messages.some(m => m.status === 'pending') && <span className="pending-indicator" aria-label="正在回复" />}</button>
-          <button className="icon-button delete-conversation" disabled={c.messages.some(m => m.status === 'pending')} aria-label={`删除对话：${c.title}`} title="删除对话" onClick={() => setDeleteId(c.id)}><Trash2 size={14} /></button>
-        </div>)}
+        {conversations.map(c => {
+          const conversationPending = c.messages.some(m => m.status === 'pending');
+          return <div key={c.id} className={`conversation-item ${c.id === active.id ? 'is-active' : ''}`}>
+            <button className="conversation-select" aria-current={c.id === active.id ? 'page' : undefined} title={c.title} onClick={() => { setWorkspace(w => ({ ...w, activeId: c.id })); navigate('chat');setSidebarOpen(false); }}><MessageSquare size={16} aria-hidden="true" /><span>{c.title}</span>{conversationPending && <span className="pending-indicator" aria-label="正在回复" />}</button>
+            <div className="conversation-actions">
+              <button className="icon-button edit-conversation" disabled={conversationPending} aria-label={`编辑对话标题：${c.title}`} title="编辑标题" onClick={() => openRename(c)}><Pencil size={14} aria-hidden="true" /></button>
+              <button className="icon-button delete-conversation" disabled={conversationPending} aria-label={`删除对话：${c.title}`} title="删除对话" onClick={() => { setDeleteError(''); setDeleteId(c.id); }}><Trash2 size={14} aria-hidden="true" /></button>
+            </div>
+          </div>;
+        })}
         {!conversations.length && <p className="no-results">没有找到相关对话</p>}
       </nav>
       <div className="history-controls"><button onClick={() => { checkedSessions.current.clear(); void syncSessions(); void refreshHistory(); }}>刷新历史</button>{serverOffset !== null && <button onClick={() => void syncSessions(serverOffset)}>更多会话</button>}</div>
-      <div className="sidebar-footer"><div className="workspace-label"><span className="workspace-avatar" aria-hidden="true"><UserRound size={17} /></span><div><strong>{user.display_name}</strong><span>{{ customer: '用户', support: '客服', admin: '管理员' }[user.role]} · 当前账号的会话</span></div></div><div className="footer-actions"><button className="account-logout" onClick={() => { void logoutAccount().catch(error => setToast(error.message)); }} title="退出登录" aria-label="退出登录"><LogOut size={16} aria-hidden="true" /></button></div>{!pilot && <a href="/docs" target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />接口文档<ArrowRight size={14} aria-hidden="true" /></a>}</div>
+      <div className="sidebar-footer"><div className="workspace-label"><span className="workspace-avatar" aria-hidden="true"><UserRound size={17} /></span><div><strong>{user.display_name}</strong><span>{{ customer: '用户', support: '客服', admin: '管理员' }[user.role]} · 当前账号的会话</span></div></div><div className="footer-actions"><button className="account-logout" onClick={() => { void logoutAccount().catch(error => setToast(error.message)); }} title="退出登录" aria-label="退出登录"><LogOut size={16} aria-hidden="true" /></button></div>{!pilot && user.role === 'admin' && <a href="/docs" target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />接口文档<ArrowRight size={14} aria-hidden="true" /></a>}</div>
     </aside>
 
     {view === 'chat' && <main className="main-panel" inert={sidebarOpen && isMobile ? true : undefined}>
@@ -571,6 +639,7 @@ export default function App({ user }: { user: User }) {
     {view === 'overview' && user.role === 'admin' && <AdminOverview onNavigate={navigate} blocked={sidebarOpen && isMobile} />}
     {canInspectWorkflow && view === 'chat' && !workflowDocked && <dialog ref={workflowDialogRef} className="workflow-dialog" onCancel={e => { e.preventDefault(); setWorkflowOpen(false); }} aria-label="协作过程"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} onClose={() => setWorkflowOpen(false)} /></dialog>}
     {toast && <div className="toast" role="status">{toast}</div>}
-    <dialog ref={dialogRef} className="delete-dialog" onCancel={e => { e.preventDefault(); setDeleteId(null); }} aria-labelledby="delete-title"><div className="dialog-icon"><Trash2 size={22} aria-hidden="true" /></div><h2 id="delete-title">删除这段对话？</h2><p>仅移除此浏览器的记录。服务器历史仍保留，可刷新历史取回。</p><div className="dialog-actions"><button autoFocus onClick={() => setDeleteId(null)}>保留对话</button><button className="danger-button" onClick={deleteConversation}>删除对话</button></div></dialog>
+    <dialog ref={dialogRef} className="delete-dialog" onCancel={e => { e.preventDefault(); closeDelete(); }} aria-labelledby="delete-title"><div className="dialog-icon"><Trash2 size={22} aria-hidden="true" /></div><h2 id="delete-title">删除这段对话？</h2><p>会话将从列表移除并归档，服务端历史仍按审计要求保留。</p>{deleteError && <p className="delete-error" role="alert">{deleteError}</p>}<div className="dialog-actions"><button autoFocus disabled={deleteBusy} onClick={closeDelete}>保留对话</button><button className="danger-button" disabled={deleteBusy} onClick={() => void deleteConversation()}>{deleteBusy ? '正在删除…' : '删除对话'}</button></div></dialog>
+    <dialog ref={renameDialogRef} className="delete-dialog rename-dialog" onCancel={e => { e.preventDefault(); closeRename(); }} aria-labelledby="rename-title"><div className="dialog-icon"><Pencil size={20} aria-hidden="true" /></div><h2 id="rename-title">编辑对话标题</h2><form onSubmit={renameConversation}><label className="rename-label" htmlFor="rename-title-input">对话标题</label><input id="rename-title-input" className="rename-input" value={renameTitle} onChange={e => setRenameTitle(e.target.value)} maxLength={60} required autoFocus disabled={renameBusy} placeholder="输入新的对话标题" />{renameError && <p className="delete-error" role="alert">{renameError}</p>}<div className="dialog-actions"><button type="button" disabled={renameBusy} onClick={closeRename}>取消</button><button type="submit" className="rename-save" disabled={renameBusy || !renameTitle.trim()}>{renameBusy ? '正在保存…' : '保存标题'}</button></div></form></dialog>
   </div>;
 }
