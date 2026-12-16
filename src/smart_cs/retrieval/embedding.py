@@ -10,7 +10,8 @@ class EmbeddingAdapter:
     def identity(self):
         identity=self.models.embedding_identity()
         if identity.get('dimensions')!=1024:raise ApplicationError('EMBEDDING_DIMENSION_MISMATCH','当前索引只支持 1024 维向量，请为不同维度单独建表。',503)
-        return {**identity,'provider':'ollama-local','normalization':'l2-f32-v1','distance':'cosine',
+        provider='remote-api' if getattr(self.models,'embedding_provider','local')=='remote' else 'ollama-local'
+        return {**identity,'provider':provider,'normalization':'l2-f32-v1','distance':'cosine',
             'document_template':'title-heading-content-v1','query_prefix':''}
 
     async def aidentity(self):return await asyncio.to_thread(self.identity)

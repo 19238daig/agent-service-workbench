@@ -1,5 +1,6 @@
 """Bounded real dependency checks. Never serialize credentials or raw errors."""
 import asyncio
+import hashlib
 from datetime import datetime,timezone
 import json
 import os
@@ -18,6 +19,7 @@ from smart_cs.db.database import Database
 from smart_cs.db.models import RetrievalIndex
 from smart_cs.retrieval.clients import LocalModels
 from smart_cs.retrieval.endpoints import validate_local_endpoint
+from smart_cs.retrieval.remote import provider as model_provider, remote_config, embedding_identity, parse_rerank_scores
 from smart_cs.settings import PROJECT_ROOT
 
 
@@ -139,6 +141,30 @@ class DependencyChecker:
             await client.aclose()
 
     async def embedding(self,deep=False):
+        if model_provider('embedding',self.env)=='remote':
+            try:config=remote_config('embedding',self.env)
+            except ValueError:raise DependencyFailure('REMOTE_EMBEDDING_CONFIG_INVALID') from None
+            identity=embedding_identity(config)
+            details={'engine':'remote-api','model':config['model'],'endpoint_sha256':hashlib.sha256(config['base'].encode()).hexdigest(),
+                'identity':identity['embedding'],'inference':'not_probed','dimensions':None}
+            if deep:
+                headers={'Authorization':'Bearer '+config['key'],'Content-Type':'application/json'}
+                try:
+                    async with httpx.AsyncClient(trust_env=False,timeout=config['timeout']) as client:
+                        result=await client.post(config['base']+config['path'],headers=headers,json={'model':config['model'],'input':['退款申请的处理规则','收到商品后如何申请退货']})
+                        result.raise_for_status();payload=result.json()
+                    rows=payload.get('data') if isinstance(payload,dict) else None
+                    if not isinstance(rows,list) or len(rows)!=2:raise ValueError()
+                    if all(isinstance(row,dict) and isinstance(row.get('index'),int) and not isinstance(row.get('index'),bool) for row in rows):
+                        rows=sorted(rows,key=lambda row:row['index'])
+                        if [row['index'] for row in rows]!=[0,1]:raise ValueError()
+                    vectors=LocalModels.vectors([row.get('embedding') if isinstance(row,dict) else None for row in rows],2)
+                except httpx.TimeoutException:raise DependencyFailure('EMBEDDING_TIMEOUT') from None
+                except httpx.HTTPError:raise DependencyFailure('EMBEDDING_UNAVAILABLE') from None
+                except (ValueError,KeyError,TypeError):raise DependencyFailure('EMBEDDING_RESPONSE_INVALID') from None
+                details.update(inference='verified',dimensions=len(vectors[0]),vector_count=len(vectors),finite_nonzero_vectors=True,
+                    protocol='POST '+config['path'],chat_capability='not_tested_not_required')
+            return details
         base,_=self.model_endpoints();model=self.env.get('RAG_EMBEDDING_MODEL','smart-cs-bge-m3')
         async with httpx.AsyncClient(trust_env=False,timeout=60 if deep else 3) as client:
             response=await client.get(base+'/api/tags');response.raise_for_status()
@@ -157,6 +183,24 @@ class DependencyChecker:
             return details
 
     async def reranker(self,deep=False):
+        if model_provider('rerank',self.env)=='remote':
+            try:config=remote_config('rerank',self.env)
+            except ValueError:raise DependencyFailure('REMOTE_RERANK_CONFIG_INVALID') from None
+            details={'engine':'remote-api','model':config['model'],'endpoint_sha256':hashlib.sha256(config['base'].encode()).hexdigest(),'inference':'not_probed'}
+            if deep:
+                headers={'Authorization':'Bearer '+config['key'],'Content-Type':'application/json'}
+                try:
+                    async with httpx.AsyncClient(trust_env=False,timeout=config['timeout']) as client:
+                        result=await client.post(config['base']+config['path'],headers=headers,json={'model':config['model'],'query':'如何申请退款？','documents':['退款申请请提供订单号和退款原因。','地球围绕太阳公转。'],'top_n':2})
+                        result.raise_for_status();payload=result.json()
+                    scores,_=parse_rerank_scores(payload,2)
+                    if not scores[0]>scores[1]:raise ValueError()
+                except httpx.TimeoutException:raise DependencyFailure('RERANKER_TIMEOUT') from None
+                except httpx.HTTPError:raise DependencyFailure('RERANKER_UNAVAILABLE') from None
+                except (ValueError,KeyError,TypeError):raise DependencyFailure('RERANKER_PROBE_FAILED') from None
+                details.update(inference='verified',related_score=scores[0],unrelated_score=scores[1],
+                    protocol='POST '+config['path'],score_interpretation='uncalibrated; smoke ordering only')
+            return details
         _,base=self.model_endpoints()
         async with httpx.AsyncClient(trust_env=False,timeout=60 if deep else 3) as client:
             response=await client.get(base+'/health');response.raise_for_status();health=response.json()
@@ -197,10 +241,11 @@ class DependencyChecker:
         if self.rag_enabled:
             pg=checks['postgres'];embedding=checks['embedding']
             expected=pg.details.get('active_index',{}).get('embedding')
-            actual=embedding.details.get('model','')+'@'+embedding.details.get('digest','')
+            actual=embedding.details.get('identity') or (embedding.details.get('model','')+'@'+embedding.details.get('digest',''))
             good=pg.status=='ready' and embedding.status=='ready' and expected==actual
             checks['index_compatibility']=DependencyCheck(status='ready' if good else 'failed',required=True,code=None if good else 'EMBEDDING_INDEX_IDENTITY_MISMATCH',details={'digest_matches_active_index':good})
-            if include_host:checks['local_resources']=await checked(self.resources)
+            if include_host and model_provider('embedding',self.env)=='local' and model_provider('rerank',self.env)=='local':
+                checks['local_resources']=await checked(self.resources)
         else:
             for name in ['embedding','reranker','index_compatibility']:checks[name]=DependencyCheck(status='not_checked',required=False,details={'reason':'RAG_ENABLED=false'})
         if include_host:checks.update(await asyncio.to_thread(host_checks))

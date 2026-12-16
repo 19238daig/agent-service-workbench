@@ -11,6 +11,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from smart_cs.observability.models import local_model
 from smart_cs.retrieval.endpoints import validate_local_endpoint
+from smart_cs.retrieval.remote import provider as rerank_provider, remote_config, parse_rerank_scores
 from smart_cs.schemas.errors import ApplicationError
 
 PROFILE = Path(__file__).parent / 'resources/rerank_profile.json'
@@ -63,8 +64,19 @@ class RerankConfig(BaseModel):
 
 
 def pipeline_identity():
-    return {'protocol': PROTOCOL, 'profile': RerankConfig.deployed().model_dump(),
-            'passage_template': 'heading-newline-content-v1', 'scores_are_confidence': False}
+    identity = {'protocol': PROTOCOL, 'profile': RerankConfig.deployed().model_dump(),
+                'passage_template': 'heading-newline-content-v1', 'scores_are_confidence': False}
+    try:
+        provider = rerank_provider('rerank')
+    except ValueError:
+        raise ApplicationError('RERANK_CONFIG_INVALID', '重排序配置无效，请检查已验证配置。', 503) from None
+    if provider == 'remote':
+        try:
+            config = remote_config('rerank')
+        except ValueError:
+            raise ApplicationError('RERANK_CONFIG_INVALID', '重排序远端配置无效，请检查 API 配置。', 503) from None
+        identity.update(provider='remote-api', remote_model=config['model'], remote_endpoint=config['base'])
+    return identity
 
 
 def validate_identity(value, expected=None):
@@ -90,8 +102,20 @@ def validate_identity(value, expected=None):
 class CrossEncoderReranker:
     def __init__(self, config=None, *, url=None, transport=None):
         self.config = config or RerankConfig.deployed()
-        self.url = validate_local_endpoint(url or os.getenv('RAG_RERANKER_URL', 'http://127.0.0.1:61536'))
         self.transport = transport
+        try:
+            self.provider = rerank_provider('rerank')
+        except ValueError:
+            raise ApplicationError('RERANK_CONFIG_INVALID', '重排序配置无效，请检查已验证配置。', 503) from None
+        if self.provider == 'remote':
+            try:
+                self.remote = remote_config('rerank')
+            except ValueError:
+                raise ApplicationError('RERANK_CONFIG_INVALID', '重排序远端配置无效，请检查 API 配置。', 503) from None
+            self.url = self.remote['base']
+        else:
+            self.remote = None
+            self.url = validate_local_endpoint(url or os.getenv('RAG_RERANKER_URL', 'http://127.0.0.1:61536'))
 
     async def identity(self, client):
         response = await client.get(self.url + '/identity')
@@ -104,6 +128,33 @@ class CrossEncoderReranker:
             raise ApplicationError('RERANK_INPUT_INVALID', '重排序查询无效。', 400)
         if not 1 <= len(passages) <= 50 or any(not isinstance(p, str) or not p or len(p) > 12000 for p in passages):
             raise ApplicationError('RERANK_INPUT_INVALID', '重排序候选无效或超过容量。', 400)
+        if self.provider == 'remote':
+            return await self._score_remote(query, passages)
+        return await self._score_local(query, passages)
+
+    async def _score_remote(self, query, passages):
+        started = perf_counter()
+        headers = {'Authorization': 'Bearer ' + self.remote['key'], 'Content-Type': 'application/json'}
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=self.remote['timeout'], transport=self.transport) as client:
+                response = await client.post(self.url + self.remote['path'], headers=headers, json={
+                    'model': self.remote['model'], 'query': query, 'documents': passages, 'top_n': len(passages)})
+                response.raise_for_status()
+                payload = response.json()
+        except httpx.TimeoutException:
+            raise ApplicationError('RERANK_TIMEOUT', '重排序服务超时，本次未发布答案。', 504) from None
+        except httpx.HTTPError:
+            raise ApplicationError('RERANK_UNAVAILABLE', '重排序服务暂时不可用。', 503) from None
+        except ValueError:
+            raise ApplicationError('RERANK_RESPONSE_INVALID', '重排序结果未通过契约校验。', 503) from None
+        try:
+            scores, normalization = parse_rerank_scores(payload, len(passages))
+        except (KeyError, TypeError, ValueError):
+            raise ApplicationError('RERANK_RESPONSE_INVALID', '重排序结果未通过契约校验。', 503) from None
+        return {'scores': scores, 'normalization': normalization, 'provider': 'remote-api',
+                'model': self.remote['model'], 'duration_ms': max(0.0, (perf_counter() - started) * 1000)}
+
+    async def _score_local(self, query, passages):
         try:
             async with httpx.AsyncClient(trust_env=False, timeout=120, transport=self.transport) as client:
                 await self.identity(client)
@@ -151,15 +202,21 @@ class CrossEncoderReranker:
         candidates = list(seen.values())[:self.config.candidate_k]
         start = perf_counter()
         audit = {'protocol': PROTOCOL, 'profile': self.config.model_dump(), 'input_count': len(candidates),
-                 'scores_are_confidence': False, 'model_calls': 0, 'truncated_pairs': 0}
+                 'scores_are_confidence': False, 'model_calls': 0, 'truncated_pairs': 0,
+                 'provider': 'remote-api' if self.provider == 'remote' else 'local'}
+        if self.provider == 'remote' and self.remote:
+            audit['remote_model'] = self.remote['model']
         if candidates and self.config.enabled:
             result = await self.score(query, [(d['metadata'].get('heading') or '')+'\n'+d['content'] for d in candidates])
             ranked = sorted([{**doc, 'rerank_score': score} for doc, score in zip(candidates, result['scores'])],
                             key=lambda d: (-d['rerank_score'], d['id']))
             filtered = [d for d in ranked if d['rerank_score'] >= self.config.min_score]
-            audit.update(model_calls=1, truncated_pairs=result['truncated_pairs'],
-                         input_pair_tokens_before_truncation=result['input_pair_tokens_before_truncation'],
+            audit.update(model_calls=1, truncated_pairs=result.get('truncated_pairs', 0),
                          server_duration_ms=result['duration_ms'])
+            if self.provider == 'remote':
+                audit.update(normalization=result.get('normalization'))
+            else:
+                audit.update(input_pair_tokens_before_truncation=result['input_pair_tokens_before_truncation'])
         else:
             ranked = filtered = candidates
         await revalidate(candidates)

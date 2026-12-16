@@ -165,6 +165,11 @@ class KnowledgeRAGAgent:
             citations = []
             grounded = {'status': 'legacy_demo', 'reason_code': 'unverified_demo', 'claims': [], 'support_check': 'not_checked', 'protocol': 'legacy_demo'}
 
+        model_bundle = getattr(self.long_term_memory, 'models', None)
+        embedding_label = ('bge-m3 (remote API)' if getattr(model_bundle, 'embedding_provider', 'local') == 'remote'
+                           else 'bge-m3 (local GGUF)') if bge else ''
+        reranker_label = ('bge-reranker-v2-m3 (remote API)' if getattr(model_bundle, 'rerank_provider', 'local') == 'remote'
+                          else 'bge-reranker-v2-m3') if bge else ''
         return {
             **state,
             "knowledge_evidence": {
@@ -174,8 +179,8 @@ class KnowledgeRAGAgent:
                 'citations':citations,
                 **{key:grounded[key] for key in ['status','reason_code','claims','support_check','protocol']},
                 'retrieval_mode':getattr(self.long_term_memory,'retrieval_mode','legacy_demo'),
-                'embedding_model':'bge-m3 (local GGUF)' if bge else '',
-                'reranker_model':'bge-reranker-v2-m3' if bge else '',
+                'embedding_model':embedding_label,
+                'reranker_model':reranker_label,
                 **({'rerank_configuration':self.long_term_memory.rerank_config.model_dump()}
                    if hasattr(self.long_term_memory,'rerank_config') else {}),
             },

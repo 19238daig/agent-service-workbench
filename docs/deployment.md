@@ -60,6 +60,48 @@ unset PW
 
 反向代理终止 HTTPS 后转发到主机的 `127.0.0.1:18000`。对 SSE 禁用缓冲，保持长连接，并覆盖来自客户端的转发头。部署时用 `DELIVERY_FORWARDED_ALLOW_IPS` 填写从应用容器实际看到的受信代理地址，核对登录限流看到的是客户端地址。PostgreSQL、Redis 和应用原始端口保持内网或回环访问。试用模式仅接受配置的浏览器来源、使用 Secure 登录 Cookie，并关闭演示信息接口和 API 文档。
 
+### 小规格 ECS：远端 Embedding / Rerank API（可选）
+
+默认模型提供方仍是本地 Ollama BGE-M3 与本地 `bge-reranker-v2-m3`。内存不足以常驻两个模型时，可显式切换到 HTTPS 远端 API（默认 `local`，不受影响；API Key 只保存在部署环境文件，不进入镜像或索引身份）：
+
+```dotenv
+DELIVERY_RAG_ENABLED=true
+RAG_EMBEDDING_PROVIDER=remote
+RAG_RERANK_PROVIDER=remote
+RAG_REMOTE_API_URL=https://api.example.com/v1
+RAG_REMOTE_API_KEY=<私密 API Key>
+RAG_EMBEDDING_MODEL=bge-m3
+RAG_RERANK_MODEL=bge-reranker-v2-m3
+RAG_EMBEDDING_API_BATCH=16
+RAG_REMOTE_TIMEOUT=60
+RAG_RETRIEVAL_MODE=hybrid
+RAG_RERANK_ENABLED=true
+RAG_RERANK_MIN_SCORE=0.10
+```
+
+- Embedding 调用 OpenAI 兼容 `POST <base>/embeddings`（`{"model","input":[texts]}`，响应 `data[].embedding`，必须为 1024 维并归一化），端点/路径可用 `RAG_EMBEDDING_API_URL`、`RAG_EMBEDDING_API_PATH` 覆盖
+- Rerank 调用 `POST <base>/rerank`（`{"model","query","documents":[...],"top_n":n}`），兼容 `results[].relevance_score/score` 或 `scores[]`；分数已在 0–1 时直接使用，否则按 sigmoid 归一化并记录在审计中，模型重排失败仍 fail-closed
+- 索引身份记录为 `remote-api:<base>|<model>`（不含 Key）；远端模型身份或端点变化必须重新建索引
+- 远端地址必须是 HTTPS（仅回环测试地址允许 HTTP），URL 中不得携带凭据、查询串或通配符
+
+启用顺序（先用新环境创建一次性容器建索引并激活，再重建应用；否则应用启动时找不到活动索引会拒绝启动）：
+
+```bash
+COMPOSE="docker compose --project-directory . --env-file .local/delivery/environment.env -f deploy/compose.delivery.yml -f .local/delivery/compose.public.yml -p smart-cs-delivery"
+$COMPOSE run --rm --no-deps app python -m smart_cs.rag_cli index --activate
+$COMPOSE run --rm --no-deps app python -m smart_cs.rag_cli status
+$COMPOSE up -d --force-recreate app
+```
+
+验证远端连通性、索引身份与重排序探测（会产生极少量 API 调用）：
+
+```bash
+$COMPOSE exec app python -m smart_cs.infrastructure check --deep --runtime-only
+curl -fsS http://127.0.0.1:18000/health/ready
+```
+
+`/health/ready` 中 `embedding` 与 `reranker` 应显示 `engine: remote-api` 且 `index_compatibility` 为 `ready`。如需验证远端单次调用，可在容器内运行 `python -m smart_cs.rag_cli search --query "七日无理由退货"` 观察返回的 `search: hybrid_rrf` 与重排后结果。
+
 ### HTTPS 反向代理（Caddy，可选）
 
 应用会给所有响应加 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`、`Permissions-Policy` 和最小 CSP（`frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`），文档下载接口自己的 `Content-Security-Policy: sandbox` 不会被覆盖。`Strict-Transport-Security` 在 `AUTH_COOKIE_SECURE=true` 或 `APP_MODE=pilot` 时自动启用，也可用 `SECURITY_HSTS=true/false` 显式覆盖。设置 `DELIVERY_FORCE_HTTPS=true`（应用内 `FORCE_HTTPS=true`）后，除容器健康检查 `/health/live` 外的明文请求会收到 308 跳转到 `https://`；只有反向代理已正确传递 `X-Forwarded-Proto: https` 时才应开启，否则会形成重定向循环。未启用 HTTPS 的公网站点不应承载明文登录和真实账号密码。
