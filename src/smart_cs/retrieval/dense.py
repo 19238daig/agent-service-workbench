@@ -49,7 +49,7 @@ class DenseRetriever:
             'metadata':metadata(chunk,document,index.id),
             'retrieval_models':index.model_identity}
 
-    async def search(self,query,top_k=20,*,identity=None,collections=COLLECTIONS):
+    async def search(self,query,top_k=20,*,identity=None,collections=COLLECTIONS,capture=None):
         try:request=RetrievalRequest(query=query,top_k=top_k,collections=list(collections))
         except ValidationError:raise ApplicationError('INVALID_RETRIEVAL_QUERY','检索问题不能为空或超过 2000 字符，top_k 为 1 至 50。',400) from None
         if self.database.engine.dialect.name!='postgresql':raise ApplicationError('PGVECTOR_REQUIRED','真实向量检索需要 PostgreSQL；离线测试不伪造向量排名。',503)
@@ -57,6 +57,9 @@ class DenseRetriever:
         async with self.database.sessions() as session:
             index=await self.active(session);expected=index.configuration['embedding_contract'];identifier=index.id
         vector=await self.adapter.query(request.query,expected)
+        if capture is not None:
+            capture.update(vector=vector,index_id=identifier,expected=expected,as_of=day.isoformat(),
+                           embedding=expected.get('embedding') if isinstance(expected,dict) else None,embedded=True)
         async with self.database.sessions.begin() as session:
             await session.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY'))
             await session.execute(text('SET LOCAL enable_indexscan=off'))

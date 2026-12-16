@@ -527,3 +527,9 @@
   .desk-check input { width: 18px; height: 18px; }
   .desk-file input { min-height: 38px; }
 }
+
+/* LLM Wiki topic review */
+.wiki-evidence { margin: 8px 0; padding: 9px 11px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--surface-2); min-width: 0; }
+.wiki-evidence blockquote { margin: 0 0 6px; font-size: 12px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.wiki-evidence small { display: block; font-size: 11px; line-height: 1.55; color: var(--text-3); overflow-wrap: anywhere; }
+.wiki-diff { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }

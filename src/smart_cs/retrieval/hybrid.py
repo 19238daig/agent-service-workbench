@@ -65,7 +65,7 @@ class HybridRetriever:
     def __init__(self,database,adapter=None,*,clock=business_date,config=None):
         self.database=database;self.clock=clock;self.dense=DenseRetriever(database,adapter,clock=clock);self.config=config or HybridConfig.deployed()
 
-    async def prepare(self,query,*,identity=None,collections=COLLECTIONS):
+    async def prepare(self,query,*,identity=None,collections=COLLECTIONS,capture=None):
         try:request=RetrievalRequest(query=query,top_k=self.config.candidate_k,collections=list(collections))
         except ValidationError:raise ApplicationError('INVALID_RETRIEVAL_QUERY','检索参数无效。',400) from None
         if self.database.engine.dialect.name!='postgresql':raise ApplicationError('PGVECTOR_REQUIRED','混合检索需要真实PostgreSQL向量索引。',503)
@@ -73,6 +73,9 @@ class HybridRetriever:
         async with self.database.sessions() as s:
             index=await self.dense.active(s);identifier=index.id;expected=index.configuration['embedding_contract']
         vector=await self.dense.adapter.query(request.query,expected);embedded=perf_counter()
+        if capture is not None:
+            capture.update(vector=vector,index_id=identifier,expected=expected,as_of=day.isoformat(),
+                           embedding=expected.get('embedding') if isinstance(expected,dict) else None,embedded=True)
         async with self.database.sessions.begin() as s:
             await s.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY'))
             for setting in ['enable_indexscan','enable_bitmapscan','enable_indexonlyscan']:await s.execute(text('SET LOCAL '+setting+'=off'))
@@ -91,11 +94,11 @@ class HybridRetriever:
         return PreparedHybrid(identifier,day.isoformat(),expected['embedding'],documents,lexical,
             {'embedding_ms':(embedded-started)*1000,'database_ms':(fetched-embedded)*1000,'lexical_build_ms':(built-fetched)*1000,'prepare_ms':(built-started)*1000})
 
-    async def search(self,query,top_k=20,*,identity=None,collections=COLLECTIONS):
+    async def search(self,query,top_k=20,*,identity=None,collections=COLLECTIONS,capture=None):
         try:request=RetrievalRequest(query=query,top_k=top_k,collections=list(collections))
         except ValidationError:raise ApplicationError('INVALID_RETRIEVAL_QUERY','检索参数无效。',400) from None
         config=self.config.model_copy(update={'candidate_k':max(self.config.candidate_k,request.top_k)})
-        prepared=await self.prepare(request.query,identity=identity,collections=collections);start=perf_counter()
+        prepared=await self.prepare(request.query,identity=identity,collections=collections,capture=capture);start=perf_counter()
         documents,sparse=await asyncio.to_thread(prepared.rank,request.query,config,top_k)
         await self.dense.revalidate(documents,identity)
         async with self.database.sessions() as s:active=await self.dense.active(s)

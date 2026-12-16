@@ -1,0 +1,229 @@
+[
+  {
+    "aliases": [
+      "退货签收后钱没到",
+      "寄回了还没退款",
+      "东西寄回去了钱还没退回来",
+      "退货后多久退款"
+    ],
+    "claims": [
+      {
+        "conditions": [
+          "七日无理由退货"
+        ],
+        "evidence": [
+          {
+            "quote": "七日期间自消费者签收商品的次日开始起算。",
+            "source": "online_returns_2020.html",
+            "version": "2020-revision-31"
+          }
+        ],
+        "exceptions": [],
+        "key": "period_start",
+        "statement": "七日无理由退货期间自消费者签收商品的次日开始起算。"
+      },
+      {
+        "conditions": [
+          "退回商品完好"
+        ],
+        "evidence": [
+          {
+            "quote": "消费者退回的商品完好的，网络商品销售者应当在收到退回商品之日起七日内向消费者返还已支付的商品价款。",
+            "source": "online_returns_2020.html",
+            "version": "2020-revision-31"
+          }
+        ],
+        "exceptions": [],
+        "key": "refund_after_return",
+        "statement": "消费者退回的商品完好的，网络商品销售者应当在收到退回商品之日起七日内返还已支付价款。"
+      },
+      {
+        "conditions": [
+          "退货退款"
+        ],
+        "evidence": [
+          {
+            "quote": "退款方式比照购买商品的支付方式。经营者与消费者另有约定的，从其约定。",
+            "source": "online_returns_2020.html",
+            "version": "2020-revision-31"
+          }
+        ],
+        "exceptions": [
+          "经营者与消费者另有约定的，从其约定"
+        ],
+        "key": "payment_method",
+        "statement": "退款方式比照购买商品的支付方式，另有约定的从其约定。"
+      },
+      {
+        "conditions": [
+          "基于查验需要打开包装或合理调试"
+        ],
+        "evidence": [
+          {
+            "quote": "消费者退货的商品应当完好。消费者基于查验需要打开商品包装，或者为确认商品的品质和功能进行合理调试而不影响商品原有品质、功能和外观的，经营者应当予以退货。",
+            "source": "consumer_protection_decree_778.html",
+            "version": "2024-decree-778"
+          }
+        ],
+        "exceptions": [
+          "不得影响商品原有品质、功能和外观"
+        ],
+        "key": "inspection_note",
+        "statement": "消费者基于查验需要打开包装或合理调试，不影响商品原有品质、功能和外观的，经营者应当予以退货。"
+      }
+    ],
+    "domain": "consumer_reference",
+    "open_questions": [
+      "不同支付渠道的实际到账时间需以支付机构为准，公开资料是否另有说明？"
+    ],
+    "related_topics": [
+      "refund.payment_channel",
+      "refund.inspection"
+    ],
+    "title": "寄回商品后如何判断退款阶段",
+    "topic_key": "refund.after_return",
+    "topic_terms": [
+      "退货签收",
+      "退款进度",
+      "退回商品"
+    ]
+  },
+  {
+    "aliases": [
+      "拆封了还能退吗",
+      "查验商品影响完好",
+      "开箱验货算不完好吗"
+    ],
+    "claims": [
+      {
+        "conditions": [
+          "七日无理由退货"
+        ],
+        "evidence": [
+          {
+            "quote": "消费者退货时应当将商品本身、配件及赠品一并退回。",
+            "source": "online_returns_2020.html",
+            "version": "2020-revision-31"
+          }
+        ],
+        "exceptions": [],
+        "key": "return_all_parts",
+        "statement": "消费者退货时应当将商品本身、配件及赠品一并退回。"
+      },
+      {
+        "conditions": [
+          "基于查验需要打开包装或合理调试"
+        ],
+        "evidence": [
+          {
+            "quote": "消费者退货的商品应当完好。消费者基于查验需要打开商品包装，或者为确认商品的品质和功能进行合理调试而不影响商品原有品质、功能和外观的，经营者应当予以退货。",
+            "source": "consumer_protection_decree_778.html",
+            "version": "2024-decree-778"
+          }
+        ],
+        "exceptions": [
+          "影响商品原有品质、功能和外观"
+        ],
+        "key": "inspection_ok",
+        "statement": "基于查验需要打开包装或合理调试且不影响商品原有品质、功能和外观的，应当予以退货。"
+      },
+      {
+        "conditions": [
+          "七日无理由退货商品检验处理"
+        ],
+        "evidence": [
+          {
+            "quote": "对能够完全恢复到初始销售状态的七日无理由退货商品，可以作为全新商品再次销售；对不能够完全恢复到初始销售状态的七日无理由退货商品而再次销售的，应当通过显著的方式将商品的实际情况明确标注。",
+            "source": "online_returns_2020.html",
+            "version": "2020-revision-31"
+          }
+        ],
+        "exceptions": [],
+        "key": "resale_label",
+        "statement": "能够完全恢复到初始销售状态的退货商品可作全新商品再次销售，不能完全恢复的再次销售应显著标注实际情况。"
+      }
+    ],
+    "domain": "consumer_reference",
+    "open_questions": [],
+    "related_topics": [
+      "refund.after_return"
+    ],
+    "title": "退货验收与商品完好标准",
+    "topic_key": "refund.inspection",
+    "topic_terms": [
+      "商品完好",
+      "查验需要",
+      "开箱查验"
+    ]
+  },
+  {
+    "aliases": [
+      "信用卡退款手续费",
+      "退款原路退回吗",
+      "退款方式怎么定"
+    ],
+    "claims": [
+      {
+        "conditions": [
+          "退货退款"
+        ],
+        "evidence": [
+          {
+            "quote": "退款方式比照购买商品的支付方式。经营者与消费者另有约定的，从其约定。",
+            "source": "online_returns_2020.html",
+            "version": "2020-revision-31"
+          }
+        ],
+        "exceptions": [
+          "经营者与消费者另有约定的，从其约定"
+        ],
+        "key": "same_method",
+        "statement": "退款方式比照购买商品的支付方式，经营者与消费者另有约定的从其约定。"
+      },
+      {
+        "conditions": [
+          "信用卡支付且支付手续费"
+        ],
+        "evidence": [
+          {
+            "quote": "消费者购买商品时采用信用卡支付方式并支付手续费的，网络商品销售者退款时可以不退回手续费。",
+            "source": "online_returns_2020.html",
+            "version": "2020-revision-31"
+          }
+        ],
+        "exceptions": [],
+        "key": "card_fee",
+        "statement": "消费者购买商品时采用信用卡支付并支付手续费的，网络商品销售者退款时可以不退回手续费。"
+      },
+      {
+        "conditions": [
+          "多种方式支付价款"
+        ],
+        "evidence": [
+          {
+            "quote": "购买商品时采用多种方式支付价款的，一般应当按照各种支付方式的实际支付价款以相应方式退款。",
+            "source": "online_returns_2020.html",
+            "version": "2020-revision-31"
+          }
+        ],
+        "exceptions": [],
+        "key": "multiple_methods",
+        "statement": "采用多种方式支付价款的，一般按照各种支付方式的实际支付价款以相应方式退款。"
+      }
+    ],
+    "domain": "consumer_reference",
+    "open_questions": [
+      "支付机构实际入账时效不在公开政策原文中，需查询具体渠道。"
+    ],
+    "related_topics": [
+      "refund.after_return"
+    ],
+    "title": "退款方式、支付方式与手续费",
+    "topic_key": "refund.payment_channel",
+    "topic_terms": [
+      "退款方式",
+      "支付方式",
+      "手续费"
+    ]
+  }
+]

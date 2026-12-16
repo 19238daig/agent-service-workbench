@@ -16,6 +16,7 @@ from smart_cs.api.auth import router as auth_router, allowed_origins, secure_coo
 from smart_cs.api.jobs import router as jobs_router
 from smart_cs.api.runs import router as runs_router
 from smart_cs.api.knowledge_admin import router as knowledge_admin_router
+from smart_cs.api.wiki import router as wiki_router
 from smart_cs.api.self_service import router as self_service_router
 from smart_cs.services.access import document_visibility, can_read_document
 from smart_cs.services.orders import OrderService
@@ -129,6 +130,8 @@ async def lifespan(app: FastAPI):
             if os.getenv('RAG_BACKEND','custom').strip().lower() == 'llamaindex':
                 from smart_cs.retrieval.llamaindex_backend import LlamaIndexMemory
                 long_term_memory = await LlamaIndexMemory.create(database)
+                from smart_cs.retrieval.wiki import record_backend_skip
+                record_backend_skip('llamaindex')
             else:
                 from smart_cs.memory.bge_memory import BGEKnowledgeMemory
                 long_term_memory=BGEKnowledgeMemory(database)
@@ -194,6 +197,7 @@ app.include_router(auth_router)
 app.include_router(jobs_router)
 app.include_router(runs_router)
 app.include_router(knowledge_admin_router)
+app.include_router(wiki_router)
 app.include_router(self_service_router)
 from smart_cs.api.memory import router as memory_router
 app.include_router(memory_router)

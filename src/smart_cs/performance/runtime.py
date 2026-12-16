@@ -63,10 +63,16 @@ def retryable(error):
 
 def summary(observation):
     events=observation.performance;calls=observation.calls
+    wiki_events=[e for e in events if e.get('kind')=='wiki_augment']
     return {'policy':ServingPolicy.deployed().model_dump(),'cache_hits':sum(e['kind']=='cache_hit' for e in events),
             'cache_misses':sum(e['kind']=='cache_miss' for e in events),
             'cache_errors':sum(e['kind']=='cache_error' for e in events),
             'rewrite_skipped':sum(e['kind']=='rewrite_skip' for e in events),
+            'wiki_augment':{'calls':len(wiki_events),
+                            'outcomes':{outcome:sum(e.get('outcome')==outcome for e in wiki_events)
+                                        for outcome in sorted({e.get('outcome') for e in wiki_events})},
+                            'extra_chunks':sum(e.get('extra_count',0) or 0 for e in wiki_events),
+                            'embedding_calls':sum(e.get('embedding_calls',0) or 0 for e in wiki_events)},
             'retries':sum(c.get('attempt',1)>1 for c in calls),
             'queue_wait_ms':round(sum(c.get('queue_ms',0) for c in calls),3),
             'observed_chat_attempts':sum(c['kind']=='chat' for c in calls),

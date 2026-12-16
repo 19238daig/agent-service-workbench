@@ -121,8 +121,10 @@ class EvidenceCache:
                 if not hmac.compare_digest(expected,envelope['mac']) or body['binding']!=signature:raise ValueError('Cache signature invalid')
                 if await self.dense.adapter.aidentity()!=index.configuration['embedding_contract']:raise ValueError('Embedding identity changed')
                 if stage=='rerank' and configuration['enabled']:
-                    async with httpx.AsyncClient(trust_env=False,timeout=5) as client:
-                        await CrossEncoderReranker(RerankConfig.model_validate(configuration)).identity(client)
+                    reranker=CrossEncoderReranker(RerankConfig.model_validate(configuration))
+                    if reranker.provider!='remote':
+                        async with httpx.AsyncClient(trust_env=False,timeout=5) as client:
+                            await reranker.identity(client)
                 documents=await self.hydrate(body['rows'],index)
                 if candidates is not None and not {d['id'] for d in documents}<={d['id'] for d in candidates}:raise ValueError('Candidate mismatch')
                 if (await self.scope())[0]!=scope:raise ValueError('Cache context changed')

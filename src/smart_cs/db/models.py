@@ -505,7 +505,7 @@ class BackgroundJob(Base):
     updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
     __table_args__=(
         UniqueConstraint('user_id','idempotency_key',name='uq_job_idempotency'),
-        CheckConstraint("kind IN ('ingest','index','retrieval_evaluation')",name='ck_job_kind'),
+        CheckConstraint("kind IN ('ingest','index','retrieval_evaluation','wiki_compile')",name='ck_job_kind'),
         CheckConstraint("status IN ('queued','running','retry_wait','succeeded','failed','cancel_requested','cancelled')",name='ck_job_status'),
         CheckConstraint('attempt >= 0 AND attempt <= max_attempts AND max_attempts BETWEEN 1 AND 3',name='ck_job_attempts'),
         CheckConstraint('progress >= 0 AND total >= progress',name='ck_job_progress'),
@@ -652,3 +652,141 @@ class KnowledgeAdminEvent(Base):
     payload: Mapped[dict]=mapped_column(JSON)
     created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
     __table_args__=(CheckConstraint("kind IN ('document_published','document_withdrawn','index_activated')",name='ck_knowledge_admin_kind'),Index('ix_knowledge_admin_created','created_at'))
+
+
+class WikiTopic(Base):
+    __tablename__='wiki_topics'
+    id: Mapped[str]=mapped_column(String(32),primary_key=True)
+    domain: Mapped[str]=mapped_column(String(60))
+    topic_key: Mapped[str]=mapped_column(String(120))
+    scope: Mapped[str]=mapped_column(String(16),default='public',server_default='public')
+    selector_json: Mapped[dict]=mapped_column(JSON)
+    active_revision_id: Mapped[str|None]=mapped_column(ForeignKey('wiki_revisions.id',name='fk_wiki_topic_active_revision',use_alter=True),nullable=True)
+    lock_version: Mapped[int]=mapped_column(Integer,default=1,server_default='1')
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
+    updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
+    __table_args__=(
+        UniqueConstraint('domain','scope','topic_key',name='uq_wiki_topic_identity'),
+        CheckConstraint("scope = 'public'",name='ck_wiki_topic_scope'),
+        CheckConstraint('lock_version >= 1',name='ck_wiki_topic_lock_version'),
+        Index('ix_wiki_topics_domain_updated','domain','updated_at'),
+    )
+
+
+class WikiRevision(Base):
+    __tablename__='wiki_revisions'
+    id: Mapped[str]=mapped_column(String(32),primary_key=True)
+    topic_id: Mapped[str]=mapped_column(ForeignKey('wiki_topics.id'),index=True)
+    revision_no: Mapped[int]=mapped_column(Integer)
+    base_revision_id: Mapped[str|None]=mapped_column(ForeignKey('wiki_revisions.id'),nullable=True)
+    base_revision_key: Mapped[str]=mapped_column(String(128))
+    revision_kind: Mapped[str]=mapped_column(String(16),default='compiled',server_default='compiled')
+    index_id: Mapped[str|None]=mapped_column(ForeignKey('retrieval_indexes.id'),nullable=True)
+    input_hash: Mapped[str]=mapped_column(String(64))
+    compiler_hash: Mapped[str]=mapped_column(String(64))
+    content_hash: Mapped[str]=mapped_column(String(64))
+    title: Mapped[str]=mapped_column(String(300))
+    body_json: Mapped[dict]=mapped_column(JSON)
+    input_manifest_json: Mapped[dict]=mapped_column(JSON)
+    status: Mapped[str]=mapped_column(String(16))
+    job_id: Mapped[str|None]=mapped_column(ForeignKey('background_jobs.id'),nullable=True)
+    manual_request_id: Mapped[str|None]=mapped_column(String(100),nullable=True)
+    request_hash: Mapped[str|None]=mapped_column(String(64),nullable=True)
+    review_note: Mapped[str]=mapped_column(String(500),default='',server_default='')
+    created_by: Mapped[str|None]=mapped_column(ForeignKey('users.id'),nullable=True)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
+    published_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+    __table_args__=(
+        UniqueConstraint('topic_id','revision_no',name='uq_wiki_revision_number'),
+        UniqueConstraint('topic_id','input_hash','compiler_hash','base_revision_key',name='uq_wiki_revision_dedupe'),
+        UniqueConstraint('topic_id','manual_request_id',name='uq_wiki_revision_manual_request'),
+        CheckConstraint('revision_no >= 1',name='ck_wiki_revision_number'),
+        CheckConstraint("revision_kind IN ('compiled','manual')",name='ck_wiki_revision_kind'),
+        CheckConstraint("status IN ('draft','in_review','published','blocked','stale','withdrawn','superseded')",name='ck_wiki_revision_status'),
+        CheckConstraint('length(input_hash) = 64 AND length(compiler_hash) = 64 AND length(content_hash) = 64',name='ck_wiki_revision_hashes'),
+        Index('ix_wiki_revision_topic_status','topic_id','status'),
+        Index('ix_wiki_revision_index','index_id'),
+    )
+
+
+class WikiClaim(Base):
+    __tablename__='wiki_claims'
+    id: Mapped[str]=mapped_column(String(32),primary_key=True)
+    revision_id: Mapped[str]=mapped_column(ForeignKey('wiki_revisions.id',ondelete='CASCADE'),index=True)
+    claim_key: Mapped[str]=mapped_column(String(80))
+    position: Mapped[int]=mapped_column(Integer,default=0)
+    statement: Mapped[str]=mapped_column(Text)
+    conditions_json: Mapped[list]=mapped_column(JSON)
+    exceptions_json: Mapped[list]=mapped_column(JSON)
+    conflict_state: Mapped[str]=mapped_column(String(16),default='none')
+    __table_args__=(
+        UniqueConstraint('revision_id','claim_key',name='uq_wiki_claim_key'),
+        CheckConstraint('position >= 0',name='ck_wiki_claim_position'),
+        CheckConstraint("conflict_state IN ('none','conflict','resolved')",name='ck_wiki_claim_conflict'),
+        CheckConstraint('length(trim(statement)) > 0',name='ck_wiki_claim_statement'),
+    )
+
+
+class WikiEvidence(Base):
+    __tablename__='wiki_evidence'
+    id: Mapped[str]=mapped_column(String(32),primary_key=True)
+    claim_id: Mapped[str]=mapped_column(ForeignKey('wiki_claims.id',ondelete='CASCADE'),index=True)
+    position: Mapped[int]=mapped_column(Integer,default=0)
+    document_id: Mapped[str]=mapped_column(ForeignKey('knowledge_documents.id'))
+    chunk_id: Mapped[str]=mapped_column(ForeignKey('knowledge_chunks.id'))
+    document_version: Mapped[str]=mapped_column(String(32))
+    document_fingerprint: Mapped[str]=mapped_column(String(64))
+    chunk_hash: Mapped[str]=mapped_column(String(64))
+    quote: Mapped[str]=mapped_column(Text)
+    start_offset: Mapped[int]=mapped_column(Integer)
+    end_offset: Mapped[int]=mapped_column(Integer)
+    locator_json: Mapped[dict]=mapped_column(JSON)
+    __table_args__=(
+        CheckConstraint('position >= 0',name='ck_wiki_evidence_position'),
+        CheckConstraint('start_offset >= 0 AND end_offset > start_offset',name='ck_wiki_evidence_offsets'),
+        CheckConstraint('length(quote) > 0',name='ck_wiki_evidence_quote'),
+        CheckConstraint('length(document_fingerprint) = 64 AND length(chunk_hash) = 64',name='ck_wiki_evidence_hashes'),
+        Index('ix_wiki_evidence_document','document_id'),
+        Index('ix_wiki_evidence_chunk','chunk_id'),
+    )
+
+
+class WikiTerm(Base):
+    __tablename__='wiki_terms'
+    revision_id: Mapped[str]=mapped_column(ForeignKey('wiki_revisions.id',ondelete='CASCADE'),primary_key=True)
+    normalized_term: Mapped[str]=mapped_column(String(200),primary_key=True)
+    term_type: Mapped[str]=mapped_column(String(16))
+    __table_args__=(
+        CheckConstraint("term_type IN ('term','alias','title')",name='ck_wiki_term_type'),
+        CheckConstraint('length(normalized_term) >= 3',name='ck_wiki_term_length'),
+        Index('ix_wiki_terms_lookup','normalized_term'),
+    )
+
+
+class WikiLink(Base):
+    __tablename__='wiki_links'
+    revision_id: Mapped[str]=mapped_column(ForeignKey('wiki_revisions.id',ondelete='CASCADE'),primary_key=True)
+    target_topic_id: Mapped[str]=mapped_column(ForeignKey('wiki_topics.id'),primary_key=True)
+    relation: Mapped[str]=mapped_column(String(16),primary_key=True)
+    __table_args__=(
+        CheckConstraint("relation IN ('related','prerequisite')",name='ck_wiki_link_relation'),
+        Index('ix_wiki_links_target','target_topic_id'),
+    )
+
+
+class WikiEvent(Base):
+    __tablename__='wiki_events'
+    id: Mapped[str]=mapped_column(String(32),primary_key=True)
+    topic_id: Mapped[str]=mapped_column(ForeignKey('wiki_topics.id'),index=True)
+    revision_id: Mapped[str|None]=mapped_column(ForeignKey('wiki_revisions.id'),nullable=True)
+    actor_id: Mapped[str|None]=mapped_column(ForeignKey('users.id'),nullable=True)
+    event_type: Mapped[str]=mapped_column(String(40))
+    reason_code: Mapped[str|None]=mapped_column(String(64),nullable=True)
+    request_id: Mapped[str|None]=mapped_column(String(100),nullable=True)
+    payload: Mapped[dict]=mapped_column(JSON)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
+    __table_args__=(
+        UniqueConstraint('topic_id','event_type','request_id',name='uq_wiki_event_request'),
+        CheckConstraint("event_type IN ('topic_created','compile_started','compile_deduplicated','compile_draft_created','compile_blocked','compile_rejected','compile_cancelled','compile_stale','manual_revision_created','published','reactivated','withdrawn','stale_marked','rolled_back')",name='ck_wiki_event_type'),
+        Index('ix_wiki_events_topic_created','topic_id','created_at'),
+    )

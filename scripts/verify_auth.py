@@ -18,14 +18,14 @@ from verify_core_schema import fingerprints
 
 
 def main(suite_name='test_auth',output_root=None):
-    if suite_name not in {'test_auth','test_orders','test_tickets','test_conversation_persistence','test_ingestion_pipeline','test_dense_retrieval','test_action_plans','test_compliance_reviews','test_approvals','test_action_execution','test_compound_tasks','test_background_jobs','test_durable_runs','test_knowledge_admin','test_hybrid_retrieval','test_reranking','test_performance','test_agent_memory','test_phase_one_workbench','test_batch_three_workbench'}:raise ValueError('Unsupported verification suite')
+    if suite_name not in {'test_auth','test_orders','test_tickets','test_conversation_persistence','test_ingestion_pipeline','test_dense_retrieval','test_action_plans','test_compliance_reviews','test_approvals','test_action_execution','test_compound_tasks','test_background_jobs','test_durable_runs','test_knowledge_admin','test_hybrid_retrieval','test_reranking','test_performance','test_agent_memory','test_phase_one_workbench','test_batch_three_workbench','test_wiki_compiler','test_wiki_admin','test_wiki_retrieval','test_wiki_evaluation','test_wiki_api'}:raise ValueError('Unsupported verification suite')
     load_dotenv(ENV_PATH)
     url=os.environ['DATABASE_URL']
     if not url.startswith('postgresql+asyncpg://'):raise ValueError('PostgreSQL required')
     schema='foundation_verify_'+uuid4().hex[:12]
     if not re.fullmatch(r'foundation_verify_[a-f0-9]{12}',schema):raise ValueError('Unsafe verification schema')
     engine=create_engine(url.replace('+asyncpg','+psycopg',1),hide_parameters=True)
-    output=PROJECT_ROOT/'.local'/({'test_orders':'orders','test_tickets':'tickets','test_conversation_persistence':'conversations','test_ingestion_pipeline':'ingestion','test_dense_retrieval':'retrieval','test_action_plans':'actions','test_compliance_reviews':'compliance','test_approvals':'approvals','test_action_execution':'execution','test_compound_tasks':'tasks','test_background_jobs':'jobs','test_durable_runs':'durable-runs','test_knowledge_admin':'product','test_hybrid_retrieval':'hybrid','test_reranking':'reranker','test_performance':'performance'}.get(suite_name,'auth'));output.mkdir(parents=True,exist_ok=True)
+    output=PROJECT_ROOT/'.local'/({'test_orders':'orders','test_tickets':'tickets','test_conversation_persistence':'conversations','test_ingestion_pipeline':'ingestion','test_dense_retrieval':'retrieval','test_action_plans':'actions','test_compliance_reviews':'compliance','test_approvals':'approvals','test_action_execution':'execution','test_compound_tasks':'tasks','test_background_jobs':'jobs','test_durable_runs':'durable-runs','test_knowledge_admin':'product','test_hybrid_retrieval':'hybrid','test_reranking':'reranker','test_performance':'performance','test_wiki_compiler':'wiki','test_wiki_admin':'wiki','test_wiki_retrieval':'wiki','test_wiki_evaluation':'wiki','test_wiki_api':'wiki'}.get(suite_name,'auth'));output.mkdir(parents=True,exist_ok=True)
     if output_root is not None:
         output=Path(output_root)/suite_name;output.mkdir(parents=True,exist_ok=True)
     report={'passed':False,'real_postgresql':True,'isolated_schema':True}

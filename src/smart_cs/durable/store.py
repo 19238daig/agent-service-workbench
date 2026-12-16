@@ -92,6 +92,7 @@ def public_event(payload):
         'queued':{'status','turn_id','persistence'},'running':{'status'},'cancellation_requested':{'status'},
         'session':{'turn_id','recording_status','persistence'},
         'node_start':{'node','model','elapsed_ms'},'node_end':{'node','model','duration_ms','elapsed_ms','status','summary'},
+        'answer_delta':{'delta'},
         'model_call_started':{'call_id','kind','model','agent_role','operation'},
         'model_call_finished':{'call_id','kind','status','duration_ms'},
         'error':{'code','message','error_type','http_status','duration_ms','action_execution','can_resume'},
@@ -99,7 +100,10 @@ def public_event(payload):
     if kind=='complete':
         from smart_cs.schemas.chat import ChatResponse
         result={'type':'complete',**ChatResponse.model_validate(payload).model_dump(mode='json')}
-    elif kind in fields:result={key:value for key,value in payload.items() if key in common|fields[kind]}
+    elif kind in fields:
+        result={key:value for key,value in payload.items() if key in common|fields[kind]}
+        if kind=='answer_delta' and (not isinstance(result.get('delta'),str) or not 0<len(result['delta'])<=120):
+            raise ValueError('Invalid answer delta')
     else:raise ValueError('Only public run events may be persisted')
     json.dumps(result,allow_nan=False)
     return result

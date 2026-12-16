@@ -1,6 +1,6 @@
 """Rebind a policy segment or remove it before reviewing the remaining response."""
 from smart_cs.retrieval.evidence import revalidate_evidence, unavailable_reason
-from smart_cs.retrieval.grounding import GroundedAnswerService, PROTOCOL, SCOPE_NOTICE
+from smart_cs.retrieval.grounding import GroundedAnswerService, PROTOCOL, render_answer
 from smart_cs.schemas.errors import ApplicationError
 
 
@@ -86,8 +86,7 @@ async def release_state(state, database, identity):
         if (not sources or evidence.get('status') != 'answered' or not evidence.get('citations')
                 or not evidence.get('claims') or evidence.get('support_check') != 'literal_quote_and_model_review'):
             return withdraw_policy(state, 'invalid_output')
-        rendered = '\n\n'.join(c['text'] + ' ' + ''.join(f'[{n}]' for n in c['citation_numbers'])
-                                 for c in evidence['claims']) + '\n\n' + SCOPE_NOTICE
+        rendered = render_answer(evidence['claims'])
         if any(results[key] != rendered for key in sources):
             return withdraw_policy(state, 'invalid_output')
         if database is None:

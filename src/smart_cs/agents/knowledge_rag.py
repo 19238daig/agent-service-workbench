@@ -166,9 +166,11 @@ class KnowledgeRAGAgent:
             grounded = {'status': 'legacy_demo', 'reason_code': 'unverified_demo', 'claims': [], 'support_check': 'not_checked', 'protocol': 'legacy_demo'}
 
         model_bundle = getattr(self.long_term_memory, 'models', None)
-        embedding_label = ('bge-m3 (remote API)' if getattr(model_bundle, 'embedding_provider', 'local') == 'remote'
+        remote_embedding = getattr(model_bundle, 'embedding_provider', 'local') == 'remote'
+        remote_rerank = getattr(model_bundle, 'rerank_provider', 'local') == 'remote'
+        embedding_label = (f"{getattr(model_bundle, 'model', 'bge-m3')} (remote API)" if remote_embedding
                            else 'bge-m3 (local GGUF)') if bge else ''
-        reranker_label = ('bge-reranker-v2-m3 (remote API)' if getattr(model_bundle, 'rerank_provider', 'local') == 'remote'
+        reranker_label = (f"{getattr(model_bundle, 'rerank_model', 'bge-reranker-v2-m3')} (remote API)" if remote_rerank
                           else 'bge-reranker-v2-m3') if bge else ''
         return {
             **state,

@@ -6,7 +6,7 @@ from datetime import date
 from types import SimpleNamespace
 from langchain_core.messages import HumanMessage
 from smart_cs.agents.knowledge_rag import KnowledgeRAGAgent
-from smart_cs.retrieval.grounding import GroundedAnswerService,parse_contract
+from smart_cs.retrieval.grounding import GroundedAnswerService,parse_contract,SCOPE_NOTICE
 from smart_cs.schemas.grounding import AnswerDraft
 from smart_cs.schemas.errors import ApplicationError
 
@@ -49,6 +49,18 @@ class GroundedAnswerTests(unittest.IsolatedAsyncioTestCase):
         cite=result['citations'][0];self.assertEqual(cite['version'],'v1');self.assertEqual(cite['chunk_id'],'chunk-1')
         self.assertEqual(TEXT[cite['quotes'][0]['start']:cite['quotes'][0]['end']],cite['quotes'][0]['text'])
         self.assertEqual(len(self.model.calls),2)
+
+    async def test_multiple_claims_are_rendered_as_ordered_points_with_shared_notice(self):
+        second='自动展期、自动续费前同样应当显著提醒消费者。'
+        value=draft();value['claims'].append({'text':'自动展期同样需要事前显著提醒。','references':[{'chunk_id':'chunk-2','quote':second}]})
+        extra=document('chunk-2');extra['content']=second;extra['metadata']['document_id']='doc-2'
+        result=await self.engine(value,review(claims=[{'claim':1,'supported':True},{'claim':2,'supported':True}])).answer('自动续费前要提醒吗？',[document(),extra])
+        self.assertEqual(result['status'],'answered')
+        self.assertTrue(result['answer'].startswith('1. '))
+        self.assertIn('\n2. ',result['answer'])
+        self.assertIn('[1]',result['answer']);self.assertIn('[2]',result['answer'])
+        self.assertTrue(result['answer'].endswith('\n\n'+SCOPE_NOTICE))
+        self.assertEqual([c['number'] for c in result['citations']],[1,2])
 
     async def test_no_evidence_does_not_call_a_chat_model(self):
         result=await self.engine().answer('退款多少',[ ])

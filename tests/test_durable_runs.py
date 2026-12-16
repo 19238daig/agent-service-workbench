@@ -573,6 +573,9 @@ class DurableRunsTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):public_event({'type':'on_chat_model_stream','raw':'PRIVATE'})
         value=public_event({'type':'node_start','node':'intent_router','raw':'PRIVATE'})
         self.assertNotIn('raw',value)
+        value=public_event({'type':'answer_delta','delta':'已审核片段','raw':'PRIVATE'})
+        self.assertEqual(value['delta'],'已审核片段');self.assertNotIn('raw',value)
+        with self.assertRaises(ValueError):public_event({'type':'answer_delta','delta':''})
 
     async def test_runtime_limit_stops_following_nodes(self):
         self.hold='intent_router';self.executor.max_seconds=1

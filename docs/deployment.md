@@ -234,3 +234,34 @@ docker build --build-arg PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple -f
 ## 真实 RAG 的索引准备（第十二步）
 
 首次空知识库启动前，按 [第十二步实施记录](implementation-history/12-dense-retrieval.md) 配置本地模型、导入已下载的原始 PDF/HTML、显式发布，再运行 `python -m smart_cs.rag_cli index --activate`。已有资料的环境直接重建数据库切片索引，不能重复发布相同 public 原文件。服务启动只验证兼容的完整活动索引，不会退回随机向量。检索接口 `POST /api/knowledge/search` 需要登录。
+
+## LLM Wiki 主题页（默认关闭）
+
+LLM Wiki 是可选的管理员主题页层：离线复用 `knowledge_rag` 模型配置把公开资料整理为有版本、可审核、逐条绑定原文切片与逐字引文的主题页。模型只生成草稿，服务端执行严格校验、版本发布和幂等回执；编码、审核和发布不会自动上线内容。
+
+### 迁移与配置
+
+- 部署前先执行 `python -m alembic upgrade head`，新增迁移 `0020_wiki_core`（`wiki_topics`、`wiki_revisions`、`wiki_claims`、`wiki_evidence`、`wiki_terms`、`wiki_links`、`wiki_events`，并把 `background_jobs.kind` 扩展到 `wiki_compile`）。升级前先备份；回滚功能时保留表和审计，不执行降级删除。
+- 环境变量默认值：
+  - `RAG_WIKI_MODE=off`（`off` / `shadow` / `augment`，默认 `off`，关闭时无额外 SQL 或模型调用且结果不变）
+  - `RAG_WIKI_MAX_TOPICS=2`
+  - `RAG_WIKI_MAX_EXTRA_CHUNKS=4`
+  - `RAG_WIKI_TIMEOUT_MS=120`
+- 在线增强仅支持默认 `custom`（BGE dense/hybrid）路径；`RAG_BACKEND=llamaindex` 会显式记录跳过原因，不改变原路径。
+- 离线编译任务需要可用的 `KNOWLEDGE_*` 模型配置与 Worker/dispatcher；开发与测试使用脚本模型，不调用真实付费模型。
+
+### 上线与回退顺序
+
+1. 升级数据库并部署能识别 `wiki_compile` 的 Worker，再部署默认 `RAG_WIKI_MODE=off` 的 API 和工作台。
+2. 管理员在“知识管理 → 主题页”创建受控主题（领域、来源族白名单、主题词），提交 `POST /api/admin/jobs`（`kind=wiki_compile`）生成待审核版本；逐条核对断言、原文引文、版本、差异和校验错误后发布。
+3. 先离线运行 `.\.venv\Scripts\python.exe scripts/evaluate_wiki.py` 比较 A/B/C 种子诊断；再在独立演示实例启用 `shadow` 观察指标，最后按审核门槛启用 `augment`。
+4. 出现串权、过期引用、明显延迟或回答退化时，将 `RAG_WIKI_MODE` 改回 `off`（必要时滚动重启并核对所有实例）、停止新编译任务并取消在途任务；无需重建原始向量库或降级数据库。
+
+### 边界与限制
+
+- 首版只编译 public 范围、当前有效且位于活动索引中的公开文档；私有资料、工单对话自动沉淀、跨用户记忆、图数据库、联网搜索、模型自动发布和写操作均不在范围内。
+- 主题页只补充有权限的公开原文候选，最终回答与引用仍走原有重排、证据校验和发布复核，引用只指向原始切片，不允许用 wiki 版本号冒充切片。
+- 读侧每次请求独立复核活动索引、业务日、完整选材清单、权限、证据版本/哈希/引文偏移；即使 Worker 停止也不会使用过期页面；失效来源、文件变化与索引切换会使主题页退出增强或标记为过期。
+- 首版在线不使用 Wiki 缓存；`augment` 模式绕过增强重排缓存。检索合并预算为 `min(RAG_WIKI_MAX_EXTRA_CHUNKS, min(4, floor(K/5)))`，在原有重排截断前发生；超时、无匹配或草稿无效时只回退到已验证的基础结果，不伪造分数。
+- 不声称已获得独立人工金标或生产效果提升；`data/evaluation-wiki-v1` 仅为独立手写种子评测（`human_reviewed=false`），与冻结的 48/14 条评测分开报告，离线脚本只做确定性词法诊断。
+

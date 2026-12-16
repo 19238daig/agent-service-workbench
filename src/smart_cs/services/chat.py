@@ -36,6 +36,15 @@ class PreparedRun:
     task_protocol: str=PROTOCOL
 
 
+ANSWER_DELTA_CHARS=20
+ANSWER_DELTA_SECONDS=0.016
+
+
+def answer_chunks(text):
+    """Split an already reviewed answer into ordered pieces; joined output equals input."""
+    return [text[start:start+ANSWER_DELTA_CHARS] for start in range(0,len(text),ANSWER_DELTA_CHARS)]
+
+
 class ChatService:
     def __init__(self,workflow,memory,repository,metrics,conversations=None):
         self.workflow=workflow;self.memory=memory;self.repository=repository;self.metrics=metrics
@@ -200,6 +209,11 @@ class ChatService:
                 await self.memory.add_message(session_id,'assistant',response.response)
             prepared.release_evidence=result.get('knowledge_evidence') or {}
             try:
+                # Only the final reviewed text is streamed; drafts never leave the server.
+                chunks=answer_chunks(response.response)
+                for index,delta in enumerate(chunks):
+                    yield envelope({'type':'answer_delta','delta':delta})
+                    if index<len(chunks)-1:await asyncio.sleep(ANSWER_DELTA_SECONDS)
                 await finish('waiting_approval' if waiting_approval else 'succeeded' if response.compliance_passed else 'blocked',response=response)
             except ApplicationError as error:
                 # The final transaction rechecks sources before writing either a

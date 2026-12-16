@@ -23,6 +23,7 @@ EXPECTED_V1 = {
     "intent_router.system": "c9573f52af86c972107c342fdfce9d21b1a0957905fc4e8dbd3a16e968660e47",
     "knowledge_rag.query_rewrite": "68635ef73cec373b7c141773fdd4298cbab225c977616cbdbcb584edc08f20dd",
     "knowledge_rag.system": "c336becd690b308d8129c80968fff67753783ff8ca683793d5db7c454ee0737f",
+    "knowledge_rag.wiki_compile": "f7530822fb8a64ee6b49a1b102a34b621557a0b8fc54f121305faa7124a42cb8",
     "ticket_handler.system": "629acbadde570f960f6326acb0fc78fddfbe3d731f43f0b26177ffb2bad1643f",
 }
 

@@ -53,6 +53,21 @@ class JobService:
                     index=await s.scalar(select(RetrievalIndex).where(RetrievalIndex.active.is_(True)))
                     if index is None:raise ApplicationError('ACTIVE_VECTOR_INDEX_MISSING','没有活动索引。',409)
                     binding={'index_id':index.id,'dataset_sha256':hashlib.sha256((ROOT/'manifest.json').read_bytes()).hexdigest()}
+                if payload['kind']=='wiki_compile':
+                    from smart_cs.repositories import wiki as wiki_repo
+                    from smart_cs.services.wiki_compiler import compiler_fingerprint
+                    from smart_cs.services.wiki_inputs import build_public_input_snapshot,plan_batches,topic_selector
+                    from smart_cs.retrieval.policy import business_date
+                    topic=await wiki_repo.get_topic(s,payload['topic_id'],lock=True)
+                    if topic is None:raise ApplicationError('WIKI_TOPIC_NOT_FOUND','主题页不存在。',404)
+                    selector=topic_selector(topic);index=await wiki_repo.active_index(s)
+                    if index is None:raise ApplicationError('ACTIVE_VECTOR_INDEX_MISSING','没有活动索引，不能编译主题页。',409)
+                    snapshot=await build_public_input_snapshot(s,index=index,domain=topic.domain,selector=selector,day=business_date())
+                    if not snapshot['manifest']['documents']:raise ApplicationError('WIKI_INPUT_EMPTY','选材范围内没有当前有效的公开原文。',409)
+                    plan_batches(snapshot)
+                    binding={'topic_id':topic.id,'base_revision_id':topic.active_revision_id,
+                             'index_id':index.id,'input_hash':snapshot['input_hash'],
+                             'compiler_hash':compiler_fingerprint()}
                 job=Job(id=uuid4().hex,user_id=identity.subject_id,idempotency_key=request.idempotency_key,kind=payload['kind'],payload=payload,payload_hash=sha,binding=binding,version=1)
                 s.add(job);await s.flush();record(s,job,'queued')
                 return view(job)

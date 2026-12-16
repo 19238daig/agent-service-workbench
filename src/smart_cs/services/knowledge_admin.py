@@ -79,6 +79,13 @@ class KnowledgeAdminService:
                 d.status='withdrawn'
             audit(s,identity,'document_published' if publish else 'document_withdrawn',identifier,
                 {'previous_status':before,'status':target,'version':d.version,'content_hash':d.content_hash})
+            try:
+                from smart_cs.services.wiki_inputs import mark_topics_stale_for_documents, source_family
+                receipt=await s.scalar(select(KnowledgeIngestion).where(KnowledgeIngestion.document_id==identifier))
+                await mark_topics_stale_for_documents(s,[identifier],families={source_family(d,receipt)})
+            except Exception as error:
+                if getattr(error,'code',None):raise
+                # A missing/unmigrated wiki table must not break document administration.
             return {'document':document_view(d),'unchanged':False,'active_index_changed':False}
     async def indexes(self,identity):
         async with self.db.sessions() as s:
@@ -93,6 +100,12 @@ class KnowledgeAdminService:
             await admin_actor(s,identity)
             if previous and previous.id==index.id:return
             audit(s,identity,'index_activated',index.id,{'previous_index_id':previous.id if previous else None,'manifest_sha256':index.configuration['manifest_sha256']})
+            try:
+                from smart_cs.services.wiki_inputs import mark_topics_stale_for_index
+                await mark_topics_stale_for_index(s,index.id)
+            except Exception as error:
+                if getattr(error,'code',None):raise
+                # Wiki tables may be absent in an unmigrated document-only deployment.
         return await DenseIndexBuilder(self.db,adapter=self.adapter,root=self.root).activate(identifier,expected_active=expected_active,after_change=changed)
     async def events(self,identity,limit=30):
         async with self.db.sessions() as s:

@@ -10,6 +10,7 @@ from smart_cs.settings import PROJECT_ROOT
 
 async def perform(context,fenced):
     work=JobRequest.model_validate({'idempotency_key':context.job.idempotency_key,'work':context.job.payload}).work
+    if context.job.kind!=work.kind:raise ApplicationError('JOB_PAYLOAD_CHANGED','任务类型与参数不一致。',409)
     if work.kind=='ingest':
         from smart_cs.ingestion.pipeline import IngestionPipeline
         path=await asyncio.to_thread(JobFiles().verify,work.artifact_sha256,work.extension)
@@ -26,7 +27,15 @@ async def perform(context,fenced):
         await context.receipt(result)
         await context.progress('index_staged',result['chunks'],result['chunks'])
         return result
-    return await evaluate(context,work.split)
+    if work.kind=='wiki_compile':
+        from smart_cs.services.wiki_compiler import WikiCompiler
+        await context.progress('wiki_compile',0,1)
+        result=await WikiCompiler(context.db).run_job(context,fenced,work)
+        await context.receipt(result)
+        await context.progress('wiki_compiled',1,1)
+        return result
+    if work.kind=='retrieval_evaluation':return await evaluate(context,work.split)
+    raise ApplicationError('JOB_KIND_INVALID','不支持的后台任务类型。',409)
 
 async def evaluate(context,split):
     from smart_cs.evaluation.assets import ROOT,CORPUS,validate,records

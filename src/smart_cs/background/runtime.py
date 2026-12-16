@@ -75,6 +75,8 @@ class Worker:
                 job.status='failed';job.error_code='JOB_ADMIN_REVOKED';job.version+=1;record(s,job,'failed',code=job.error_code);return {'status':'failed'}
             if digest(job.payload)!=job.payload_hash:
                 job.status='failed';job.error_code='JOB_PAYLOAD_CHANGED';job.version+=1;record(s,job,'failed',code=job.error_code);return {'status':'failed'}
+            if job.kind not in {'ingest','index','retrieval_evaluation','wiki_compile'}:
+                job.status='failed';job.error_code='JOB_KIND_INVALID';job.version+=1;record(s,job,'failed',code=job.error_code);return {'status':'failed'}
             token=uuid4().hex;job.attempt+=1;job.attempt_token=token;job.status='running';job.stage='starting';job.worker=socket.gethostname()
             job.heartbeat_at=now();job.lease_until=now()+timedelta(seconds=30);job.version+=1;record(s,job,'started',attempt=job.attempt)
         context=Context(self.db,job,token)

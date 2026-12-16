@@ -1,0 +1,32 @@
+{
+  "cases": 6,
+  "corpus": "public-after-sales-v3",
+  "created_on": "2026-12-16",
+  "files": {
+    "README.md": {
+      "records": 0,
+      "sha256": "94d51629bcc72993e4569cba526783fe7cd96247f27d0b0387f971d2cac2907f"
+    },
+    "cases.jsonl": {
+      "records": 6,
+      "sha256": "0062fa13b0a290e36832176199579066aaa13adaa9eb6652c8a0b9c9e38e97c4"
+    },
+    "topics.json": {
+      "records": 3,
+      "sha256": "91645fa89d05fb542943c4657ef9c8564dbc07320d83b2feab99d5c11be84c4e"
+    }
+  },
+  "forbidden_uses": [
+    "Do not merge with the frozen 48-case decision or 14-case end-to-end datasets.",
+    "Do not import topics, questions or labels into the knowledge index or compiler input.",
+    "Do not claim independent human review, production quality or measured online gains."
+  ],
+  "gold_status": "hand_written_seed_pending_independent_review",
+  "human_reviewed": false,
+  "id": "evaluation-wiki-v1",
+  "provenance": "hand_written_seed_topics_grounded_in_public_after_sales_v3_sources",
+  "source_manifest_sha256": "1bcd17edd0436cdbd62270381ea92795c9c3ad128b0fe0e7a2c625e8e125598f",
+  "title": "LLM Wiki hand-written seed evaluation (independent of frozen 48/14 sets)",
+  "topics": 3,
+  "version": "v1"
+}

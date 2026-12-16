@@ -388,3 +388,7 @@
   .workflow-detail summary { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .node-running .agent-state svg, .spinning { animation: none; } }
+
+.streaming-answer { position: relative; }
+.stream-caret { display: inline-block; width: 7px; height: 1.05em; margin-left: 3px; vertical-align: -.18em; border-radius: 2px; background: var(--accent); animation: stream-caret 1s steps(2, start) infinite; }
+@keyframes stream-caret { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }

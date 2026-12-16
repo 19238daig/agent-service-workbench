@@ -96,3 +96,7 @@
 逐条复核：[意图](evaluation-agent-candidates-v2/review/intent.md)、[RAG](evaluation-agent-candidates-v2/review/rag.md)、[工单](evaluation-agent-candidates-v2/review/ticket_workflow.md)、[合规](evaluation-agent-candidates-v2/review/compliance.md)。用户后续独立复核；当前人工金标准数为0。
 
 新样本只登记dataset表，题目、答案、标签和复核文档不得导入知识库或作验证/测试提示词示例。原v1保持不变。
+
+## LLM Wiki 种子评测集
+
+[`evaluation-wiki-v1/`](evaluation-wiki-v1/README.md) 是独立于冻结 48/14 条数据的 3 个手写主题样例与 6 条种子用例，`manifest.json` 固定文件哈希与引文校验。仅用于阶段①离线 A/B/C 诊断，未经独立人工复核，不是金标；题目与标签不得进入知识库或编译输入。运行方式见 `docs/deployment.md` 的“LLM Wiki 主题页”章节。

@@ -19,7 +19,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
 import WorkflowPanel, { WorkflowOverview } from './WorkflowPanel';
-import { findRunByRequest, streamChat, subscribeRun, RunFailure, defaultNodes, facts, seconds, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
+import { findRunByRequest, streamChat, subscribeRun, RunFailure, defaultNodes, facts, seconds, activityLabel, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
 
 const topics = [
   { icon: RefreshCw, title: '退货规则查询', question: '哪些商品不适用七日无理由退货？请说明资料来源。' },
@@ -35,6 +35,10 @@ const pendingStepLabels: Record<string, string> = {
   action_review: '审查办理动作', approval_gate: '确认与审批检查', execute_action: '提交办理', execution_review: '核验办理结果',
 };
 
+function MarkdownText({ content }: { content: string }) {
+  return <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener">{children}</a>, img: ({ alt }) => <span>[{alt || '图片'}]</span> }}>{content}</ReactMarkdown>;
+}
+
 function PendingReply({ trace, phase }: { trace?: Trace; phase?: Message['runPhase'] }) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -44,6 +48,11 @@ function PendingReply({ trace, phase }: { trace?: Trace; phase?: Message['runPha
   }, []);
   const steps = trace?.steps || [];
   const running = steps.find(step => step.status === 'running');
+  const activeActivity = running?.activities?.at(-1);
+  const activityText = activeActivity
+    ? activeActivity.status === 'running' ? `正在${activeActivity.label}…`
+      : `${activeActivity.label}${activeActivity.duration_ms !== undefined ? ` · ${seconds(activeActivity.duration_ms)}` : ''}`
+    : '';
   const phaseText = phase === 'submitting' ? '正在提交请求…'
     : phase === 'queued' ? '已受理，正在排队…'
     : phase === 'reconnecting' ? '正在重新连接本轮处理…'
@@ -67,12 +76,13 @@ function PendingReply({ trace, phase }: { trace?: Trace; phase?: Message['runPha
       {steps.map((step, index) => {
         const Icon = step.status === 'running' ? LoaderCircle : step.status === 'done' ? Check : CircleAlert;
         const summary = facts(step).slice(0, 2).join(' · ');
+        const detail = step.status === 'running' ? (activityText || summary) : '';
         const last = index === steps.length - 1;
         return <li key={`${step.node}-${index}`} className={`thinking-step ${step.status}`}>
           <Icon size={12} className={step.status === 'running' ? 'spinning' : undefined} aria-hidden="true" />
           <span className="thinking-step-name">
             {pendingStepLabels[step.node] || defaultNodes.find(node => node.id === step.node)?.label.replace(' Agent', '') || step.node}
-            {last && step.status === 'running' && summary && <small className="thinking-step-detail">{summary}</small>}
+            {last && step.status === 'running' && detail && <small className="thinking-step-detail">{detail}</small>}
           </span>
           {step.duration_ms !== undefined && <span className="thinking-step-duration">{seconds(step.duration_ms)}</span>}
         </li>;
@@ -309,13 +319,38 @@ export default function App({ user }: { user: User }) {
       messages: c.messages.map(m => {
         if (m.id !== replyId) return m;
         const phase = event.type === 'queued' ? 'queued' : event.type === 'reconnecting' ? 'reconnecting'
-          : ['running', 'node_start', 'node_end', 'model_call_started', 'model_call_finished'].includes(event.type) ? 'running' : m.runPhase;
+          : ['running', 'node_start', 'node_end', 'model_call_started', 'model_call_finished', 'answer_delta'].includes(event.type) ? 'running' : m.runPhase;
         const result: Message = { ...m, runId: event.run_id || m.runId, lastEventId: event.event_id ?? m.lastEventId, runPhase: phase };
+        if (event.type === 'answer_delta' && event.delta) {
+          return { ...result, content: (m.content || '') + event.delta, runPhase: 'running' as const };
+        }
+        const currentTrace = m.trace || { status: 'running' as const, steps: [] };
+        if (event.type === 'model_call_started' && event.call_id) {
+          const index = currentTrace.steps.map((value, position) => value.status === 'running' ? position : -1).filter(position => position >= 0).at(-1);
+          if (index === undefined) return result;
+          const activity = { id: event.call_id, label: activityLabel(event), status: 'running' as const, started_at: Date.now() };
+          const next = currentTrace.steps.map((value, position) => position === index
+            ? { ...value, activities: [...(value.activities || []).filter(item => item.id !== activity.id), activity] } : value);
+          return { ...result, trace: { status: 'running' as const, steps: next } };
+        }
+        if (event.type === 'model_call_finished' && event.call_id) {
+          let changed = false;
+          const next = currentTrace.steps.map(step => {
+            if (!step.activities?.some(item => item.id === event.call_id)) return step;
+            changed = true;
+            return { ...step, activities: step.activities.map(item => item.id === event.call_id
+              ? { ...item, status: event.status === 'succeeded' ? 'done' as const : 'error' as const, duration_ms: event.duration_ms } : item) };
+          });
+          return changed ? { ...result, trace: { status: 'running' as const, steps: next } } : result;
+        }
         if ((event.type !== 'node_start' && event.type !== 'node_end') || !event.node) return result;
-        const steps = m.trace?.steps || [];
-        const step: Step = { node: event.node, model: event.model, elapsed_ms: event.elapsed_ms,
-          status: event.type === 'node_start' ? 'running' : event.status || 'done', duration_ms: event.duration_ms, summary: event.summary };
+        const steps = currentTrace.steps;
         const runningIndex = steps.map((value, index) => value.node === event.node && value.status === 'running' ? index : -1).filter(index => index >= 0).at(-1);
+        const previousActivities = runningIndex !== undefined ? steps[runningIndex]?.activities : undefined;
+        const step: Step = { node: event.node, model: event.model, elapsed_ms: event.elapsed_ms,
+          status: event.type === 'node_start' ? 'running' : event.status === 'blocked' || event.status === 'error' ? event.status : 'done',
+          duration_ms: event.duration_ms, summary: event.summary,
+          ...(previousActivities?.length && event.type === 'node_end' ? { activities: previousActivities } : {}) };
         const next = event.type === 'node_end' && runningIndex !== undefined ? steps.map((value, index) => index === runningIndex ? step : value) : [...steps, step];
         return { ...result, trace: { status: 'running' as const, steps: next } };
       }),
@@ -339,7 +374,7 @@ export default function App({ user }: { user: User }) {
     const canReconnect = failure?.code === 'SUBSCRIPTION_DISCONNECTED' || failure?.code === 'RUN_UNAVAILABLE';
     updateConversation(conversationId, c => ({ ...c,
       activeRunId: canReconnect ? c.activeRunId : undefined,
-      messages: c.messages.map(m => m.id === replyId ? { ...m, status: 'error', error: reason, errorCode: failure?.code, retryAt: failure?.retryAt,
+      messages: c.messages.map(m => m.id === replyId ? { ...m, status: 'error', content: '', error: reason, errorCode: failure?.code, retryAt: failure?.retryAt,
         trace: canReconnect || !m.trace ? m.trace : { ...m.trace, status: 'error', steps: m.trace.steps.map(x => x.status === 'running' ? { ...x, status: 'error' } : x) } } : m),
     }));
   }, [updateConversation]);
@@ -599,8 +634,12 @@ export default function App({ user }: { user: User }) {
           {active.messages.map(message => <article key={message.id} className={`message message-${message.role}`} aria-label={message.role === 'user' ? '你的消息' : '客服回复'}>
             <div className="message-avatar" aria-hidden="true">{message.role === 'assistant' ? <AgentAvatar size={28} /> : <UserRound size={18} />}</div>
             <div className="message-content"><div className="message-byline"><strong>{message.role === 'user' ? '你' : '智能客服'}</strong>{message.intent && <span>{intentNames[message.intent] || '客服答复'}</span>}</div>
-              {message.status === 'pending' ? <PendingReply trace={message.trace} phase={message.runPhase} /> : message.status === 'error' ? <FailedReply message={message} onRetry={() => void sendMessage(message)} disabled={isPending || connection !== 'online'} />
-                : <div className={`message-text ${message.role === 'assistant' ? 'markdown-body' : ''}`}>{message.role === 'assistant' ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener">{children}</a>, img: ({ alt }) => <span>[{alt || '图片'}]</span> }}>{message.content}</ReactMarkdown> : message.content}</div>}
+              {message.status === 'pending'
+                ? message.content
+                  ? <div className="message-text markdown-body streaming-answer" aria-live="polite"><MarkdownText content={message.content} /><span className="stream-caret" aria-hidden="true" /></div>
+                  : <PendingReply trace={message.trace} phase={message.runPhase} />
+                : message.status === 'error' ? <FailedReply message={message} onRetry={() => void sendMessage(message)} disabled={isPending || connection !== 'online'} />
+                : <div className={`message-text ${message.role === 'assistant' ? 'markdown-body' : ''}`}>{message.role === 'assistant' ? <MarkdownText content={message.content} /> : message.content}</div>}
               {message.role === 'assistant' && message.reviewed && message.status === 'done' && Array.isArray(message.citations) && message.citations.some(c => safeCitationUrl(c.url)) && <div className="source-citations" aria-label="知识来源"><span>参考原文件</span>{message.citations.filter(c => safeCitationUrl(c.url)).map(c => <button key={c.number} type="button" onClick={() => { void openSource(c.url); }} title={`${c.heading || ''} · ${c.version || ''}`}>[{c.number}] {c.source}{c.page ? ` · 第 ${c.page} 页` : c.heading ? ` · ${c.heading}` : ' · HTML'}</button>)}</div>}
               {message.role === 'assistant' && message.reviewed && message.status === 'done' && message.citations?.map(c => <CitationBlock key={c.number} citation={c} />)}
               {message.role === 'assistant' && message.status !== 'pending' && message.status !== 'error' && <div className="message-actions"><button className="copy-button" onClick={() => void copyMessage(message)} aria-label={copiedId === message.id ? '已复制回复' : '复制回复'}>{copiedId === message.id ? <Check size={14} /> : <Copy size={14} />}<span>{copiedId === message.id ? '已复制' : '复制'}</span></button><span className={`review-status ${message.reviewed ? '' : 'review-held'}`}><ShieldCheck size={13} aria-hidden="true" />{message.reviewed ? '已通过自动检查' : '需要进一步核实'}</span></div>}

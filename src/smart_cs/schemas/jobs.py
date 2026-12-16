@@ -25,7 +25,12 @@ class EvaluationWork(BaseModel):
     kind:Literal['retrieval_evaluation']='retrieval_evaluation'
     split:Literal['train','validation']='validation'
 
-Work=Annotated[IngestWork|IndexWork|EvaluationWork,Field(discriminator='kind')]
+class WikiCompileWork(BaseModel):
+    model_config=ConfigDict(extra='forbid',strict=True)
+    kind:Literal['wiki_compile']='wiki_compile'
+    topic_id:str=Field(pattern=r'^[a-f0-9]{32}$')
+
+Work=Annotated[IngestWork|IndexWork|EvaluationWork|WikiCompileWork,Field(discriminator='kind')]
 
 class JobRequest(BaseModel):
     model_config=ConfigDict(extra='forbid',strict=True)

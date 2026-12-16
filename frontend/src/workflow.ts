@@ -2,6 +2,13 @@ import { apiFetch } from './auth';
 import type { ActionRequest, Execution, TaskPlan } from './product/types';
 export type Citation = { number: number; document_id: string; chunk_id?: string; source: string; page?: number; heading?: string; version?: string; url: string; source_url?: string };
 export const safeCitationUrl = (url: unknown) => typeof url === 'string' && /^\/api\/knowledge\/documents\/[a-zA-Z0-9_-]+\/file(?:#page=\d+)?$/.test(url);
+export type Activity = {
+  id: string;
+  label: string;
+  status: 'running' | 'done' | 'error';
+  duration_ms?: number;
+  started_at?: number;
+};
 export type Step = {
   node: string;
   status: 'running' | 'done' | 'blocked' | 'error';
@@ -9,16 +16,23 @@ export type Step = {
   duration_ms?: number;
   elapsed_ms?: number;
   summary?: Record<string, unknown>;
+  activities?: Activity[];
 };
 export type Trace = { steps: Step[]; status: 'running' | 'done' | 'error'; duration_ms?: number };
 export type WorkflowNode = { id: string; label: string; description: string; role?: string; model: string };
 export type Profile = { ready: boolean; nodes: WorkflowNode[]; edges: { source: string; target: string; conditional: boolean }[] };
-export type WorkflowEvent = Partial<Step> & {
-  type: 'session' | 'node_start' | 'node_end' | 'complete' | 'error' | 'queued' | 'running' | 'reconnecting' | 'model_call_started' | 'model_call_finished' | 'cancellation_requested' | 'subscription_error' | 'stream_end';
+export type WorkflowEvent = Omit<Partial<Step>, 'status'> & {
+  type: 'session' | 'node_start' | 'node_end' | 'complete' | 'error' | 'queued' | 'running' | 'reconnecting' | 'model_call_started' | 'model_call_finished' | 'answer_delta' | 'cancellation_requested' | 'subscription_error' | 'stream_end';
+  status?: 'running' | 'done' | 'blocked' | 'error' | 'succeeded' | 'failed' | 'cancelled';
   run_id?: string; event_id?: number; code?: string;
   session_id?: string;
   message?: string;
   response?: string;
+  delta?: string;
+  call_id?: string;
+  kind?: string;
+  agent_role?: string;
+  operation?: string;
   intent?: string;
   compliance_passed?: boolean;
   execution_trace?: Step[];
@@ -28,6 +42,29 @@ export type WorkflowEvent = Partial<Step> & {
   action_execution?: Execution;
   task_plan?: TaskPlan;
 };
+
+const activityLabels: Record<string, string> = {
+  intent_router: '识别用户意图',
+  rag_query_rewrite: '改写检索问题',
+  rag_retrieve: '生成问题向量并混合检索资料',
+  rag_rerank: '重排序候选资料',
+  rag_generate: '组织回答',
+  rag_grounded_draft: '依据资料起草回答',
+  rag_support_review: '逐条核验引用与支持关系',
+  compliance_content_model: '合规审查答复内容',
+  compliance_action_model: '审查办理动作',
+  compliance_request: '生成安全答复',
+  ticket_analyze: '分析办理需求',
+  ticket_handler_process: '核验订单与工单',
+};
+export function activityLabel(event: Pick<WorkflowEvent, 'operation' | 'kind' | 'agent_role'>): string {
+  const operation = event.operation || '';
+  if (operation && activityLabels[operation]) return activityLabels[operation];
+  if (event.kind === 'embedding') return '向量检索资料';
+  if (event.kind === 'reranker') return '重排序候选资料';
+  if (event.kind === 'chat') return '模型分析';
+  return '处理中';
+}
 
 export const defaultNodes: WorkflowNode[] = [
   { id: 'memory_recall', label: '主动记忆 Agent', model: '', description: '按需核验历史证据与实时工单' },

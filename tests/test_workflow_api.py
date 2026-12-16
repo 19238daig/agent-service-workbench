@@ -118,6 +118,17 @@ class WorkflowApiTests(unittest.TestCase):
             history = client.get('/api/history/' + data[0]['session_id']).json()['messages']
             self.assertEqual([m['role'] for m in history], ['user'])
 
+    def test_stream_emits_reviewed_answer_deltas_before_complete(self):
+        with client_for([classify(), '退款', '0', '7天内可申请退款。[refund_policy.md]', PASS]) as client:
+            response = client.post('/api/chat/stream', json={'message': '测试业务需求'})
+            data = events(response)
+            deltas = [event['delta'] for event in data if event['type'] == 'answer_delta']
+            final = data[-1]
+            self.assertEqual(final['type'], 'complete')
+            self.assertGreater(len(deltas), 1)
+            self.assertEqual(''.join(deltas), final['response'])
+            self.assertFalse(any(event['type'] == 'complete' for event in data[:-1]))
+
     def test_unconfigured_stream_returns_503_before_starting(self):
         with patch.object(main, 'graph', None), patch.object(main, 'initialize_graph'), patch.object(main, 'init_tracer'):
             with override_identity(main.app), TestClient(main.app) as client:
