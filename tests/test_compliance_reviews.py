@@ -135,6 +135,28 @@ class ComplianceReviewTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
 
 
 
+
+    async def test_intent_and_off_topic_reply_share_one_model_call_and_get_reviewed(self):
+        from smart_cs.agents.intent_router import IntentRouterAgent
+        from smart_cs.agents.compliance_checker import ComplianceCheckerAgent
+        reply = '我无法获取实时天气数据，建议查看天气应用；如有订单或退款问题可以继续问我。'
+        router = IntentRouterAgent(Model({'primary_intent': 'unknown', 'confidence': 0.99,
+                                          'suggested_agent': 'knowledge_rag', 'fallback_reply': reply}))
+        routed = await router.classify('今天天气怎么样')
+        self.assertEqual(routed.fallback_reply, reply)
+        business = IntentRouterAgent(Model({'primary_intent': 'consultation', 'confidence': 0.99,
+                                            'suggested_agent': 'knowledge_rag', 'fallback_reply': '不应采用'}))
+        self.assertIsNone((await business.classify('退款政策是什么？')).fallback_reply)
+        review_model = Model(ALLOW_CONTENT)
+        state = {'intent': 'clarification', 'intent_details': {'primary': 'unknown', 'clarification': reply},
+                 'sub_results': {'supervisor': reply}, 'knowledge_evidence': {}, 'ticket_evidence': {},
+                 'memory_trace': {}, 'action_plan': {}, 'action_review': {}}
+        updated = await ComplianceCheckerAgent(review_model, tool_service=object()).process_strict(state)
+        self.assertTrue(updated['compliance_passed'])
+        self.assertEqual(updated['sub_results']['supervisor'], reply)
+        self.assertEqual(updated['content_review']['reviewer'], 'rules_and_model')
+        self.assertEqual(len(review_model.calls), 1)
+
     async def test_unknown_general_question_gets_bounded_reply_through_model_review(self):
         from smart_cs.agents.compliance_checker import ComplianceCheckerAgent
         from smart_cs.replies import SUPERVISOR_CLARIFICATION

@@ -45,6 +45,7 @@ class IntentResult:
     slots: dict=field(default_factory=dict)
     clarification: str | None = None
     clauses: dict[str,str] = field(default_factory=dict)
+    fallback_reply: str | None = None
 
 
 V2_SCHEMA_EXAMPLES = (
@@ -90,10 +91,22 @@ def _v2_intent_prompt(base: str) -> str:
     )
 
 
+FALLBACK_REPLY_RULE = (
+    '\n如果 primary_intent=unknown 且问题与电商售后、订单、退款、工单无关或属于日常闲聊/通用问题，'
+    '可在同一 JSON 中额外返回 fallback_reply 字段：一条不超过80字的简短友好简体中文答复。'
+    '不得编造实时天气、新闻、股价、价格、政策或无法核验的事实；涉及实时信息时明确说明无法获取实时数据。'
+    '不提供医疗、法律、金融投资等专业建议；不索取或复述密码、验证码、身份证、银行卡；'
+    '不声称已创建工单、已退款、已联系人工或执行任何操作；不承诺收益或退款到账；不输出URL、HTML、Markdown链接或联系方式；'
+    '不提供违法、危险、自伤、仇恨或色情内容。若问题可能涉及售后业务但信息不足，不要猜测政策、订单、金额或办理结果，'
+    '可用 fallback_reply 简短请用户补充具体需求、订单号或工单号。'
+)
+
+
 def intent_instructions(protocol: str = PROTOCOL) -> str:
     """Build instructions for the active prompt version at call time."""
     base = get_prompt_text("intent_router", "system")
-    return _v2_intent_prompt(base) if protocol == PROTOCOL_V2 else _legacy_intent_prompt(base)
+    prompt = _v2_intent_prompt(base) if protocol == PROTOCOL_V2 else _legacy_intent_prompt(base)
+    return prompt + FALLBACK_REPLY_RULE
 
 
 INTENT_SYSTEM_PROMPT = intent_instructions(PROTOCOL)
@@ -180,7 +193,11 @@ class IntentRouterAgent:
                 route, tasks = 'knowledge_rag', ['policy_lookup']
         if not tasks and primary!=IntentCategory.COMPLIANCE and re.search(r'先.{0,150}(?:再|然后|接着).{0,150}(?:申请|登记|创建|关闭|办理)',user_message):
             primary=IntentCategory.UNKNOWN;confidence=0.0
-        return IntentResult(primary, secondary, confidence, entities, route,tasks,slots,clarification,clauses)
+        raw_fallback=result.get('fallback_reply')
+        fallback_reply=(raw_fallback.strip() if isinstance(raw_fallback,str) else None)
+        if not fallback_reply or not (primary==IntentCategory.UNKNOWN or confidence<0.5) or tasks or len(fallback_reply)>300:
+            fallback_reply=None
+        return IntentResult(primary, secondary, confidence, entities, route,tasks,slots,clarification,clauses,fallback_reply)
 
     @trace_agent_call("intent_router_process")
     async def process(self, state: dict[str, Any]) -> dict[str, Any]:
@@ -193,6 +210,7 @@ class IntentRouterAgent:
             result = await self.classify(query, history, state.get('task_protocol', PROTOCOL), reference_hint(refs, query))
         else:
             result = IntentResult(IntentCategory.UNKNOWN, "unknown", 0.0, {}, "knowledge_rag")
+        clarify = result.clarification or result.fallback_reply
         details = {
             "primary": result.primary_intent.value,
             "secondary": result.secondary_intent,
@@ -200,7 +218,7 @@ class IntentRouterAgent:
             "entities": result.entities,
             "suggested_agent": result.suggested_agent,
             'tasks':result.tasks,
-            **({'clarification': result.clarification} if result.clarification else {}),
+            **({'clarification': clarify} if clarify else {}),
             **({'fast_path': 'social'} if social else {}),
         }
         return {
