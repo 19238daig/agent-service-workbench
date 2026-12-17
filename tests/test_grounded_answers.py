@@ -33,7 +33,7 @@ class Model:
     def __init__(self,*responses):self.responses=list(responses);self.calls=[]
     async def ainvoke(self,messages):
         self.calls.append(messages)
-        value=self.responses.pop(0)
+        value=self.responses.pop(0) if len(self.responses)>1 else self.responses[0]
         if isinstance(value,Exception):raise value
         return SimpleNamespace(content=value if isinstance(value,str) else json.dumps(value,ensure_ascii=False))
 
@@ -69,12 +69,29 @@ class GroundedAnswerTests(unittest.IsolatedAsyncioTestCase):
     async def test_real_quote_with_false_conclusion_is_not_released(self):
         result=await self.engine(draft('无需提醒消费者即可自动续费。'),review(claims=[{'claim':1,'supported':False}])).answer('是否提醒',[document()])
         self.assertEqual(result['reason_code'],'unsupported_claim');self.assertNotIn('无需提醒',result['answer']);self.assertEqual(result['citations'],[])
+        self.assertEqual(len(self.model.calls),2)
 
     async def test_unknown_chunk_and_fabricated_quote_are_rejected_before_review(self):
         for change in [{'chunk_id':'other-user-chunk'},{'quote':'原文从未存在的提醒规则'}]:
             value=draft();value['claims'][0]['references'][0].update(change)
             result=await self.engine(value).answer('提醒',[document()])
-            self.assertEqual(result['reason_code'],'invalid_output');self.assertEqual(len(self.model.calls),1)
+            self.assertEqual(result['reason_code'],'invalid_output');self.assertEqual(len(self.model.calls),2)
+
+    async def test_quote_anchor_failure_gets_one_repaired_draft_attempt(self):
+        bad=draft();bad['claims'][0]['references'][0]['quote']='经营者应在自动续费前提醒'
+        result=await self.engine(bad,draft(),review()).answer('提醒',[document()])
+        self.assertEqual(result['status'],'answered')
+        self.assertEqual(len(self.model.calls),3)
+        self.assertNotIn('上次输出未通过校验',self.model.calls[0][0].content)
+        self.assertIn('quote 必须是所引用 chunk_id 对应 content 中逐字连续出现的原文片段',self.model.calls[1][0].content)
+        self.assertEqual(result['citations'][0]['quotes'][0]['text'],TEXT)
+
+    async def test_invalid_review_verdict_gets_one_repaired_attempt(self):
+        broken=review(claims=[])
+        result=await self.engine(draft(),broken).answer('提醒',[document()])
+        self.assertEqual(result['reason_code'],'invalid_output')
+        self.assertEqual(len(self.model.calls),3)
+        self.assertIn('claims 必须从 1 开始逐一覆盖全部陈述编号',self.model.calls[2][0].content)
 
     async def test_model_cannot_supply_urls_and_citation_markup(self):
         for text in ['凭空声明[99]','请点击 https://example.invalid','<script>alert(1)</script>']:

@@ -119,17 +119,38 @@ class GroundedAnswerService:
         return True
 
     @trace_agent_call('rag_grounded_draft')
-    async def draft(self, query, documents):
+    async def draft(self, query, documents, *, correction=None):
         style = {'concise': '简要表达，保留所有必要条件和引用。', 'detailed': '可以分点展开依据与适用条件。'}.get(self.reply_style, '')
-        response = await invoke_model(self.llm, [SystemMessage(content=DRAFT_PROMPT + style + '\nJSON Schema:\n' + json.dumps(AnswerDraft.model_json_schema())),
+        repair = f'\n上次输出未通过校验，请修正后重新输出完整 JSON：{correction}' if correction else ''
+        response = await invoke_model(self.llm, [SystemMessage(content=DRAFT_PROMPT + style + repair + '\nJSON Schema:\n' + json.dumps(AnswerDraft.model_json_schema())),
             HumanMessage(content=json.dumps({'question': query, 'as_of': self.clock().isoformat(), 'documents': self.payload(documents)}, ensure_ascii=False))])
         return parse_contract(response.content, AnswerDraft)
 
     @trace_agent_call('rag_support_review')
-    async def review(self, query, documents, draft):
-        response = await invoke_model(self.llm, [SystemMessage(content=REVIEW_PROMPT + '\nJSON Schema:\n' + json.dumps(SupportReview.model_json_schema())),
+    async def review(self, query, documents, draft, *, correction=None):
+        repair = f'\n上次输出未通过校验，请修正后重新输出完整 JSON：{correction}' if correction else ''
+        response = await invoke_model(self.llm, [SystemMessage(content=REVIEW_PROMPT + repair + '\nJSON Schema:\n' + json.dumps(SupportReview.model_json_schema())),
             HumanMessage(content=json.dumps({'question': query, 'as_of': self.clock().isoformat(), 'documents': self.payload(documents), 'draft': draft.model_dump()}, ensure_ascii=False))])
         return parse_contract(response.content, SupportReview)
+
+    @staticmethod
+    def correction(stage, error):
+        detail = str(error)
+        if stage == 'draft':
+            return '只输出一个完整合法的 JSON 对象，严格符合 JSON Schema，不要输出解释或 Markdown 代码围栏。'
+        if stage == 'anchors':
+            if 'Quote not present' in detail:
+                return 'quote 必须是所引用 chunk_id 对应 content 中逐字连续出现的原文片段，保留原标点和空格，不得改写、概括、拼接或省略。'
+            if 'Unknown or repeated source block' in detail:
+                return 'chunk_id 必须来自提供的 documents，且同一陈述内不能重复引用同一 chunk_id。'
+            if 'Untrusted citation markup' in detail:
+                return 'text 中不能包含 [ ] 编号、URL、HTML 或 Markdown 链接，来源编号由服务器生成。'
+            return '请严格按给定 JSON Schema 重新生成要点和逐字引用。'
+        if stage == 'review':
+            return '只输出一个完整合法的 JSON 对象，严格符合 JSON Schema；布尔值必须是 JSON true/false。'
+        if stage == 'review_indices':
+            return 'claims 必须从 1 开始逐一覆盖全部陈述编号，每个编号恰好出现一次。'
+        return '请修正后重新输出完整 JSON。'
 
     @staticmethod
     def anchors(draft, documents):
@@ -174,21 +195,44 @@ class GroundedAnswerService:
         try:
             if not self.valid_dates(documents):
                 return self.stopped('not_current')
-            draft = await self.draft(query, documents)
-            if audit is not None:audit['draft']=draft.model_dump()
-            if draft.status != 'answered':
-                await self.check_access(documents)
-                return self.stopped(draft.status)
-            stage = 'anchors'
-            citations, claims = self.anchors(draft, documents)
-            await self.check_access(documents)
-            stage = 'review'
-            review = await self.review(query, documents, draft)
-            if audit is not None:audit['support_review']=review.model_dump()
-            stage = 'review_indices'
-            indices = [item.claim for item in review.claims]
-            if sorted(indices) != list(range(1, len(claims) + 1)):
-                raise ValueError('Incomplete support review')
+            draft = citations = claims = None
+            correction = None
+            for attempt in range(2):
+                try:
+                    stage = 'draft'
+                    draft = await self.draft(query, documents, correction=correction)
+                    if audit is not None:audit['draft']=draft.model_dump()
+                    if draft.status != 'answered':
+                        await self.check_access(documents)
+                        return self.stopped(draft.status)
+                    stage = 'anchors'
+                    citations, claims = self.anchors(draft, documents)
+                    await self.check_access(documents)
+                    break
+                except (ValidationError, ValueError, KeyError, TypeError) as error:
+                    if attempt:
+                        raise
+                    # Retry only contract/format violations; semantic refusals above are final.
+                    await self.check_access(documents)
+                    correction = self.correction(stage, error)
+            review = None
+            correction = None
+            for attempt in range(2):
+                try:
+                    stage = 'review'
+                    review = await self.review(query, documents, draft, correction=correction)
+                    if audit is not None:audit['support_review']=review.model_dump()
+                    stage = 'review_indices'
+                    indices = [item.claim for item in review.claims]
+                    if sorted(indices) != list(range(1, len(claims) + 1)):
+                        raise ValueError('Incomplete support review')
+                    break
+                except (ValidationError, ValueError, KeyError, TypeError) as error:
+                    if attempt:
+                        raise
+                    # Retry malformed verdicts only; never retry a semantic rejection.
+                    await self.check_access(documents)
+                    correction = self.correction(stage, error)
             if review.status != 'supported':
                 await self.check_access(documents)
                 return self.stopped(review.status)
