@@ -1,14 +1,16 @@
 """Bounded evidence-gathering Agent for cross-session customer service follow-up."""
 import asyncio
-from datetime import date
+from datetime import date, timedelta
 import re
 
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from smart_cs.agents.context import latest_user_turn
 from smart_cs.agents.references import remember_tool_result, scoped_references
 from smart_cs.memory.ledger import (
     POLICY_VERSION, STYLE_NAMES, event_by_key, profile_at, profile_command, session_metadata, summaries,
 )
+from smart_cs.db.models import ChatMessage, utcnow
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.schemas.tickets import ACTIVE_TICKET_STATUSES
 from smart_cs.semantic.catalog import READ_TOOLS, TICKET_STATUS_LABELS
@@ -32,6 +34,10 @@ STYLE_QUESTION = re.compile(
     r'(?:生效的|的)?(?:我(?:的)?)?回复风格(?:是什么|是怎样的)?[。？?！!\s]*'
 )
 GREETING = re.compile(r'\s*(?:你好|您好)[。！!\s]*')
+QUESTION_HISTORY = re.compile(
+    r'(?:我|我们)?(?:之前|以前|刚才|最近|刚刚|历史|前面).{0,10}(?:问过|提问过|聊过|说过).{0,16}(?:哪些|什么|啥|问题|内容)?'
+    r'|(?:总结|回顾|梳理|整理)(?:一下)?(?:我们的|我的)?(?:之前|刚才|最近|历史|前面).{0,12}(?:对话|聊天|提问|问题)'
+)
 HISTORY_QUESTION = re.compile(r'\s*(?:请)?(?:帮我)?(?:回顾|总结|查看)(?:我)?(?:之前|上次|最近)(?:的|聊过的)?(售后|工单|政策)(?:记录|讨论)?[。？?！!\s]*')
 FOLLOW_UP_SKILL = {
     'id': 'ticket_follow_up',
@@ -85,10 +91,29 @@ class AgenticMemory:
         command = profile_command(query)
         style_query = STYLE_QUESTION.fullmatch(query)
         history_query = HISTORY_QUESTION.fullmatch(query)
+        conversation_history = bool(QUESTION_HISTORY.search(query))
         async with self.database.sessions() as session:
             profile = await profile_at(session, user_id, current['local_date'])
             style = (profile.get('reply_style') or {}).get('value')
             context = {'reply_style': style} if style else {}
+            if conversation_history:
+                statement = select(ChatMessage).where(
+                    ChatMessage.user_id == user_id, ChatMessage.role == 'user',
+                    ChatMessage.created_at >= utcnow() - timedelta(days=30))
+                current_message = state.get('user_message_id')
+                if current_message:
+                    statement = statement.where(ChatMessage.id != current_message)
+                rows = (await session.scalars(statement.order_by(
+                    ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(10))).all()
+                if not rows:
+                    return self.answer(context, '当前账号近 30 天暂未找到可供回顾的历史提问。', 'no_conversation_history')
+                lines = []
+                for row in rows:
+                    excerpt = ' '.join(str(row.content).split())
+                    if len(excerpt) > 80:
+                        excerpt = excerpt[:77] + '…'
+                    lines.append(f'- {row.created_at.strftime("%Y-%m-%d")}：{excerpt}')
+                return self.answer(context, '你最近向我提问过的内容（最多 10 条）：\n' + '\n'.join(lines), 'conversation_history')
             if command:
                 if command == 'invalid_date':
                     return self.answer(context, '日期格式无效，请使用有效的 YYYY-MM-DD。', 'clarification_required')

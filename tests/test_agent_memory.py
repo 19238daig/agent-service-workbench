@@ -118,6 +118,40 @@ class AgentMemoryTests(IsolatedAsyncioTestCase):
             event = await s.scalar(select(MemoryEvent).where(MemoryEvent.id == own[0]['event_id']))
             self.assertNotIn('旧工单曾经待处理', str(event.payload))
 
+
+    async def test_recent_question_history_is_owner_scoped_and_excludes_current_turn(self):
+        from smart_cs.db.models import ChatMessage
+        async with self.db.sessions.begin() as s:
+            s.add(ChatSession(id='other-session', user_id=self.other, title='Other', source='authenticated_chat'))
+            await s.flush()
+            s.add_all([
+                ChatMessage(id='q-old-1', session_id=self.session_id, user_id=self.owner, sequence=1, role='user',
+                            content='我之前问过退款政策。'),
+                ChatMessage(id='q-old-2', session_id=self.session_id, user_id=self.owner, sequence=2, role='user',
+                            content='我的耳机能退款吗？'),
+                ChatMessage(id='q-other', session_id='other-session', user_id=self.other, sequence=1, role='user',
+                            content='其他用户的隐私问题'),
+                ChatMessage(id='q-current', session_id=self.session_id, user_id=self.owner, sequence=3, role='user',
+                            content='我之前问过你哪些问题，你能总结出来吗'),
+            ])
+        tools = AsyncMock()
+        agent = AgenticMemory(self.db, tools)
+        token = principal_context.set(self.actor)
+        try:
+            result = await agent.process({'session_id': self.session_id, 'user_message_id': 'q-current',
+                'messages': [HumanMessage(content='我之前问过你哪些问题，你能总结出来吗')]})
+        finally:
+            principal_context.reset(token)
+        self.assertTrue(result['memory_handled'])
+        self.assertEqual(result['memory_trace']['stop_reason'], 'conversation_history')
+        text = result['sub_results']['memory_agent']
+        self.assertIn('退款政策', text)
+        self.assertIn('耳机能退款吗', text)
+        self.assertNotIn('当前这条消息', text)
+        self.assertNotIn('其他用户', text)
+        self.assertNotIn('总结出来吗', text)
+        self.assertFalse(tools.call_read.await_args_list)
+
     def test_explicit_profile_commands_and_history_budget(self):
         self.assertIsNone(profile_command('这次回答简短一些'))
         self.assertEqual(profile_command('请记住：从 2027-01-01 起，回复风格为简短'),
