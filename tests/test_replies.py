@@ -21,6 +21,12 @@ class SocialReplyTests(unittest.TestCase):
         self.assertTrue(trusted_clarification(SUPERVISOR_CLARIFICATION))
         self.assertFalse(trusted_clarification('模型自由生成的回复'))
 
+    def test_server_time_line_is_available_for_date_questions(self):
+        from smart_cs.replies import server_time_line
+        line = server_time_line()
+        self.assertIn('北京时间', line)
+        self.assertIn('星期', line)
+
 
 if __name__ == '__main__':
     unittest.main()

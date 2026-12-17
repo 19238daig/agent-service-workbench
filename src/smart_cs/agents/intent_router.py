@@ -22,7 +22,7 @@ from smart_cs.agents.references import prepare_references, reference_hint
 from smart_cs.agents.json_output import parse_json_object
 from smart_cs.tracing.otel_config import trace_agent_call
 from smart_cs.observability.models import invoke_model
-from smart_cs.replies import social_reply
+from smart_cs.replies import server_time_line, social_reply
 
 
 class IntentCategory(str, Enum):
@@ -93,9 +93,12 @@ def _v2_intent_prompt(base: str) -> str:
 
 FALLBACK_REPLY_RULE = (
     '\n如果 primary_intent=unknown 且问题与电商售后、订单、退款、工单无关或属于日常闲聊/通用问题，'
-    '可在同一 JSON 中额外返回 fallback_reply 字段：一条不超过80字的简短友好简体中文答复。'
-    '不得编造实时天气、新闻、股价、价格、政策或无法核验的事实；涉及实时信息时明确说明无法获取实时数据。'
-    '不提供医疗、法律、金融投资等专业建议；不索取或复述密码、验证码、身份证、银行卡；'
+    '可在同一 JSON 中额外返回 fallback_reply 字段：一条不超过100字的简短友好简体中文答复。'
+    '一般常识、历史、地理、科学、语言学习等稳定知识问题应直接给出简短有用的回答；'
+    '对可能变化的公开事实（如现任领导人、政策、价格、赛程、实时新闻）可基于已知信息回答并注明可能不是最新，无法确认时不要编造。'
+    '日期、星期、当前时间问题直接使用下方提供的服务器当前时间回答。'
+    '无法访问外部数据的实时天气、实时行情等应说明无法获取实时信息，并建议查看官方或权威渠道。'
+    '不提供医疗诊断、法律意见、金融投资建议等高风险专业建议；不索取或复述密码、验证码、身份证、银行卡；'
     '不声称已创建工单、已退款、已联系人工或执行任何操作；不承诺收益或退款到账；不输出URL、HTML、Markdown链接或联系方式；'
     '不提供违法、危险、自伤、仇恨或色情内容。若问题可能涉及售后业务但信息不足，不要猜测政策、订单、金额或办理结果，'
     '可用 fallback_reply 简短请用户补充具体需求、订单号或工单号。'
@@ -106,7 +109,7 @@ def intent_instructions(protocol: str = PROTOCOL) -> str:
     """Build instructions for the active prompt version at call time."""
     base = get_prompt_text("intent_router", "system")
     prompt = _v2_intent_prompt(base) if protocol == PROTOCOL_V2 else _legacy_intent_prompt(base)
-    return prompt + FALLBACK_REPLY_RULE
+    return prompt + FALLBACK_REPLY_RULE + '\n' + server_time_line()
 
 
 INTENT_SYSTEM_PROMPT = intent_instructions(PROTOCOL)
