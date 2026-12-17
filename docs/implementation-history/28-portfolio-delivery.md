@@ -56,5 +56,6 @@
 ## 2026-12-17 问候与澄清快速通道
 
 - 纯社交消息（你好、您好、谢谢、再见、你能做什么等，整句仅包含这些词与标点）在 `IntentRouterAgent.process` 中由确定性规则直接识别，跳过意图模型、检索与模型审查；问候/感谢/告别/能力说明使用 `src/smart_cs/replies.py` 中的服务器固定安全文案。
-- 越域或低置信度消息仍需一次意图识别模型调用，但澄清路由返回的服务器固定文案通过 `ComplianceReviewService.static_review` 执行规则复核（敏感信息、成功声明、收益承诺），不再额外调用合规模型；未登记的自由文本仍走原有模型审查。
-- 新增 `test_replies.py`、`test_workflow_api.py` 与 `test_compliance_reviews.py` 用例覆盖：纯问候零模型调用、越域消息仅一次意图调用、固定澄清文案规则审查可释放且模型零调用。
+- 越域或低置信度消息由意图识别模型判定后，经 `ComplianceCheckerAgent.general_reply` 生成不超过 120 字的简短通用答复（不编造实时天气/新闻/价格，不猜测售后事实，不提供高风险专业建议，不声称办理成功），随后仍由合规模型完成出站审查，失败时回退到服务器固定澄清文案并由规则复核。
+- 含糊但属于业务的确定性澄清文案（如退单歧义）和纯社交固定文案通过 `ComplianceReviewService.static_review` 执行规则复核（敏感信息、成功声明、收益承诺），不再额外调用合规模型；未登记的自由文本仍走原有模型审查。
+- 新增 `test_replies.py`、`test_workflow_api.py` 与 `test_compliance_reviews.py` 用例覆盖：纯问候零模型调用、越域通用答复经模型审查、通用答复失败回退固定文案、固定澄清文案规则审查可释放。

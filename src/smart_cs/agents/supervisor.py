@@ -74,7 +74,11 @@ class SupervisorNode:
         results = dict(state.get("sub_results", {}))
         if details.get("primary", "unknown") == "unknown" or confidence < 0.5:
             intent = "clarification"
-            results["supervisor"] = details.get("clarification") or SUPERVISOR_CLARIFICATION
+            if details.get("clarification"):
+                results["supervisor"] = details["clarification"]
+            else:
+                results["supervisor"] = SUPERVISOR_CLARIFICATION
+                details = {**details, "general_reply": True}
         elif details.get("primary") == "compliance":
             intent = "compliance_checker"
         elif intent not in {"knowledge_rag", "ticket_handler", "compliance_checker"}:

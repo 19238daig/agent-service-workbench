@@ -52,6 +52,7 @@ const activityLabels: Record<string, string> = {
   rag_grounded_draft: '依据资料起草回答',
   rag_support_review: '逐条核验引用与支持关系',
   compliance_content_model: '合规审查答复内容',
+  compliance_general_reply: '整理通用答复',
   compliance_action_model: '审查办理动作',
   compliance_request: '生成安全答复',
   ticket_analyze: '分析办理需求',

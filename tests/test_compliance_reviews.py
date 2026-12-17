@@ -134,6 +134,37 @@ class ComplianceReviewTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
         return {**state,'content_review':content.model_dump(mode='json')}
 
 
+
+    async def test_unknown_general_question_gets_bounded_reply_through_model_review(self):
+        from smart_cs.agents.compliance_checker import ComplianceCheckerAgent
+        from smart_cs.replies import SUPERVISOR_CLARIFICATION
+        model = Model('我无法获取实时天气信息，建议查看天气应用；我也可以帮你处理订单和售后问题。', ALLOW_CONTENT)
+        state = {'intent': 'clarification', 'intent_details': {'primary': 'unknown', 'general_reply': True},
+                 'messages': [__import__('langchain_core.messages', fromlist=['HumanMessage']).HumanMessage(content='今天天气怎么样')],
+                 'sub_results': {'supervisor': SUPERVISOR_CLARIFICATION}, 'knowledge_evidence': {},
+                 'ticket_evidence': {}, 'memory_trace': {}, 'action_plan': {}, 'action_review': {}}
+        updated = await ComplianceCheckerAgent(model, tool_service=object()).process_strict(state)
+        self.assertTrue(updated['compliance_passed'])
+        self.assertIn('无法获取实时天气信息', updated['sub_results']['supervisor'])
+        self.assertEqual(updated['content_review']['reviewer'], 'rules_and_model')
+        self.assertEqual(len(model.calls), 2)
+        self.assertIn('通用应答组件', model.calls[0][0].content)
+        self.assertNotIn('无法获取实时天气信息', model.calls[1][1].content.split('"candidate":')[0])
+
+    async def test_general_reply_failure_falls_back_to_trusted_clarification(self):
+        from smart_cs.agents.compliance_checker import ComplianceCheckerAgent
+        from smart_cs.replies import SUPERVISOR_CLARIFICATION
+        model = Model(TimeoutError())
+        state = {'intent': 'clarification', 'intent_details': {'primary': 'unknown', 'general_reply': True},
+                 'messages': [__import__('langchain_core.messages', fromlist=['HumanMessage']).HumanMessage(content='今天天气怎么样')],
+                 'sub_results': {'supervisor': SUPERVISOR_CLARIFICATION}, 'knowledge_evidence': {},
+                 'ticket_evidence': {}, 'memory_trace': {}, 'action_plan': {}, 'action_review': {}}
+        updated = await ComplianceCheckerAgent(model, tool_service=object()).process_strict(state)
+        self.assertTrue(updated['compliance_passed'])
+        self.assertEqual(updated['sub_results']['supervisor'], SUPERVISOR_CLARIFICATION)
+        self.assertEqual(updated['content_review']['reviewer'], 'rules')
+        self.assertEqual(len(model.calls), 1)
+
     async def test_trusted_clarification_uses_rules_review_without_model_call(self):
         from smart_cs.agents.compliance_checker import ComplianceCheckerAgent
         from smart_cs.replies import SOCIAL_REPLIES, SUPERVISOR_CLARIFICATION
