@@ -22,6 +22,7 @@ from smart_cs.agents.context import append_step, latest_user_turn, record_model
 from smart_cs.tracing.otel_config import trace_agent_call
 from smart_cs.observability.models import invoke_model
 from smart_cs.agents.json_output import parse_json_object
+from smart_cs.replies import trusted_clarification
 
 
 @dataclass
@@ -236,7 +237,10 @@ class ComplianceCheckerAgent:
         if not content.strip() and state.get("intent") == "compliance_checker":
             content = await self.handle_request(state)
             sub_results["compliance_reply"] = content
-        if content.strip():
+        if content.strip() and state.get("intent") == "clarification" and trusted_clarification(content):
+            # Fixed server clarification text still passes deterministic rules; no second model call.
+            result = await self.rule_check(content)
+        elif content.strip():
             result = await self.full_check(content)
         else:
             result = ComplianceResult(passed=False, risk_level="medium", violations=["没有可审查的回复内容"])
@@ -261,7 +265,12 @@ class ComplianceCheckerAgent:
             try:results['compliance_reply']=await self.handle_request(state)
             except Exception:results['compliance_reply']=''
         state={**state,'sub_results':results}
-        review=await ComplianceReviewService(self.llm,self.tool_service).review_content(candidate_text(state),state)
+        engine=ComplianceReviewService(self.llm,self.tool_service)
+        text=candidate_text(state)
+        if state.get('intent')=='clarification' and trusted_clarification(text):
+            review=engine.static_review(text,state)
+        else:
+            review=await engine.review_content(text,state)
         state={**state,'content_review':review.model_dump(mode='json')}
         passed=release_allowed(state)
         results['compliance']={'passed':passed,'risk_level':review.risk_level,'violations':list(review.reason_codes) if not passed else []}

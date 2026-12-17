@@ -93,6 +93,39 @@ class WorkflowApiTests(unittest.TestCase):
                 history = client.get('/api/history/' + final['session_id']).json()['messages']
                 self.assertEqual([m['role'] for m in history], ['user', 'assistant'])
 
+
+    def test_pure_social_greeting_and_fixed_clarification_skip_compliance_model(self):
+        class FailingModel(FakeListChatModel):
+            async def ainvoke(self, *args, **kwargs):
+                raise AssertionError('Pure social greeting must not call a model')
+
+        with client_for([], FailingModel(responses=['unused'])) as client:
+            response = client.post('/api/chat/stream', json={'message': '你好！'})
+            self.assertEqual(response.status_code, 200)
+            data = events(response)
+            self.assertEqual(data[-1]['type'], 'complete')
+            self.assertIn('电商售后智能客服', data[-1]['response'])
+            self.assertEqual([e for e in data if e['type'] == 'model_call_started'], [])
+            self.assertEqual([e['node'] for e in data if e['type'] == 'node_start'],
+                             ['intent_router', 'supervisor_route', 'compliance_check', 'synthesize'])
+            history = client.get('/api/history/' + data[-1]['session_id']).json()['messages']
+            self.assertEqual([m['role'] for m in history], ['user', 'assistant'])
+
+        class CountingModel(FakeListChatModel):
+            calls: int = 0
+
+            async def ainvoke(self, *args, **kwargs):
+                self.calls += 1
+                return await super().ainvoke(*args, **kwargs)
+
+        weather_model = CountingModel(responses=[classify(primary='unknown', confidence=0.1)])
+        with client_for([], model=weather_model) as client:
+            response = client.post('/api/chat/stream', json={'message': '今天天气怎么样？'})
+            data = events(response)
+            self.assertEqual(data[-1]['type'], 'complete')
+            self.assertIn('您是想了解业务政策', data[-1]['response'])
+            self.assertEqual(weather_model.calls, 1)
+
     def test_rejected_draft_and_private_model_content_never_leak_in_progress(self):
         draft = 'PRIVATE_UNAUDITED_DRAFT'
         with client_for([classify(), '退款', '0', draft,

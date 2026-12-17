@@ -1,0 +1,47 @@
+"""Server-owned bounded replies for social turns and clarification.
+
+These strings never contain business facts, execution claims, URLs or model output.
+They may be released by a deterministic content review instead of a second model call.
+"""
+from __future__ import annotations
+
+import re
+
+SUPERVISOR_CLARIFICATION = '您是想了解业务政策、提交业务申请，还是查询已有工单？请补充具体需求，我会继续为您处理。'
+AMBIGUOUS_REFUND = '您是想了解退款或退货条件，还是要取消订单？请先说明要处理的事项。'
+SOCIAL_REPLIES = {
+    'greeting': '你好！我是电商售后智能客服，可以帮你了解售后政策、核验本人订单与退款申请条件、查询工单进度。请告诉我你的具体问题。',
+    'thanks': '不客气！如果还有订单、退款或工单问题，可以继续问我。',
+    'goodbye': '再见！有售后或订单问题可以随时回来咨询。',
+    'capability': '我可以解答售后政策、核验本人订单与退款申请条件、查询工单进度，并在需要时协助整理售后申请。涉及办理的操作会先请你确认。',
+}
+TRUSTED_CLARIFICATIONS = frozenset({SUPERVISOR_CLARIFICATION, AMBIGUOUS_REFUND, *SOCIAL_REPLIES.values()})
+
+
+def _normalized(value):
+    return re.sub(r'[\s!！。,.，、~～?？:：]+', '', value).lower()
+
+
+SOCIAL_PATTERNS = (
+    ('greeting', re.compile(r'^(?:(?:你好|您好|嗨|哈喽|hi|hello|hey|早上好|上午好|中午好|下午好|晚上好|在吗|在不在)[呀啊哦哈呢嘛啦]*)+$')),
+    ('thanks', re.compile(r'^(?:谢谢|谢谢你|谢谢您|感谢|感谢你|感谢您|多谢|辛苦了|好的谢谢|ok谢谢)[啦了呀啊你您]*$')),
+    ('goodbye', re.compile(r'^(?:再见|拜拜|bye|goodbye)[啦了呀啊]*$')),
+    ('capability', re.compile(r'^(?:你能做什么|你会什么|能帮我做什么|你可以做什么|怎么使用|如何使用|帮助|help|你是谁)$')),
+)
+
+
+def social_reply(query):
+    """Return a fixed reply only when the entire message is a pure social phrase."""
+    if not isinstance(query, str):
+        return None
+    normalized = _normalized(query)
+    if not normalized or len(normalized) > 40:
+        return None
+    for kind, pattern in SOCIAL_PATTERNS:
+        if pattern.fullmatch(normalized):
+            return SOCIAL_REPLIES[kind]
+    return None
+
+
+def trusted_clarification(text):
+    return isinstance(text, str) and text.strip() in TRUSTED_CLARIFICATIONS

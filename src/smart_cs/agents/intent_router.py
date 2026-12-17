@@ -22,6 +22,7 @@ from smart_cs.agents.references import prepare_references, reference_hint
 from smart_cs.agents.json_output import parse_json_object
 from smart_cs.tracing.otel_config import trace_agent_call
 from smart_cs.observability.models import invoke_model
+from smart_cs.replies import social_reply
 
 
 class IntentCategory(str, Enum):
@@ -184,10 +185,14 @@ class IntentRouterAgent:
     @trace_agent_call("intent_router_process")
     async def process(self, state: dict[str, Any]) -> dict[str, Any]:
         query, history = latest_user_turn(state.get("messages", []))
-        refs = await prepare_references(state, self.database, query)
-        result = await self.classify(query, history, state.get('task_protocol', PROTOCOL), reference_hint(refs, query)) if query else IntentResult(
-            IntentCategory.UNKNOWN, "unknown", 0.0, {}, "knowledge_rag"
-        )
+        social = social_reply(query) if query else None
+        refs = {} if social else await prepare_references(state, self.database, query)
+        if social:
+            result = IntentResult(IntentCategory.UNKNOWN, "social", 0.0, {}, "knowledge_rag", clarification=social)
+        elif query:
+            result = await self.classify(query, history, state.get('task_protocol', PROTOCOL), reference_hint(refs, query))
+        else:
+            result = IntentResult(IntentCategory.UNKNOWN, "unknown", 0.0, {}, "knowledge_rag")
         details = {
             "primary": result.primary_intent.value,
             "secondary": result.secondary_intent,
@@ -196,6 +201,7 @@ class IntentRouterAgent:
             "suggested_agent": result.suggested_agent,
             'tasks':result.tasks,
             **({'clarification': result.clarification} if result.clarification else {}),
+            **({'fast_path': 'social'} if social else {}),
         }
         return {
             **state,

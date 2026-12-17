@@ -55,7 +55,8 @@ def ambiguous_intent(question: str) -> str | None:
     if re.search(r'退单|撤单', question) and not re.search(
         r'退款|退货|取消(?:这笔|这张|这)?订单|查(?:看|询)?|规则|政策|只问|不(?:要|想|用)', question
     ):
-        return '您是想了解退款或退货条件，还是要取消订单？请先说明要处理的事项。'
+        from smart_cs.replies import AMBIGUOUS_REFUND
+        return AMBIGUOUS_REFUND
     return None
 
 

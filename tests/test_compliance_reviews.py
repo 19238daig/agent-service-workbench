@@ -133,6 +133,27 @@ class ComplianceReviewTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
         content=await engine.review_content(candidate_text(state),state)
         return {**state,'content_review':content.model_dump(mode='json')}
 
+
+    async def test_trusted_clarification_uses_rules_review_without_model_call(self):
+        from smart_cs.agents.compliance_checker import ComplianceCheckerAgent
+        from smart_cs.replies import SOCIAL_REPLIES, SUPERVISOR_CLARIFICATION
+        for text in [SOCIAL_REPLIES['greeting'], SUPERVISOR_CLARIFICATION]:
+            model = Model()
+            state = {'intent': 'clarification', 'intent_details': {'fast_path': 'social'},
+                     'sub_results': {'supervisor': text}, 'knowledge_evidence': {}, 'ticket_evidence': {},
+                     'memory_trace': {}, 'action_plan': {}, 'action_review': {}}
+            updated = await ComplianceCheckerAgent(model, tool_service=object()).process_strict(state)
+            self.assertTrue(updated['compliance_passed'])
+            self.assertEqual(updated['content_review']['reviewer'], 'rules')
+            self.assertTrue(release_allowed(updated))
+            self.assertFalse(model.calls)
+        model = Model(ALLOW_CONTENT)
+        state = {'intent': 'clarification', 'intent_details': {}, 'sub_results': {'supervisor': '这是一条未登记的澄清文本'},
+                 'knowledge_evidence': {}, 'ticket_evidence': {}, 'memory_trace': {}, 'action_plan': {}, 'action_review': {}}
+        updated = await ComplianceCheckerAgent(model, tool_service=object()).process_strict(state)
+        self.assertTrue(updated['compliance_passed'])
+        self.assertEqual(len(model.calls), 1)
+
     async def test_release_binds_exact_text_metadata_and_action_decision(self):
         state=await self.approved_state();self.assertTrue(release_allowed(state))
         for mutate in [lambda s:s['sub_results'].update(ticket_handler='退款已到账。'),

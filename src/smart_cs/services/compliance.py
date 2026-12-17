@@ -160,6 +160,20 @@ class ComplianceReviewService:
         return record('action','require_approval',risk,['STAFF_APPROVAL_REQUIRED' if approval=='staff' else 'USER_CONFIRMATION_REQUIRED'],
             approval=approval,plan=data,binding=binding,reviewer='rules_and_model')
 
+    @staticmethod
+    def static_review(text,state):
+        """Deterministic rules-only review for a server-owned clarification reply."""
+        binding=output_binding(state)
+        if not isinstance(text,str) or not text.strip() or len(text)>2000:
+            return record('content','block','high',['INVALID_REVIEW'],binding=binding,text=text or '',reviewer='rules')
+        if sensitive(text):
+            return record('content','block','high',['SENSITIVE_DATA'],binding=binding,text=text,reviewer='rules')
+        if affirmative(SUCCESS,text):
+            return record('content','block','high',['UNSUPPORTED_SUCCESS'],binding=binding,text=text,reviewer='rules')
+        if affirmative(PROMISE,text):
+            return record('content','block','high',['UNSUPPORTED_PROMISE'],binding=binding,text=text,reviewer='rules')
+        return record('content','allow','low',['CONTENT_ALLOWED'],binding=binding,text=text,reviewer='rules')
+
     @trace_agent_call('compliance_content_model')
     async def content_model(self,text,context):
         response=await invoke_model(self.llm,[SystemMessage(content=CONTENT_PROMPT+'\nJSON Schema:\n'+json.dumps(ContentVerdict.model_json_schema())),

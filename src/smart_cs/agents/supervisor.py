@@ -19,6 +19,7 @@ from smart_cs.memory.long_term import LongTermMemory
 from smart_cs.memory.short_term import ShortTermMemory
 from smart_cs.memory.working_memory import WorkingMemory
 from smart_cs.tracing.otel_config import trace_agent_call
+from smart_cs.replies import SUPERVISOR_CLARIFICATION
 
 
 class AgentState(TypedDict):
@@ -73,7 +74,7 @@ class SupervisorNode:
         results = dict(state.get("sub_results", {}))
         if details.get("primary", "unknown") == "unknown" or confidence < 0.5:
             intent = "clarification"
-            results["supervisor"] = details.get("clarification") or "您是想了解业务政策、提交业务申请，还是查询已有工单？请补充具体需求，我会继续为您处理。"
+            results["supervisor"] = details.get("clarification") or SUPERVISOR_CLARIFICATION
         elif details.get("primary") == "compliance":
             intent = "compliance_checker"
         elif intent not in {"knowledge_rag", "ticket_handler", "compliance_checker"}:
