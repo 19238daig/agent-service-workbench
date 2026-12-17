@@ -50,7 +50,9 @@ DELIVERY_RAG_LEXICAL_MAX_CHUNKS=512
 
 在新环境依次执行 `docker compose … build app`、`docker compose … up -d --wait postgres redis`、`docker compose … run --rm init`、`docker compose … up -d --wait app`。用 `docker compose … exec app python scripts/manage_accounts.py create --login <登录名> --role customer` 为首批用户逐个创建账号。管理员和客服分别使用相应角色。密码文件仅供部署人员读取，通过私密渠道交付给对应用户。
 
-需要访客自助注册时，在部署环境文件中设置 `AUTH_REGISTRATION_ENABLED=true`。自助注册只能创建 `customer` 角色，`role` 等额外字段会被拒绝，且受登录限流和 Origin 校验保护。`AUTH_MIN_PASSWORD_LENGTH` 默认 12，可在本地演示环境降到 6；公开演示站不建议降低密码长度或使用简单密码，尤其当前 HTTP 演示环境不要复用真实密码。管理员重置口令时从标准输入读取，避免密码出现在命令历史：
+需要访客自助注册时，在部署环境文件中设置 `AUTH_REGISTRATION_ENABLED=true`。自助注册只能创建 `customer` 角色，`role` 等额外字段会被拒绝，且受登录限流和 Origin 校验保护。`AUTH_MIN_PASSWORD_LENGTH` 默认 12，可在本地演示环境降到 6；公开演示站不建议降低密码长度或使用简单密码，尤其当前 HTTP 演示环境不要复用真实密码。
+
+`APP_MODE=local_demo` 下，自助注册的普通用户会在同一事务内自动获得 6 笔合成演示订单和 2 张关联演示工单，全部标记 `source=registration_demo` 且仅本人可见；可用 `DEMO_DATA_ON_REGISTER=false` 关闭。已有 `self_registered` 账号可运行 `docker compose … exec app python scripts/provision_demo_accounts.py` 幂等补齐；`pilot` 等其他模式不会自动生成演示数据。客户工作台的“订单总览”页面展示订单指标、近 6 个月消费趋势、状态分布、退款资格核验和售后进度入口。管理员重置口令时从标准输入读取，避免密码出现在命令历史：
 
 ```bash
 read -rsp 'New password: ' PW; echo
@@ -174,6 +176,7 @@ Jaeger 页面为 <http://127.0.0.1:16686>。默认不启动追踪收集器。
 | `TICKET_MODEL_NAME` | 工单分析模型 |
 | `COMPLIANCE_MODEL_NAME` | 合规审查/风险咨询模型 |
 | `MODEL_REASONING_EFFORT` | 可选，兼容网关可设 `none` 关闭思考 token；角色前缀亦可覆盖 |
+| `DEMO_DATA_ON_REGISTER` | 本地演示模式下为新注册客户自动生成合成订单/工单，默认开启；设为 false 关闭 |
 | `MODEL_USE_SYSTEM_PROXY` | 为 true 时使用系统代理，默认 false |
 | `REDIS_URL` | 短期记忆 Redis，无法连接时使用内存 |
 | `FAISS_INDEX_PATH` | 相对项目根目录的索引路径或绝对路径 |

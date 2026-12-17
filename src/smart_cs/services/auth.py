@@ -10,6 +10,7 @@ from uuid import uuid4
 from sqlalchemy import select, update, case
 from sqlalchemy.exc import IntegrityError
 from smart_cs.db.models import AuthCredential, AuthSession, AuthLoginAttempt, User, utcnow
+from smart_cs.services.demo_accounts import demo_data_enabled, provision_registration_demo
 from smart_cs.schemas.errors import ApplicationError
 from smart_cs.schemas.identity import IdentityContext
 
@@ -184,6 +185,8 @@ class AuthService:
                 session.add(user)
                 await session.flush()
                 session.add(AuthCredential(user_id=user.id, login_name=name, password_hash=encoded))
+                if demo_data_enabled():
+                    await provision_registration_demo(session, user.id)
             return user
         except IntegrityError:
             raise ApplicationError('ACCOUNT_EXISTS', '该账号已被注册，请直接登录或更换账号名。', 409) from None

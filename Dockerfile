@@ -17,6 +17,7 @@ COPY start.py alembic.ini ./
 COPY migrations ./migrations
 COPY docs/business-scope.md ./docs/business-scope.md
 COPY scripts/manage_accounts.py ./scripts/manage_accounts.py
+COPY scripts/provision_demo_accounts.py ./scripts/provision_demo_accounts.py
 COPY --from=frontend-build /frontend/dist ./frontend/dist
 RUN python -m pip install --no-cache-dir --no-deps . && useradd --uid 10001 --create-home appuser && mkdir -p data .local vector_store && chown -R appuser:appuser /app
 USER appuser

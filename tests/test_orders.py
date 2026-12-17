@@ -193,6 +193,25 @@ class OrderApiTests(unittest.TestCase):
             params={'as_of':'2026-11-06T00:00:00Z','paid_amount':'999999.00','user_id':'fixture-b'}).json()
         self.assertEqual(expired['reason_codes'],['WINDOW_EXPIRED'])
 
+    def test_order_overview_is_owner_scoped_authenticated_and_aggregated(self):
+        self.assertEqual(self.client.get('/api/orders/overview').status_code, 401)
+        response = self.client.get('/api/orders/overview', headers=self.a)
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(data['total_orders'], 12)
+        self.assertEqual(len(data['monthly_summary']), 6)
+        self.assertEqual(len(data['recent_orders']), 5)
+        self.assertEqual(sum(row['count'] for row in data['status_summary']), 12)
+        self.assertEqual(len(data['status_summary']), 4)
+        self.assertEqual(data['active_orders'] + data['delivered_orders'] + data['cancelled_orders'], 12)
+        self.assertTrue(all(row['user_id'] == 'fixture-a' for row in data['recent_orders']))
+        self.assertEqual(data['monthly_summary'][-1]['month'], '2026-11')
+        other = self.client.get('/api/orders/overview', headers=self.b).json()
+        self.assertEqual(other['total_orders'], 2)
+        self.assertTrue(all(row['user_id'] == 'fixture-b' for row in other['recent_orders']))
+        self.assertEqual(sum(row['count'] for row in other['status_summary']), 2)
+        self.assertTrue(set(row['order_id'] for row in data['recent_orders']).isdisjoint(row['order_id'] for row in other['recent_orders']))
+
     def test_agent_discards_fabricated_money_and_owner_while_preserving_read_only_semantics(self):
         async def counts(db):
             async with db.sessions() as session:return await session.scalar(select(func.count()).select_from(Ticket))

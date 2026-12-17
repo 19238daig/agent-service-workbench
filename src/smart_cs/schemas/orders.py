@@ -36,6 +36,36 @@ class OrderList(BaseModel):
     has_more: bool
 
 
+class OrderStatusSummary(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    status: OrderStatus
+    count: int
+    paid_amount: Money
+
+
+class OrderMonthlySummary(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    month: str
+    order_count: int
+    paid_amount: Money
+
+
+class OrderOverview(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    demo_only: bool=True
+    currency: Literal['CNY']='CNY'
+    total_orders: int
+    total_paid_amount: Money
+    total_refunded_amount: Money
+    total_refund_reserved_amount: Money
+    active_orders: int
+    delivered_orders: int
+    cancelled_orders: int
+    status_summary: list[OrderStatusSummary]
+    monthly_summary: list[OrderMonthlySummary]
+    recent_orders: list[OrderFacts]
+
+
 class RefundEligibility(BaseModel):
     model_config=ConfigDict(frozen=True,extra='forbid')
     order_id: str

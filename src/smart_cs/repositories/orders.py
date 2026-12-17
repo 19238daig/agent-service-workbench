@@ -32,3 +32,8 @@ class OrderRepository:
             total=await session.scalar(select(func.count()).select_from(Order).where(Order.user_id==owner_id))
             rows=(await session.scalars(select(Order).where(Order.user_id==owner_id).order_by(Order.id).offset(offset).limit(limit))).all()
             return [order_facts(row) for row in rows],total
+
+    async def overview(self,owner_id):
+        async with self.database.sessions() as session:
+            rows=(await session.scalars(select(Order).where(Order.user_id==owner_id).order_by(Order.paid_at.desc(),Order.id))).all()
+            return [order_facts(row) for row in rows]

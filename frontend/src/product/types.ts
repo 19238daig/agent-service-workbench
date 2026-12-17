@@ -20,7 +20,23 @@ export const statuses: Record<string, string> = {
   resolved: '已解决', closed: '已关闭', escalated: '已升级', queued: '排队中', running: '执行中', retry_wait: '等待重试', failed: '失败',
   succeeded: '已完成', cancel_requested: '正在停止', draft: '草稿', published: '已发布', withdrawn: '已撤回', completed: '已完成',
   needs_information: '待补充', waiting_approval: '待确认 / 审批', partial: '部分完成', blocked: '已停止', pending: '待执行', interrupted: '已中断',
+  pending_shipment: '待发货', shipped: '运输中', delivered: '已签收',
 };
+
+export type OrderStatus = 'pending_shipment' | 'shipped' | 'delivered' | 'cancelled';
+export type Order = { order_id: string; user_id: string; product_name: string; paid_amount: string; currency: 'CNY';
+  status: OrderStatus; paid_at: string; shipped_at?: string | null; delivered_at?: string | null;
+  refunded_amount?: string | null; refund_reserved_amount?: string | null;
+  return_policy: 'standard_7d' | 'excluded' | 'unknown'; return_condition: 'intact' | 'not_intact' | 'unknown';
+  fact_version: number; source: string };
+export type OrderOverview = { demo_only: boolean; currency: 'CNY'; total_orders: number; total_paid_amount: string;
+  total_refunded_amount: string; total_refund_reserved_amount: string; active_orders: number; delivered_orders: number;
+  cancelled_orders: number; status_summary: { status: OrderStatus; count: number; paid_amount: string }[];
+  monthly_summary: { month: string; order_count: number; paid_amount: string }[]; recent_orders: Order[] };
+export type RefundEligibility = { order_id: string; decision: 'allowed' | 'denied' | 'requires_review' | 'needs_information';
+  can_apply: boolean; reason_codes: string[]; missing_facts: string[]; maximum_refund_amount: string;
+  remaining_paid_amount?: string | null; requested_amount?: string | null; currency: 'CNY'; evaluated_at: string;
+  application_deadline?: string | null; policy_version: string; fact_version: number; facts: Order; scope: string; disclaimer: string };
 export const names: Record<string, string> = { ticket_create: '登记服务工单', ticket_transition: '变更工单状态', policy_lookup: '查找政策证据',
   order_query: '核对订单', order_eligibility: '核验申请条件', ticket_query: '查询工单', ticket_list: '列出我的工单', ticket_events: '查看工单进度记录', refund: '退款申请', general: '服务咨询', complaint: '投诉',
   low: '低', medium: '普通', high: '高', urgent: '紧急', public: '公开', private: '仅本人', support: '客服可见', admin: '管理员可见',

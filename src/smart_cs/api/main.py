@@ -21,7 +21,7 @@ from smart_cs.api.self_service import router as self_service_router
 from smart_cs.services.access import document_visibility, can_read_document
 from smart_cs.services.orders import OrderService
 from smart_cs.repositories.orders import OrderRepository
-from smart_cs.schemas.orders import OrderList, RefundEligibility, OrderToolCall, Money
+from smart_cs.schemas.orders import OrderList, OrderOverview, RefundEligibility, OrderToolCall, Money
 from smart_cs.tools.orders import ORDER_TOOLS, call_order_tool
 from smart_cs.schemas.actions import ActionPlan,PlanValidation
 from smart_cs.services.actions import ActionPlanService
@@ -457,6 +457,11 @@ def order_service():
 @app.get('/api/orders',response_model=OrderList)
 async def list_orders(identity=Depends(current_identity), limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0)):
     return await observe_read(database, 'order_query', order_service().list(identity,limit,offset))
+
+
+@app.get('/api/orders/overview',response_model=OrderOverview)
+async def order_overview(identity=Depends(current_identity)):
+    return await observe_read(database, 'order_query', order_service().overview(identity))
 
 
 @app.get('/api/orders/{order_id}')

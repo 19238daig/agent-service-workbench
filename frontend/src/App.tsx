@@ -2,6 +2,7 @@ import CitationBlock from './product/CitationBlock';
 import ActionCard from './product/ActionCard';
 import TaskCard from './product/TaskCard';
 import TicketsDesk from './product/TicketsDesk';
+import OrdersOverview from './product/OrdersOverview';
 import KnowledgeDesk from './product/KnowledgeDesk';
 import PerformanceDesk from './product/PerformanceDesk';
 import AdminOverview from './product/AdminOverview';
@@ -9,12 +10,13 @@ import SelfServiceDialog, { serviceIssueFromChat, type ServiceIssue } from './pr
 import { useView } from './product/useView';
 import AgentAvatar from './ui/AgentAvatar';
 import type { ActionRequest } from './product/types';
+import type { Order } from './product/types';
 import { apiFetch, logoutAccount, isCurrentAccount, type User } from './auth';
 import { safeCitationUrl } from './workflow';
 import { applyHistory } from './history';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, CircleAlert, ClipboardCheck, Copy, FileText,
-  Headphones, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRound, X, GitBranch } from 'lucide-react';
+  Headphones, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag, Trash2, UserRound, X, GitBranch } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
@@ -303,6 +305,19 @@ export default function App({ user }: { user: User }) {
     } catch (error) { viewer?.close(); setToast(error instanceof Error ? error.message : '文件打开失败。'); }
   }
 
+  function askAboutOrder(order: Order) {
+    const question = `请帮我核对订单 ${order.order_id}（${order.product_name}）的状态和退款申请条件。`;
+    if (active.messages.some(message => message.status === 'pending')) {
+      const conversation = { ...newConversation(), title: `订单咨询 ${order.order_id}`, draft: question };
+      setWorkspace(current => ({ ...current, activeId: conversation.id, conversations: [conversation, ...current.conversations] }));
+    } else {
+      updateConversation(active.id, current => ({ ...current, draft: question }));
+    }
+    setSidebarOpen(false);
+    navigate('chat');
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
   function createConversation() {
     navigate('chat');
     if (!active.messages.length && !active.draft.trim()) { setSidebarOpen(false); inputRef.current?.focus(); return; }
@@ -578,6 +593,7 @@ export default function App({ user }: { user: User }) {
       <div className="brand"><span className="brand-mark"><Headphones size={22} aria-hidden="true" /></span><div><strong>智能客服</strong><span>对话工作台</span></div><button className="icon-button mobile-close" aria-label="关闭会话列表" onClick={() => setSidebarOpen(false)}><X size={19} /></button></div>
       <nav className="desk-nav" aria-label="工作区导航">
         <button aria-current={view === 'chat' ? 'page' : undefined} onClick={() => { navigate('chat');setSidebarOpen(false); }}><MessageSquare size={16} aria-hidden="true" />客服对话</button>
+        <button aria-current={view === 'orders' ? 'page' : undefined} onClick={() => { navigate('orders');setSidebarOpen(false); }}><ShoppingBag size={16} aria-hidden="true" />订单总览</button>
         <button aria-current={view === 'tickets' ? 'page' : undefined} onClick={() => { navigate('tickets');setSidebarOpen(false); }}><ClipboardCheck size={16} aria-hidden="true" />我的工单</button>
         {user.role === 'customer' && <button onClick={() => { setSidebarOpen(false); setSelfService({}); }}><BookOpen size={16} aria-hidden="true" />售后自助处理</button>}
         {user.role !== 'customer' && <button aria-current={view === 'support' ? 'page' : undefined} onClick={() => { navigate('support');setSidebarOpen(false); }}><Headphones size={16} aria-hidden="true" />客服工作台</button>}
@@ -660,6 +676,10 @@ export default function App({ user }: { user: User }) {
       </div>{canInspectWorkflow && workflowDocked && <aside className="workflow-docked"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} /></aside>}</div>
     </main>}
     {view !== 'chat' && <button className="product-mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button>}
+    {view === 'orders' && <OrdersOverview blocked={sidebarOpen && isMobile}
+      onAskOrder={askAboutOrder}
+      onOpenTickets={() => navigate('tickets')}
+      onSelfService={user.role === 'customer' ? order => { setSidebarOpen(false); setSelfService({ order_id: order.order_id }); } : undefined} />}
     {view === 'tickets' && <TicketsDesk mobile={isMobile} key={'tickets:' + focusedTicket + ':' + ticketViewVersion} initialTicket={focusedTicket} blocked={sidebarOpen && isMobile}
       onDraft={startDraft} onContinue={continueAction}
       onSelfService={user.role === 'customer' ? ticket => {

@@ -4,7 +4,7 @@ from decimal import Decimal
 from pydantic import TypeAdapter, ValidationError
 from smart_cs.db.models import utcnow
 from smart_cs.repositories.orders import aware
-from smart_cs.schemas.orders import Money, OrderId, RefundEligibility, OrderList
+from smart_cs.schemas.orders import Money, OrderId, RefundEligibility, OrderList, OrderOverview, OrderStatusSummary, OrderMonthlySummary
 from smart_cs.schemas.errors import ApplicationError
 
 POLICY_VERSION='synthetic-shop-refund-v1'
@@ -31,6 +31,33 @@ class OrderService:
             raise ApplicationError('INVALID_PAGINATION','分页参数无效。',422)
         rows,total=await self.repository.list(identity.subject_id,limit,offset)
         return OrderList(orders=rows,total=total,limit=limit,offset=offset,has_more=offset+len(rows)<total)
+
+    async def overview(self,identity):
+        facts=await self.repository.overview(identity.subject_id)
+        total_paid=sum((Decimal(item.paid_amount) for item in facts),Decimal('0.00'))
+        total_refunded=sum((Decimal(item.refunded_amount or '0.00') for item in facts),Decimal('0.00'))
+        total_reserved=sum((Decimal(item.refund_reserved_amount or '0.00') for item in facts),Decimal('0.00'))
+        status_summary=[]
+        for status in ('pending_shipment','shipped','delivered','cancelled'):
+            matching=[item for item in facts if item.status==status]
+            status_summary.append(OrderStatusSummary(status=status,count=len(matching),
+                paid_amount=format(sum((Decimal(item.paid_amount) for item in matching),Decimal('0.00')),'.2f')))
+        now=aware(self.clock())
+        months=[]
+        for offset in range(5,-1,-1):
+            index=now.year*12+(now.month-1)-offset
+            months.append(f'{index//12:04d}-{index%12+1:02d}')
+        monthly_summary=[]
+        for month in months:
+            matching=[item for item in facts if aware(item.paid_at).strftime('%Y-%m')==month]
+            monthly_summary.append(OrderMonthlySummary(month=month,order_count=len(matching),
+                paid_amount=format(sum((Decimal(item.paid_amount) for item in matching),Decimal('0.00')),'.2f')))
+        counts={row.status:row.count for row in status_summary}
+        return OrderOverview(total_orders=len(facts),total_paid_amount=format(total_paid,'.2f'),
+            total_refunded_amount=format(total_refunded,'.2f'),total_refund_reserved_amount=format(total_reserved,'.2f'),
+            active_orders=counts['pending_shipment']+counts['shipped'],delivered_orders=counts['delivered'],
+            cancelled_orders=counts['cancelled'],status_summary=status_summary,monthly_summary=monthly_summary,
+            recent_orders=facts[:5])
 
     async def get(self,identity,order_id):
         try:order_id=TypeAdapter(OrderId).validate_python(order_id)
