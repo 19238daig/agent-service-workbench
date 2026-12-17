@@ -88,7 +88,7 @@ class SupervisorNode:
             "intent_details": details,
         })
         return {
-            **state, "intent": intent, "sub_results": results,
+            **state, "intent": intent, "intent_details": details, "sub_results": results,
             "current_agent": "supervisor", "agent_steps": append_step(state, "supervisor_route"),
         }
 

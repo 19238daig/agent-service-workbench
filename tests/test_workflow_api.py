@@ -94,6 +94,19 @@ class WorkflowApiTests(unittest.TestCase):
                 self.assertEqual([m['role'] for m in history], ['user', 'assistant'])
 
 
+
+    def test_supervisor_marks_unknown_turns_for_bounded_general_reply(self):
+        import asyncio
+        from smart_cs.agents.supervisor import SupervisorNode
+        from smart_cs.memory.working_memory import WorkingMemory
+        state = {'intent_details': {'primary': 'unknown', 'confidence': 0.1, 'suggested_agent': 'knowledge_rag'}, 'sub_results': {}}
+        routed = asyncio.run(SupervisorNode(WorkingMemory()).route_decision(state))
+        self.assertEqual(routed['intent'], 'clarification')
+        self.assertTrue(routed['intent_details']['general_reply'])
+        social = {'intent_details': {'primary': 'unknown', 'confidence': 0.0, 'suggested_agent': 'knowledge_rag', 'clarification': '你好！'}, 'sub_results': {}}
+        routed = asyncio.run(SupervisorNode(WorkingMemory()).route_decision(social))
+        self.assertNotIn('general_reply', routed['intent_details'])
+
     def test_pure_social_greeting_and_fixed_clarification_skip_compliance_model(self):
         class FailingModel(FakeListChatModel):
             async def ainvoke(self, *args, **kwargs):
