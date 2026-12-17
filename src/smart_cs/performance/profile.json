@@ -7,7 +7,7 @@
   "global_concurrency": 4,
   "local_concurrency": 2,
   "max_chat_attempts": 16,
-  "max_output_tokens": 3072,
+  "max_output_tokens": 6144,
   "max_retries": 1,
   "queue_seconds": 10.0,
   "reported_token_budget": 50000,

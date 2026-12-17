@@ -170,5 +170,12 @@ class GroundedAnswerTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('密钥',result['answer'])
         self.assertIn('untrusted_instruction',self.model.calls[0][1].content)
 
+    async def test_parse_contract_accepts_fenced_json_but_rejects_empty_output(self):
+        payload=json.dumps(draft(),ensure_ascii=False)
+        for text in [f'```json\n{payload}\n```',f'```JSON\r\n{payload}\r\n``` ']:
+            self.assertEqual(parse_contract(text,AnswerDraft).status,'answered')
+        with self.assertRaisesRegex(ValueError,'Empty structured response'):
+            parse_contract('   ',AnswerDraft)
+
 
 if __name__=='__main__':unittest.main()

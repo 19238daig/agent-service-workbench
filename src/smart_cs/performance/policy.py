@@ -25,7 +25,7 @@ class ServingPolicy(BaseModel):
     round_seconds: float = Field(default=180.,gt=0,le=600,allow_inf_nan=False)
     max_chat_attempts: int = Field(default=16,ge=1,le=32)
     reported_token_budget: int = Field(default=50000,ge=1,le=200000)
-    max_output_tokens: int = Field(default=3072,ge=128,le=8192)
+    max_output_tokens: int = Field(default=6144,ge=128,le=8192)
     max_retries: int = Field(default=1,ge=0,le=2)
     role_sources: dict[str,str] = Field(default_factory=dict)
 
