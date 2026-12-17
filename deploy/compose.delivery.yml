@@ -65,6 +65,7 @@ services:
       RUN_MAX_ACTIVE_PER_USER: ${RUN_MAX_ACTIVE_PER_USER:-2}
       RUN_MAX_QUEUED: ${RUN_MAX_QUEUED:-8}
       RUN_MAX_QUEUE_SECONDS: ${RUN_MAX_QUEUE_SECONDS:-60}
+      MODEL_REASONING_EFFORT: ${MODEL_REASONING_EFFORT:-none}
       OTEL_EXPORTER_OTLP_ENDPOINT: ''
     ports: ['127.0.0.1:${DELIVERY_APP_PORT:-18000}:8000']
     extra_hosts: ['host.docker.internal:host-gateway']

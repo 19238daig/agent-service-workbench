@@ -86,6 +86,23 @@ class ModelSettingsTests(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 resolve_agent_model_settings('intent_router', {key: value})
 
+    def test_reasoning_effort_can_be_configured_globally_and_per_role(self):
+        env = {'MODEL_NAME': 'shared', 'OPENAI_API_KEY': 'test-key', 'MODEL_REASONING_EFFORT': 'none',
+               'KNOWLEDGE_REASONING_EFFORT': 'low'}
+        self.assertEqual(resolve_agent_model_settings('intent_router', env).reasoning_effort, 'none')
+        self.assertEqual(resolve_agent_model_settings('knowledge_rag', env).reasoning_effort, 'low')
+        self.assertIsNone(resolve_agent_model_settings('intent_router', {'MODEL_NAME': 'shared'}).reasoning_effort)
+        with self.assertRaises(ValueError):
+            resolve_agent_model_settings('intent_router', {**env, 'INTENT_REASONING_EFFORT': 'fast'})
+
+    def test_reasoning_effort_is_passed_to_provider_client(self):
+        env = {'MODEL_NAME': 'shared', 'OPENAI_API_KEY': 'test-key', 'MODEL_REASONING_EFFORT': 'none'}
+        with patch.dict(os.environ, env, clear=True):
+            with patch('smart_cs.models.ChatOpenAI', return_value=NamedModel(model_name='shared', responses=['test'])) as create:
+                with patch('smart_cs.models.httpx.Client'), patch('smart_cs.models.httpx.AsyncClient'):
+                    build_agent_models()
+                self.assertEqual(create.call_args.kwargs['reasoning_effort'], 'none')
+
 
 class PerAgentExecutionTests(unittest.IsolatedAsyncioTestCase):
     async def test_correct_models_execute_each_branch_and_usage_resets_per_turn(self):

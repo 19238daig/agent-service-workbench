@@ -19,6 +19,9 @@ AGENT_MODEL_PREFIXES = {
 }
 
 
+REASONING_EFFORTS = {'none', 'minimal', 'low', 'medium', 'high'}
+
+
 @dataclass(frozen=True)
 class AgentModelSettings:
     model_name: str
@@ -27,6 +30,7 @@ class AgentModelSettings:
     temperature: float = 0
     timeout: float = 60
     use_system_proxy: bool = False
+    reasoning_effort: str | None = None
 
 
 def resolve_agent_model_settings(agent: str, environ: Mapping[str, str] | None = None) -> AgentModelSettings:
@@ -53,8 +57,11 @@ def resolve_agent_model_settings(agent: str, environ: Mapping[str, str] | None =
         raise ValueError(f'{prefix}_TEMPERATURE must be between 0 and 2')
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError(f'{prefix}_TIMEOUT must be a positive number')
+    reasoning_effort = value(f'{prefix}_REASONING_EFFORT', value('MODEL_REASONING_EFFORT')).lower() or None
+    if reasoning_effort is not None and reasoning_effort not in REASONING_EFFORTS:
+        raise ValueError(f'{prefix}_REASONING_EFFORT must be one of {sorted(REASONING_EFFORTS)}')
     return AgentModelSettings(model_name, base_url, api_key, temperature, timeout,
-                              value('MODEL_USE_SYSTEM_PROXY', 'false').lower() == 'true')
+                              value('MODEL_USE_SYSTEM_PROXY', 'false').lower() == 'true', reasoning_effort)
 
 
 def model_credentials_configured() -> bool:
@@ -87,6 +94,7 @@ def build_agent_models(
                     model=settings.model_name, api_key=settings.api_key,
                     base_url=settings.base_url, temperature=settings.temperature,
                     timeout=settings.timeout, max_retries=0,
+                    **({'reasoning_effort': settings.reasoning_effort} if settings.reasoning_effort else {}),
                     # Graph event observers must not switch structured model calls
                     # to provider token streaming. The UI streams node facts only.
                     disable_streaming=True,

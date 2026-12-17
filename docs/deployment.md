@@ -173,6 +173,7 @@ Jaeger 页面为 <http://127.0.0.1:16686>。默认不启动追踪收集器。
 | `KNOWLEDGE_MODEL_NAME` | 知识检索/答复模型 |
 | `TICKET_MODEL_NAME` | 工单分析模型 |
 | `COMPLIANCE_MODEL_NAME` | 合规审查/风险咨询模型 |
+| `MODEL_REASONING_EFFORT` | 可选，兼容网关可设 `none` 关闭思考 token；角色前缀亦可覆盖 |
 | `MODEL_USE_SYSTEM_PROXY` | 为 true 时使用系统代理，默认 false |
 | `REDIS_URL` | 短期记忆 Redis，无法连接时使用内存 |
 | `FAISS_INDEX_PATH` | 相对项目根目录的索引路径或绝对路径 |

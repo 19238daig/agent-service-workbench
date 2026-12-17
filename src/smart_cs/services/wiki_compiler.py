@@ -84,6 +84,7 @@ def default_model():
     return ChatOpenAI(
         model=settings.model_name, api_key=settings.api_key, base_url=settings.base_url,
         temperature=settings.temperature, timeout=settings.timeout, max_retries=0,
+        **({'reasoning_effort': settings.reasoning_effort} if settings.reasoning_effort else {}),
         disable_streaming=True,
         http_client=httpx.Client(trust_env=settings.use_system_proxy),
         http_async_client=httpx.AsyncClient(trust_env=settings.use_system_proxy),
