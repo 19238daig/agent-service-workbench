@@ -35,8 +35,14 @@ STYLE_QUESTION = re.compile(
 )
 GREETING = re.compile(r'\s*(?:你好|您好)[。！!\s]*')
 QUESTION_HISTORY = re.compile(
-    r'(?:我|我们)?(?:之前|以前|刚才|最近|刚刚|历史|前面).{0,10}(?:问过|提问过|聊过|说过).{0,16}(?:哪些|什么|啥|问题|内容)?'
-    r'|(?:总结|回顾|梳理|整理)(?:一下)?(?:我们的|我的)?(?:之前|刚才|最近|历史|前面).{0,12}(?:对话|聊天|提问|问题)'
+    r'(?:我|我们)?(?:之前|以前|刚才|最近|刚刚|历史|前面|这些天|这几天).{0,10}(?:问过|提问过|聊过|说过).{0,16}(?:哪些|什么|啥|问题|内容)?'
+    r'|(?:总结|回顾|梳理|整理)(?:一下)?(?:我们的|我的)?(?:之前|刚才|最近|历史|前面|这些天|这几天).{0,12}(?:对话|聊天|提问|问题)'
+)
+HISTORY_INSIGHT = re.compile(
+    r'(?:针对|根据|结合|通过|从).{0,24}(?:这些天|这几天|最近|之前|历史|我).{0,24}(?:问过|提问|咨询|对话|聊天|问题).{0,32}'
+    r'(?:认为|觉得|分析|评价|判断|印象|总结|看出|什么样|怎么样的人|什么性格)'
+    r'|(?:你|您)(?:认为|觉得|看).{0,12}我(?:是|像)?(?:怎么样的人|什么样的人|什么性格|是个怎样的人)'
+    r'|(?:分析|评价|总结|说说).{0,10}(?:我的|我最近的)(?:提问|问题|咨询|聊天)'
 )
 HISTORY_QUESTION = re.compile(r'\s*(?:请)?(?:帮我)?(?:回顾|总结|查看)(?:我)?(?:之前|上次|最近)(?:的|聊过的)?(售后|工单|政策)(?:记录|讨论)?[。？?！!\s]*')
 FOLLOW_UP_SKILL = {
@@ -92,11 +98,12 @@ class AgenticMemory:
         style_query = STYLE_QUESTION.fullmatch(query)
         history_query = HISTORY_QUESTION.fullmatch(query)
         conversation_history = bool(QUESTION_HISTORY.search(query))
+        history_insight = bool(HISTORY_INSIGHT.search(query))
         async with self.database.sessions() as session:
             profile = await profile_at(session, user_id, current['local_date'])
             style = (profile.get('reply_style') or {}).get('value')
             context = {'reply_style': style} if style else {}
-            if conversation_history:
+            if conversation_history or history_insight:
                 statement = select(ChatMessage).where(
                     ChatMessage.user_id == user_id, ChatMessage.role == 'user',
                     ChatMessage.created_at >= utcnow() - timedelta(days=30))
@@ -107,6 +114,18 @@ class AgenticMemory:
                     ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(10))).all()
                 if not rows:
                     return self.answer(context, '当前账号近 30 天暂未找到可供回顾的历史提问。', 'no_conversation_history')
+                if history_insight:
+                    questions = []
+                    for row in rows:
+                        excerpt = ' '.join(str(row.content).split())
+                        if len(excerpt) > 180:
+                            excerpt = excerpt[:177] + '…'
+                        questions.append(f'{row.created_at.strftime("%Y-%m-%d")}：{excerpt}')
+                    return {'memory_context': context,
+                            'memory_trace': {'policy': POLICY_VERSION, 'stop_reason': 'conversation_history_analysis',
+                                             'operations': [], 'handled': True, 'source_event_ids': []},
+                            'memory_handled': True, 'intent': 'agentic_memory',
+                            'memory_history': questions, 'sub_results': {}}
                 lines = []
                 for row in rows:
                     excerpt = ' '.join(str(row.content).split())

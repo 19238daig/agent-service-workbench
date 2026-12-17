@@ -57,6 +57,7 @@ class AgentState(TypedDict):
     memory_context: dict[str, Any]
     memory_trace: dict[str, Any]
     memory_handled: bool
+    memory_history: list[str]
     resource_references: dict[str, Any]
     prompt_versions: dict[str, str]
 

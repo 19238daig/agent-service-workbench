@@ -53,6 +53,7 @@ const activityLabels: Record<string, string> = {
   rag_support_review: '逐条核验引用与支持关系',
   compliance_content_model: '合规审查答复内容',
   compliance_general_reply: '整理通用答复',
+  compliance_history_insight: '分析近期提问',
   compliance_action_model: '审查办理动作',
   compliance_request: '生成安全答复',
   ticket_analyze: '分析办理需求',
@@ -92,6 +93,7 @@ export function facts(step?: Step): string[] {
         preference_found: '已读取生效偏好', preference_saved: '已保存偏好',
         evidence_unavailable: '记忆暂不可用', clarification_required: '请核对输入',
         no_evidence: '未找到匹配记忆', skill_requires_validation: '技能需要复核', history_found: '已核验近期摘要',
+        conversation_history: '已整理近期提问', conversation_history_analysis: '正在分析近期提问', no_conversation_history: '暂无可回顾提问',
       };
       const count = Array.isArray(s.source_event_ids) ? s.source_event_ids.length : 0;
       return [labels[String(s.stop_reason)] || '已检查生效偏好', ...(count ? [`核验了 ${count} 条记忆来源`] : [])];

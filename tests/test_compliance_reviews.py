@@ -136,6 +136,24 @@ class ComplianceReviewTests(ActionPlanFixture,unittest.IsolatedAsyncioTestCase):
 
 
 
+
+    async def test_history_insight_is_generated_and_reviewed_without_diagnosis(self):
+        from smart_cs.agents.compliance_checker import ComplianceCheckerAgent
+        observation = '从你最近的提问看，你比较关注售后政策和订单退款条件；这只是基于少量近期提问的有限观察。'
+        model = Model(observation, ALLOW_CONTENT)
+        state = {'intent': 'agentic_memory', 'intent_details': {},
+                 'memory_trace': {'stop_reason': 'conversation_history_analysis'},
+                 'memory_history': ['2026-12-17：今天天气怎么样', '2026-12-16：哪些商品不适用七日无理由退货？'],
+                 'sub_results': {}, 'knowledge_evidence': {}, 'ticket_evidence': {},
+                 'action_plan': {}, 'action_review': {}}
+        updated = await ComplianceCheckerAgent(model, tool_service=object()).process_strict(state)
+        self.assertTrue(updated['compliance_passed'])
+        self.assertEqual(updated['sub_results']['memory_agent'], observation)
+        self.assertEqual(updated['content_review']['reviewer'], 'rules_and_model')
+        self.assertEqual(len(model.calls), 2)
+        self.assertIn('近期提问', model.calls[0][0].content)
+        self.assertIn('不推断年龄、性别、职业', model.calls[0][0].content)
+
     async def test_intent_and_off_topic_reply_share_one_model_call_and_get_reviewed(self):
         from smart_cs.agents.intent_router import IntentRouterAgent
         from smart_cs.agents.compliance_checker import ComplianceCheckerAgent

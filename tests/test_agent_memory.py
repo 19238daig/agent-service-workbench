@@ -151,6 +151,18 @@ class AgentMemoryTests(IsolatedAsyncioTestCase):
         self.assertNotIn('其他用户', text)
         self.assertNotIn('总结出来吗', text)
         self.assertFalse(tools.call_read.await_args_list)
+        token = principal_context.set(self.actor)
+        try:
+            insight = await agent.process({'session_id': self.session_id, 'user_message_id': 'q-current',
+                'messages': [HumanMessage(content='针对这些天我问过你的问题，你认为我是怎么样的人')]})
+        finally:
+            principal_context.reset(token)
+        self.assertTrue(insight['memory_handled'])
+        self.assertEqual(insight['memory_trace']['stop_reason'], 'conversation_history_analysis')
+        self.assertEqual(len(insight['memory_history']), 2)
+        self.assertTrue(any('退款政策' in item for item in insight['memory_history']))
+        self.assertFalse(any('其他用户' in item for item in insight['memory_history']))
+        self.assertEqual(insight['sub_results'], {})
 
     def test_explicit_profile_commands_and_history_budget(self):
         self.assertIsNone(profile_command('这次回答简短一些'))

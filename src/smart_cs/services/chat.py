@@ -105,7 +105,7 @@ class ChatService:
             state={'messages':[HumanMessage(content=prepared.message or request.message,id=prepared.user_message_id or None)],**binding,
                 'intent':'','intent_details':{},'agent_steps':[],'agent_models':{},'knowledge_evidence':{},'ticket_evidence':{},'action_plan':{},'action_review':{},'content_review':{},
                 'task_proposal':{},'task_result':{},'action_request':{},'action_execution':{},'sub_results':{},'compliance_passed':True,'final_response':'','current_agent':'','retry_count':0,
-                'memory_context':{},'memory_trace':{},'memory_handled':False,
+                'memory_context':{},'memory_trace':{},'memory_handled':False,'memory_history':[],
                 'prompt_versions':active_prompt_versions()}
             models={node.get('role'):node['model'] for node in workflow_profile(self.workflow)['nodes'] if node.get('role')}
             config={'configurable':{'thread_id':prepared.thread_id or session_id},'metadata':{'request_id':ids.request_id,'run_id':prepared.run_id,'trace_id':ids.trace_id}}
