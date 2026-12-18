@@ -8,13 +8,13 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
-SUPERVISOR_CLARIFICATION = '您是想了解业务政策、提交业务申请，还是查询已有工单？请补充具体需求，我会继续为您处理。'
-AMBIGUOUS_REFUND = '您是想了解退款或退货条件，还是要取消订单？请先说明要处理的事项。'
+SUPERVISOR_CLARIFICATION = '您好呀～您是想了解业务政策、提交业务申请，还是查询已有工单呢？请补充具体需求，我会继续为您处理哦 😊'
+AMBIGUOUS_REFUND = '亲，您是想了解退款或退货条件，还是要取消订单呢？请先说明要处理的事项，我马上帮您判断～ 😊'
 SOCIAL_REPLIES = {
-    'greeting': '你好！我是电商售后智能客服，可以帮你了解售后政策、核验本人订单与退款申请条件、查询工单进度。请告诉我你的具体问题。',
-    'thanks': '不客气！如果还有订单、退款或工单问题，可以继续问我。',
-    'goodbye': '再见！有售后或订单问题可以随时回来咨询。',
-    'capability': '我可以解答售后政策、核验本人订单与退款申请条件、查询工单进度，并在需要时协助整理售后申请。涉及办理的操作会先请你确认。',
+    'greeting': '您好呀！我是电商售后智能客服，很高兴为您服务～ 😊 我可以帮您了解售后政策、核验本人订单与退款申请条件、查询工单进度。请告诉我您的具体问题哦 🌷',
+    'thanks': '不客气呀～能帮到您我很开心 😊 如果还有订单、退款或工单问题，随时继续问我哦 🌷',
+    'goodbye': '再见啦～祝您购物愉快、生活顺心 😊 有售后或订单问题随时回来找我哦 🌷',
+    'capability': '当然可以帮您啦～ 😊 我可以解答售后政策、核验本人订单与退款申请条件、查询工单进度，并在需要时协助整理售后申请。涉及办理的操作会先请您确认哦 🌷',
 }
 TRUSTED_CLARIFICATIONS = frozenset({SUPERVISOR_CLARIFICATION, AMBIGUOUS_REFUND, *SOCIAL_REPLIES.values()})
 WEEKDAYS = '一二三四五六日'

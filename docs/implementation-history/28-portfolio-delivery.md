@@ -95,3 +95,9 @@
 - 线上 `online_returns_2020.html` / `consumer_rights_law_2013.html` 解析后的切片包含 `\u00a0` 不间断空格、`\u3000` 全角空格和换行；模型引用时常将其改为普通空格，导致 `anchors` 报 `Quote not present in source`。
 - `GroundedAnswerService.anchors` 新增安全的空白规范化定位：仅在去除空白后能唯一连续匹配原文时，将引用映射回原文的精确 `start/end` 区间并用原文片段回填 `quote`，再交给支持关系审查；伪造或语义不一致的引用仍拒绝。
 - 新增 `test_whitespace_normalized_quote_is_repaired_to_exact_source_span` 回归测试。
+
+## 2026-12-18 客服亲和语气与 emoji
+
+- 知识起草提示词改为热情、亲切的真实客服口吻，每条要点末尾附一个贴合语境的 emoji；支持关系审查提示词明确礼貌称呼、语气词和 emoji 不视为额外事实声明。
+- 通用应答、历史提问分析、账户安全咨询、固定问候/感谢/告别/澄清/拒答文案同步改为亲和语气并加入适量 emoji；固定纯文本说明仍按结构化约束返回，不改变安全语义。
+- 逐字引用空白规范化修复与亲和语气改动均通过后端回归测试（grounded、replies、workflow_api、compliance_reviews、agent_memory、prompt_registry、compound_tasks）。

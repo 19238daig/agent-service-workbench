@@ -113,7 +113,7 @@ class AgenticMemory:
                 rows = (await session.scalars(statement.order_by(
                     ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(10))).all()
                 if not rows:
-                    return self.answer(context, '当前账号近 30 天暂未找到可供回顾的历史提问。', 'no_conversation_history')
+                    return self.answer(context, '亲，当前账号近 30 天暂时没有可供回顾的历史提问哦～有售后问题可以直接告诉我 😊', 'no_conversation_history')
                 if history_insight:
                     questions = []
                     for row in rows:
@@ -132,7 +132,7 @@ class AgenticMemory:
                     if len(excerpt) > 80:
                         excerpt = excerpt[:77] + '…'
                     lines.append(f'- {row.created_at.strftime("%Y-%m-%d")}：{excerpt}')
-                return self.answer(context, '你最近向我提问过的内容（最多 10 条）：\n' + '\n'.join(lines), 'conversation_history')
+                return self.answer(context, '亲，您最近向我提问过的内容如下（最多 10 条）😊：\n' + '\n'.join(lines) + '\n\n如果还想继续追问，随时告诉我哦～ 🌷', 'conversation_history')
             if command:
                 if command == 'invalid_date':
                     return self.answer(context, '日期格式无效，请使用有效的 YYYY-MM-DD。', 'clarification_required')
