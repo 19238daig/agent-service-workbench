@@ -37,6 +37,7 @@ export type WorkflowEvent = Omit<Partial<Step>, 'status'> & {
   intent?: string;
   compliance_passed?: boolean;
   knowledge_result?: { status?: string; reason_code?: string; support_check?: string; protocol?: string };
+  suggested_questions?: string[];
   execution_trace?: Step[];
   citations?: Citation[];
   persistence?: string;

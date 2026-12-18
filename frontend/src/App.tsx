@@ -13,7 +13,7 @@ import { safeCitationUrl } from './workflow';
 import { applyHistory } from './history';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, CircleAlert, ClipboardCheck, Copy, Download, FileText,
-  Headphones, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag, ThumbsDown, ThumbsUp, Trash2, UserRound, X, GitBranch } from 'lucide-react';
+  Headphones, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag, Sparkles, ThumbsDown, ThumbsUp, Trash2, UserRound, X, GitBranch } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
@@ -300,6 +300,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   const isPending = active.messages.some(m => m.status === 'pending');
   const tracedReply = active.messages.find(m => m.id === selectedReply && m.role === 'assistant') || [...active.messages].reverse().find(m => m.role === 'assistant');
   const tracedQuestion = active.messages.find(m => m.id === tracedReply?.replyTo)?.content;
+  const latestDoneAssistantId = [...active.messages].reverse().find(m => m.role === 'assistant' && m.status === 'done')?.id;
 
   const updateConversation = useCallback((id: string, change: (c: Conversation) => Conversation) => {
     setWorkspace(w => ({ ...w, conversations: w.conversations.map(c => c.id === id ? change(c) : c) }));
@@ -733,7 +734,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       canResume: false, canContinue: true, expired: false, updatedAt: Date.now(),
       messages: c.messages.map(m => m.id === replyId ? { ...m, status: 'done', content: data.response!, error: undefined,
         runId: data.run_id || m.runId, actionRequest: data.action_request, execution: data.action_execution, taskPlan: data.task_plan, intent: data.intent, reviewed: data.compliance_passed === true, citations: data.compliance_passed ? data.citations : [],
-        knowledgeResult: data.knowledge_result,
+        knowledgeResult: data.knowledge_result, suggestions: Array.isArray(data.suggested_questions) ? data.suggested_questions.slice(0, 4) : [],
         trace: data.execution_trace?.length ? { status: 'done', steps: data.execution_trace, duration_ms: data.duration_ms } : undefined } : m),
     }));
   }, [updateConversation]);
@@ -1035,13 +1036,10 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
                   open={!!citationOpen[key]}
                   onOpenChange={value => setCitationOpen(current => ({ ...current, [key]: value }))} />;
               })}
-              {message.role === 'assistant' && message.status !== 'pending' && message.status !== 'error' && <div className="message-actions"><button className="copy-button" onClick={() => void copyMessage(message)} aria-label={copiedId === message.id ? '已复制回复' : '复制回复'}>{copiedId === message.id ? <Check size={14} /> : <Copy size={14} />}<span>{copiedId === message.id ? '已复制' : '复制'}</span></button><span className={`review-status ${message.reviewed && !safetyHeld ? '' : 'review-held'}`}><ShieldCheck size={13} aria-hidden="true" />{message.reviewed ? (safetyHeld ? '回复已通过安全检查' : '已通过自动检查') : '需要进一步核实'}</span>{message.role === 'assistant' && message.runId && <FeedbackControls key={message.runId} runId={message.runId} />}</div>}
+              {message.role === 'assistant' && message.status !== 'pending' && message.status !== 'error' && <div className="message-actions"><button className="copy-button" onClick={() => void copyMessage(message)} aria-label={copiedId === message.id ? '已复制回复' : '复制回复'}>{copiedId === message.id ? <Check size={14} /> : <Copy size={14} />}<span>{copiedId === message.id ? '已复制' : '复制'}</span></button>{!safetyHeld && <span className={`review-status ${message.reviewed ? '' : 'review-held'}`}><ShieldCheck size={13} aria-hidden="true" />{message.reviewed ? '已通过自动检查' : '需要进一步核实'}</span>}{message.role === 'assistant' && message.runId && <FeedbackControls key={message.runId} runId={message.runId} />}</div>}
               {user.role === 'customer' && message.role === 'assistant' && message.status === 'done' && message.trace?.steps?.length ? <CustomerProcess trace={message.trace} /> : null}
-              {user.role === 'customer' && needsClarification && !isPending && <div className="clarify-actions" role="group" aria-label="下一步建议">
-                <span>可以继续：</span>
-                <button type="button" className="desk-secondary" onClick={() => focusDraft('我想咨询的商品或平台是：')}>补充商品或平台</button>
-                <button type="button" className="desk-secondary" onClick={() => focusDraft('我的订单号是：')}>提供订单号</button>
-                <button type="button" className="desk-secondary" onClick={() => startHumanHandoff(priorQuestion)}>转人工客服</button>
+              {message.role === 'assistant' && message.status === 'done' && message.id === latestDoneAssistantId && !isPending && !!message.suggestions?.length && <div className="followup-suggestions" role="group" aria-label="推荐追问">
+                {message.suggestions.map(question => <button key={question} type="button" className="suggestion-chip" onClick={() => /转人工|人工客服/.test(question) ? startHumanHandoff(priorQuestion) : focusDraft(question)}><Sparkles size={13} aria-hidden="true" />{question}</button>)}
               </div>}
               {message.execution?.ticket_id && message.execution.status === 'succeeded' && message.status === 'done' && <div className="execution-receipt" role="status"><Check size={16} aria-hidden="true" /><strong>办理已提交</strong><button onClick={() => { setFocusedTicket(message.execution!.ticket_id!);navigate('tickets'); }}>{message.execution.ticket_id} · 查看工单</button>{message.execution.requested_amount && <small>已登记申请金额 {message.execution.requested_amount} 元；此结果不代表资金已退回。</small>}</div>}
               {message.role === 'assistant' && message.status === 'done' && <TaskCard plan={message.taskPlan} canFill={!isPending && message.id === [...active.messages].reverse().find(m => m.role === 'assistant')?.id} onFill={value => void sendMessage(undefined, false, { content: value })} />}

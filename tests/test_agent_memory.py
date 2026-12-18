@@ -164,6 +164,57 @@ class AgentMemoryTests(IsolatedAsyncioTestCase):
         self.assertFalse(any('其他用户' in item for item in insight['memory_history']))
         self.assertEqual(insight['sub_results'], {})
 
+    async def test_natural_question_history_phrasings_and_business_questions(self):
+        from smart_cs.db.models import ChatMessage
+        phrasings = [
+            '我一共问过你哪些问题你还记得吗',
+            '你记得我问过什么吗',
+            '还记得我之前问过哪些问题吗',
+            '我们聊过什么',
+            '还记得之前的问题吗',
+        ]
+        async with self.db.sessions.begin() as s:
+            s.add(ChatSession(id='other-session', user_id=self.other, title='Other', source='authenticated_chat'))
+            await s.flush()
+            rows = [
+                ChatMessage(id='q-old-1', session_id=self.session_id, user_id=self.owner, sequence=1, role='user',
+                            content='我之前问过退款政策。'),
+                ChatMessage(id='q-old-2', session_id=self.session_id, user_id=self.owner, sequence=2, role='user',
+                            content='我的耳机能退款吗？'),
+                ChatMessage(id='q-other', session_id='other-session', user_id=self.other, sequence=1, role='user',
+                            content='其他用户的隐私问题'),
+            ]
+            for index, phrasing in enumerate(phrasings, start=3):
+                rows.append(ChatMessage(id=f'q-current-{index}', session_id=self.session_id, user_id=self.owner,
+                                        sequence=index, role='user', content=f'当前消息{index}：{phrasing}'))
+            s.add_all(rows)
+        tools = AsyncMock()
+        agent = AgenticMemory(self.db, tools)
+        for index, phrasing in enumerate(phrasings, start=3):
+            token = principal_context.set(self.actor)
+            try:
+                result = await agent.process({'session_id': self.session_id,
+                    'user_message_id': f'q-current-{index}', 'messages': [HumanMessage(content=phrasing)]})
+            finally:
+                principal_context.reset(token)
+            self.assertTrue(result['memory_handled'], phrasing)
+            self.assertEqual(result['memory_trace']['stop_reason'], 'conversation_history', phrasing)
+            text = result['sub_results']['memory_agent']
+            self.assertIn('退款政策', text, phrasing)
+            self.assertIn('耳机能退款吗', text, phrasing)
+            self.assertNotIn('其他用户', text, phrasing)
+            self.assertNotIn(f'当前消息{index}', text, phrasing)
+        self.assertFalse(tools.call_read.await_args_list)
+        for question in ('退款政策是什么？', '你好，我想退货', '我的工单进度', '我的退款怎么申请',
+                         '请问过期商品能退吗', '请问过期商品是什么政策', '你记得我的退款政策吗'):
+            token = principal_context.set(self.actor)
+            try:
+                result = await agent.process({'session_id': self.session_id,
+                    'messages': [HumanMessage(content=question)]})
+            finally:
+                principal_context.reset(token)
+            self.assertFalse(result['memory_handled'], question)
+
     def test_explicit_profile_commands_and_history_budget(self):
         self.assertIsNone(profile_command('这次回答简短一些'))
         self.assertEqual(profile_command('请记住：从 2027-01-01 起，回复风格为简短'),

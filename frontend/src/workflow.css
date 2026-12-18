@@ -484,3 +484,10 @@
   .search-trigger span, .search-trigger kbd { display: none; }
   .command-trigger kbd { display: none; }
 }
+
+/* ------------------------------------------------- Personalized follow-ups */
+.followup-suggestions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.suggestion-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--accent-text); font-size: 11.5px; line-height: 1.4; text-align: left; box-shadow: var(--shadow-xs); }
+.suggestion-chip:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.suggestion-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.suggestion-chip svg { color: var(--accent); flex-shrink: 0; }

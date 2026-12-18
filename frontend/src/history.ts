@@ -21,6 +21,7 @@ export function applyHistory(c: Conversation, data: ServerHistory, prepend = fal
     return { id: stableId, role: m.role, content: m.content, status: 'done', replyTo: m.role === 'assistant' ? previous : undefined, runId: meta.run_id,
       intent: meta.intent, reviewed: meta.compliance_passed, citations: meta.compliance_passed ? meta.citations : [],
       actionRequest: meta.action_request, execution: meta.action_execution, taskPlan: meta.task_plan, knowledgeResult: meta.knowledge_result,
+      suggestions: Array.isArray(meta.suggested_questions) ? meta.suggested_questions.filter((item): item is string => typeof item === 'string').slice(0, 4) : [],
       trace: meta.execution_trace?.length ? { status: 'done', steps: meta.execution_trace } : undefined };
   });
   if (data.active_run_id && !prepend) {

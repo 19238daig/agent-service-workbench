@@ -72,22 +72,26 @@ test('clarification replies and composer offer quick next steps and human handof
     response: '现有资料不足以可靠回答这个问题。请补充具体平台、产品或订单号，或联系人工客服核实。',
     session_id: 'ux-clarify', intent: 'knowledge_rag', compliance_passed: true,
     knowledge_result: { status: 'clarify', reason_code: 'insufficient', support_check: 'not_released', protocol: 'grounded-rag-v1' },
+    suggested_questions: ['我的订单符合退款申请条件吗？', '帮我查看我的订单', '转人工客服'],
     execution_trace: [{ node: 'knowledge_rag', status: 'done', duration_ms: 90, summary: { answer_status: 'clarify', reason_code: 'insufficient' } }],
   }));
   await page.goto('/');
   await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: '输入消息' }).fill('我的退款什么时候到账？');
   await page.getByRole('button', { name: '发送消息' }).click();
-  const followups = page.getByRole('group', { name: '下一步建议' });
+  const followups = page.getByRole('group', { name: '推荐追问' });
   await expect(followups).toBeVisible();
-  await expect(page.getByRole('button', { name: '转人工客服', exact: true })).toHaveCount(2);
+  await expect(followups).not.toContainText('可以继续');
+  await expect(followups).not.toContainText('回复已通过安全检查');
+  await expect(followups.getByRole('button', { name: '我的订单符合退款申请条件吗？' })).toBeVisible();
+  await expect(followups.getByRole('button', { name: '转人工客服' })).toBeVisible();
   await followups.getByRole('button', { name: '转人工客服' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('问题描述')).toHaveValue('我的退款什么时候到账？');
   await dialog.getByRole('button', { name: '关闭自助处理' }).click();
-  await followups.getByRole('button', { name: '提供订单号' }).click();
-  await expect(page.getByRole('textbox', { name: '输入消息' })).toHaveValue('我的订单号是：');
+  await followups.getByRole('button', { name: '我的订单符合退款申请条件吗？' }).click();
+  await expect(page.getByRole('textbox', { name: '输入消息' })).toHaveValue('我的订单符合退款申请条件吗？');
 });
 
 test('feedback submission, Markdown export and ticket deep links work', async ({ page }) => {

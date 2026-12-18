@@ -11,6 +11,7 @@ from smart_cs.schemas.errors import ApplicationError, classify_failure
 from smart_cs.observability.context import RunObservation,correlation,run_context,usage_summary
 from smart_cs.prompts import active_prompt_versions,prompt_manifest
 from smart_cs.workflow import NODE_IDS,ROLES,node_summary,workflow_profile
+from smart_cs.services.suggestions import suggest_questions
 
 
 @dataclass
@@ -200,6 +201,7 @@ class ChatService:
                     action_execution=result.get('action_execution',{}),
                     task_plan={} if result.get('memory_handled') else public_plan(result.get('task_plan')),
                     memory_trace=result.get('memory_trace',{}),
+                    suggested_questions=suggest_questions(result),
                     request_id=ids.request_id,trace_id=ids.trace_id,run_id=prepared.run_id,recording_status=self.repository.backend,
                     turn_id=prepared.turn_id,graph_version=GRAPH_VERSION if prepared.persistent else '',
                     prompt_versions=result.get('prompt_versions',{}),

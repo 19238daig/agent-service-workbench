@@ -25,6 +25,7 @@ export type Message = {
   execution?: Execution;
   taskPlan?: TaskPlan;
   knowledgeResult?: { status?: string; reason_code?: string; support_check?: string; protocol?: string };
+  suggestions?: string[];
 };
 
 export type Conversation = {
