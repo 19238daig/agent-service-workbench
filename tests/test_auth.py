@@ -158,6 +158,49 @@ class AuthTests(unittest.TestCase):
             token=login.json()['access_token']
             self.assertEqual(self.client.get('/api/metrics',headers={'Authorization':'Bearer '+token}).status_code,403)
 
+
+    def test_answer_feedback_is_owner_scoped_idempotent_and_admin_listed(self):
+        from smart_cs.db.models import ExecutionRun, ChatMessage
+        async def seed(db):
+            async with db.sessions.begin() as session:
+                session.add(ChatSession(id='sess-feedback', user_id='alice', title='反馈测试'))
+                await session.flush()
+                session.add(ExecutionRun(id='run-feedback-1', request_id='req-feedback-1', trace_id='trace-feedback-1',
+                    session_id='sess-feedback', subject_id='alice', status='succeeded', snapshot={}, finished_at=utcnow()))
+                await session.flush()
+                session.add(ChatMessage(id='msg-feedback-1', session_id='sess-feedback', user_id='alice', sequence=1,
+                    role='assistant', content='合成回答', run_id='run-feedback-1',
+                    metadata_json={'intent': 'knowledge_rag', 'citations': [{'number': 1}], 'prompt_versions': {'intent_router': 'v1'}}))
+        self.execute(seed)
+        payload = {'run_id': 'run-feedback-1', 'rating': 'down', 'reasons': ['misunderstood', 'other'], 'comment': ' 没有理解我的问题 '}
+        self.assertEqual(self.client.post('/api/feedback', json=payload).status_code, 401)
+        alice = self.login('alice')
+        bob = self.login('bob')
+        self.assertEqual(self.client.post('/api/feedback', headers=bob, json=payload).status_code, 404)
+        created = self.client.post('/api/feedback', headers=alice, json=payload)
+        self.assertEqual(created.status_code, 201, created.text)
+        feedback = created.json()['feedback']
+        self.assertEqual(feedback['rating'], 'down')
+        self.assertEqual(feedback['reasons'], ['misunderstood', 'other'])
+        self.assertEqual(feedback['comment'], '没有理解我的问题')
+        self.assertEqual(feedback['intent'], 'knowledge_rag')
+        self.assertTrue(feedback['has_citations'])
+        updated = self.client.post('/api/feedback', headers=alice, json={'run_id': 'run-feedback-1', 'rating': 'up', 'reasons': ['other'], 'comment': ''})
+        self.assertEqual(updated.status_code, 201, updated.text)
+        self.assertEqual(updated.json()['feedback']['id'], feedback['id'])
+        self.assertEqual(updated.json()['feedback']['rating'], 'up')
+        self.assertEqual(updated.json()['feedback']['reasons'], [])
+        self.assertEqual(self.client.get('/api/admin/feedback', headers=alice).status_code, 403)
+        admin = self.login('admin')
+        listed = self.client.get('/api/admin/feedback?rating=up', headers=admin)
+        self.assertEqual(listed.status_code, 200, listed.text)
+        rows = listed.json()['items']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['run_id'], 'run-feedback-1')
+        self.assertEqual(rows[0]['display_name'], 'alice')
+        self.assertNotIn('合成回答', listed.text)
+        self.assertEqual(self.client.get('/api/admin/feedback?rating=down', headers=admin).json()['total'], 0)
+
     def test_refresh_requires_csrf_and_trusted_origin_rotates_and_rejects_replay(self):
         old=self.login();refresh=self.client.cookies.get('smartcs_refresh');csrf=self.client.cookies.get('smartcs_csrf')
         self.assertEqual(self.client.post('/api/auth/refresh').status_code,401)

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { label, type TaskPlan, type ActionRequest, type Execution } from './product/types';
 import { TaskResults } from './product/TaskCard';
 import { BookOpen, Check, ClipboardCheck, GitBranch, LoaderCircle, Minus, ShieldCheck, X, CircleAlert, ChevronDown } from 'lucide-react';
@@ -16,6 +17,14 @@ export function WorkflowOverview({ onOpen }: { onOpen: () => void }) {
 export default function WorkflowPanel({ profile, trace, taskPlan, action, execution, historical, title, onClose }: {
   profile?: Profile; trace?: Trace; taskPlan?: TaskPlan; action?: ActionRequest; execution?: Execution; historical?: boolean; title?: string; onClose?: () => void;
 }) {
+  const [viewMode, setViewMode] = useState<'business' | 'technical'>(() => {
+    try { return localStorage.getItem('smartcs.workflow.view') === 'technical' ? 'technical' : 'business'; } catch { return 'business'; }
+  });
+  function changeView(next: 'business' | 'technical') {
+    setViewMode(next);
+    try { localStorage.setItem('smartcs.workflow.view', next); } catch { /* storage optional */ }
+  }
+  const technical = viewMode === 'technical';
   const nodes = profile?.nodes || defaultNodes;
   const route = String(trace?.steps.find(s => s.node === 'supervisor_route')?.summary?.route || '');
   const activeStep = trace?.steps.find(s => s.status === 'running');
@@ -36,18 +45,22 @@ export default function WorkflowPanel({ profile, trace, taskPlan, action, execut
     return <section className={`agent-node node-${state} ${branch ? 'branch-node' : ''}`} data-node={id} data-status={state} aria-label={`${node.label}，${status}`}>
       <div className="agent-node-heading"><span className="agent-icon"><Icon size={17} /></span><strong>{node.label.replace(' Agent', '')}</strong><span className="agent-state"><StatusIcon size={12} />{status}</span></div>
       <p className="agent-description">{node.description}</p>
-      <div className="agent-model" title={step?.model || node.model || ''}>{step?.model || node.model || (profile?.ready === false ? '模型待配置' : '模型信息加载中')}</div>
-      {step && <div className="agent-result">{facts(step).map((fact, i) => <span key={i}>{fact}</span>)}</div>}
+      {technical && <div className="agent-model" title={step?.model || node.model || ''}>{step?.model || node.model || (profile?.ready === false ? '模型待配置' : '模型信息加载中')}</div>}
+      {step && <div className="agent-result">{facts(step).filter(fact => technical || !fact.startsWith('模型置信度')).map((fact, i) => <span key={i}>{fact}</span>)}</div>}
       {step?.duration_ms !== undefined && <div className="agent-duration">耗时 {seconds(step.duration_ms)}</div>}
     </section>;
   }
   function supervisor(id: string, text: string) {
     const step = stepByNode(id);
-    return <div className={`supervisor-step ${step ? `node-${step.status}` : ''}`} data-node={id} data-status={step?.status || 'waiting'}><GitBranch size={13} /><span>{text}</span>{step?.status === 'running' ? <LoaderCircle size={13} className="spinning" /> : step?.duration_ms !== undefined ? <small>{seconds(step.duration_ms)}</small> : <small>确定性逻辑</small>}
+    return <div className={`supervisor-step ${step ? `node-${step.status}` : ''}`} data-node={id} data-status={step?.status || 'waiting'}><GitBranch size={13} /><span>{text}</span>{step?.status === 'running' ? <LoaderCircle size={13} className="spinning" /> : step?.duration_ms !== undefined ? <small>{seconds(step.duration_ms)}</small> : <small>{technical ? '确定性逻辑' : '规则判断'}</small>}
       {step?.summary && <p>{facts(step).join('，')}</p>}</div>;
   }
   return <section className="workflow-panel" aria-label="Agent 协作过程">
     <header className="workflow-header"><div className="workflow-title"><span aria-hidden="true"><GitBranch size={19} /></span><h2>Agent 协作</h2></div>{onClose && <button className="icon-button" onClick={onClose} aria-label="关闭协作过程"><X size={19} /></button>}</header>
+    <div className="workflow-view-switch" role="group" aria-label="协作视图">
+      <button type="button" aria-pressed={!technical} onClick={() => changeView('business')}>业务视图</button>
+      <button type="button" aria-pressed={technical} onClick={() => changeView('technical')}>技术视图</button>
+    </div>
     <div className="workflow-context"><span className={`trace-indicator trace-${trace?.status || 'idle'}`} />{trace ? trace.status === 'running' ? (activeStep ? `${nodes.find(n => n.id === activeStep.node)?.label || '节点'}执行中` : '已发送，等待执行事件') : trace.status === 'error' ? '执行中断，可重试' : outcome : historical ? '此历史回复没有执行记录' : '发送问题，查看实际执行路径'}{trace?.duration_ms !== undefined && <strong>{seconds(trace.duration_ms)}</strong>}</div>
     {title && <p className="workflow-question" title={title}>{title}</p>}
     <div className="workflow-canvas">
@@ -68,7 +81,7 @@ export default function WorkflowPanel({ profile, trace, taskPlan, action, execut
     </div>
     {!!taskPlan?.tasks?.length && <section className="workflow-detail" aria-label="分项任务结果"><h3>本轮任务计划</h3><TaskResults plan={taskPlan} /></section>}
     {(action || execution) && <section className="workflow-detail"><h3>确认与办理</h3><p>{execution?.ticket_id ? `办理回执：${execution.ticket_id}` : action ? label(action.status) : '尚无办理回执'}</p><small>确认、审批与提交结果以申请卡片实时状态为准。</small></section>}
-    {!!trace?.steps.length && <details className="workflow-detail"><summary>查看实际执行顺序（{trace.steps.length} 个节点）</summary><ol>{trace.steps.map((step, i) => <li key={`${i}-${step.node}`}><span>{nodes.find(n => n.id === step.node)?.label || ({ task_planner: '任务规划', task_dispatch: '任务分派', action_review: '动作审查', approval_gate: '确认与审批检查', execute_action: '提交办理', execution_review: '结果核验' } as Record<string, string>)[step.node] || step.node}</span><strong>{({ done: '已完成', running: '执行中', blocked: '已拦截', error: '已中断' })[step.status]}</strong></li>)}</ol></details>}
+    {technical && !!trace?.steps.length && <details className="workflow-detail"><summary>查看实际执行顺序（{trace.steps.length} 个节点）</summary><ol>{trace.steps.map((step, i) => <li key={`${i}-${step.node}`}><span>{nodes.find(n => n.id === step.node)?.label || ({ task_planner: '任务规划', task_dispatch: '任务分派', action_review: '动作审查', approval_gate: '确认与审批检查', execute_action: '提交办理', execution_review: '结果核验' } as Record<string, string>)[step.node] || step.node}</span><strong>{({ done: '已完成', running: '执行中', blocked: '已拦截', error: '已中断' })[step.status]}</strong></li>)}</ol></details>}
     <p className="workflow-footer">显示真实节点事件和结果摘要。知识与工单按需调用；Supervisor 负责分派与汇总。</p>
   </section>;
 }

@@ -790,3 +790,26 @@ class WikiEvent(Base):
         CheckConstraint("event_type IN ('topic_created','compile_started','compile_deduplicated','compile_draft_created','compile_blocked','compile_rejected','compile_cancelled','compile_stale','manual_revision_created','published','reactivated','withdrawn','stale_marked','rolled_back')",name='ck_wiki_event_type'),
         Index('ix_wiki_events_topic_created','topic_id','created_at'),
     )
+
+
+class AnswerFeedback(Base):
+    __tablename__='answer_feedback'
+    id: Mapped[str]=mapped_column(String(32),primary_key=True)
+    user_id: Mapped[str]=mapped_column(ForeignKey('users.id'),index=True)
+    run_id: Mapped[str]=mapped_column(String(32),index=True)
+    session_id: Mapped[str|None]=mapped_column(String(128),nullable=True)
+    message_id: Mapped[str|None]=mapped_column(String(64),nullable=True)
+    rating: Mapped[str]=mapped_column(String(8))
+    reasons_json: Mapped[list]=mapped_column(JSON,default=list)
+    comment: Mapped[str]=mapped_column(String(500),default='',server_default='')
+    intent: Mapped[str|None]=mapped_column(String(64),nullable=True)
+    has_citations: Mapped[bool]=mapped_column(Boolean,default=False,server_default='false')
+    prompt_versions: Mapped[dict]=mapped_column(JSON,default=dict)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
+    updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
+    __table_args__=(
+        UniqueConstraint('user_id','run_id',name='uq_feedback_user_run'),
+        CheckConstraint("rating IN ('up','down')",name='ck_feedback_rating'),
+        CheckConstraint('length(comment) <= 500',name='ck_feedback_comment_length'),
+        Index('ix_feedback_created_at','created_at'),
+    )

@@ -1,27 +1,33 @@
 import CitationBlock from './product/CitationBlock';
 import ActionCard from './product/ActionCard';
 import TaskCard from './product/TaskCard';
-import TicketsDesk from './product/TicketsDesk';
-import OrdersOverview from './product/OrdersOverview';
-import KnowledgeDesk from './product/KnowledgeDesk';
-import PerformanceDesk from './product/PerformanceDesk';
-import AdminOverview from './product/AdminOverview';
 import SelfServiceDialog, { serviceIssueFromChat, type ServiceIssue } from './product/SelfServiceDialog';
 import { useView } from './product/useView';
 import AgentAvatar from './ui/AgentAvatar';
 import type { ActionRequest } from './product/types';
 import type { Order } from './product/types';
+import { label as statusLabel } from './product/types';
 import { apiFetch, logoutAccount, isCurrentAccount, type User } from './auth';
 import { safeCitationUrl } from './workflow';
 import { applyHistory } from './history';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, CircleAlert, ClipboardCheck, Copy, FileText,
-  Headphones, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag, Trash2, UserRound, X, GitBranch } from 'lucide-react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowRight, ArrowUp, BookOpen, Check, ChevronRight, CircleAlert, ClipboardCheck, Copy, Download, FileText,
+  Headphones, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldCheck, ShoppingBag, ThumbsDown, ThumbsUp, Trash2, UserRound, X, GitBranch } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
 import WorkflowPanel, { WorkflowOverview } from './WorkflowPanel';
 import { findRunByRequest, streamChat, subscribeRun, RunFailure, defaultNodes, facts, seconds, activityLabel, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
+
+const TicketsDesk = lazy(() => import('./product/TicketsDesk'));
+const OrdersOverview = lazy(() => import('./product/OrdersOverview'));
+const KnowledgeDesk = lazy(() => import('./product/KnowledgeDesk'));
+const PerformanceDesk = lazy(() => import('./product/PerformanceDesk'));
+const AdminOverview = lazy(() => import('./product/AdminOverview'));
+
+function PageLoading({ blocked }: { blocked?: boolean }) {
+  return <main className="main-panel desk-main" id="product-main" inert={blocked || undefined}><div className="desk-page"><p role="status">正在加载页面…</p></div></main>;
+}
 
 const topics = [
   { icon: RefreshCw, title: '退货规则查询', question: '哪些商品不适用七日无理由退货？请说明资料来源。' },
@@ -92,6 +98,62 @@ function CustomerProcess({ trace }: { trace?: Trace }) {
       </li>;
     })}</ol>
   </details>;
+}
+
+const feedbackReasons = [
+  { code: 'irrelevant_citation', label: '引用不相关' },
+  { code: 'outdated_policy', label: '政策过期' },
+  { code: 'not_resolved', label: '没有解决问题' },
+  { code: 'misunderstood', label: '理解错问题' },
+  { code: 'unsafe', label: '不安全' },
+  { code: 'other', label: '其他' },
+];
+
+function FeedbackControls({ runId }: { runId?: string }) {
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<'up' | 'down' | ''>('');
+  const [error, setError] = useState('');
+  if (!runId) return null;
+  async function send(rating: 'up' | 'down') {
+    if (busy || !runId) return;
+    setBusy(true); setError('');
+    try {
+      const response = await apiFetch('/api/feedback', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ run_id: runId, rating, reasons: rating === 'down' ? chosen : [], comment: rating === 'down' ? comment.trim() : '' }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error?.message || '反馈提交失败，请稍后重试。');
+      }
+      setDone(rating); setOpen(false);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '反馈提交失败，请稍后重试。');
+    } finally { setBusy(false); }
+  }
+  function toggleReason(code: string) {
+    setChosen(current => current.includes(code) ? current.filter(item => item !== code) : [...current, code]);
+  }
+  return <span className="feedback-controls">
+    <button type="button" className={`feedback-button ${done === 'up' ? 'is-selected' : ''}`} aria-label="回答有帮助" title="回答有帮助" disabled={busy || !!done} onClick={() => void send('up')}><ThumbsUp size={13} aria-hidden="true" /></button>
+    <button type="button" className={`feedback-button ${done === 'down' ? 'is-selected' : ''}`} aria-label="回答没帮助" title="回答没帮助" aria-expanded={open} disabled={busy || !!done} onClick={() => setOpen(value => !value)}><ThumbsDown size={13} aria-hidden="true" /></button>
+    {done && <span className="feedback-thanks" role="status">已记录反馈，感谢你的帮助</span>}
+    {open && !done && <div className="feedback-panel" role="group" aria-label="反馈原因">
+      <strong>哪里需要改进？</strong>
+      <div className="feedback-reasons">{feedbackReasons.map(reason => <label key={reason.code} className="feedback-reason">
+        <input type="checkbox" checked={chosen.includes(reason.code)} onChange={() => toggleReason(reason.code)} disabled={busy} />{reason.label}
+      </label>)}</div>
+      <textarea rows={2} maxLength={500} placeholder="补充说明（选填）" aria-label="补充反馈说明" value={comment} onChange={event => setComment(event.target.value)} disabled={busy} />
+      {error && <span className="feedback-error" role="alert">{error}</span>}
+      <div className="feedback-actions">
+        <button type="button" className="desk-text" onClick={() => setOpen(false)} disabled={busy}>取消</button>
+        <button type="button" className="desk-secondary" onClick={() => void send('down')} disabled={busy}>{busy ? '正在提交…' : '提交反馈'}</button>
+      </div>
+    </div>}
+  </span>;
 }
 
 function PendingReply({ trace, phase, onStop, stopping }: {
@@ -173,7 +235,7 @@ function FailedReply({ message, disabled, onRetry }: { message: Message; disable
 }
 
 export default function App({ user, initialQuestion = '' }: { user: User; initialQuestion?: string }) {
-  const { view, navigate } = useView(user.role);
+  const { view, navigate, hash } = useView(user.role);
   const canInspectWorkflow = user.role !== 'customer';
   const [focusedTicket, setFocusedTicket] = useState('');
   const [ticketViewVersion, setTicketViewVersion] = useState(0);
@@ -197,11 +259,25 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   const [serverOffset, setServerOffset] = useState<number | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [isMobile, setIsMobile] = useState(() => matchMedia('(max-width: 800px)').matches);
-  const [workflowDocked, setWorkflowDocked] = useState(() => canInspectWorkflow && matchMedia('(min-width: 1180px)').matches);
+  const [workflowDocked, setWorkflowDocked] = useState(() => {
+    if (!canInspectWorkflow) return false;
+    try {
+      const stored = localStorage.getItem('smartcs.workflow.docked');
+      if (stored === '0' || stored === '1') return stored === '1' && matchMedia('(min-width: 1180px)').matches;
+    } catch { /* storage optional */ }
+    return matchMedia('(min-width: 1360px)').matches;
+  });
   const [workflowOpen, setWorkflowOpen] = useState(false);
   const [profile, setProfile] = useState<Profile>();
   const [selectedReply, setSelectedReply] = useState('');
   const [cancellingRunId, setCancellingRunId] = useState('');
+  const [apiDocsEnabled, setApiDocsEnabled] = useState(false);
+  const [pendingActionCount, setPendingActionCount] = useState(0);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState('');
+  const [paletteData, setPaletteData] = useState<{ orders: Order[]; tickets: { ticket_id: string; summary: string; status: string }[] }>({ orders: [], tickets: [] });
+  const paletteRef = useRef<HTMLDialogElement>(null);
+  const paletteInputRef = useRef<HTMLInputElement>(null);
   const [showNewContent, setShowNewContent] = useState(false);
   const [citationOpen, setCitationOpen] = useState<Record<string, boolean>>({});
   const stickToBottom = useRef(true);
@@ -238,6 +314,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       if (!response.ok) throw new Error();
       const health = await response.json();
       setPilot(health.pilot === true);
+      setApiDocsEnabled(health.api_docs === true);
       setConnection(health.chat_ready ? 'online' : health.pilot || health.status === 'unavailable' ? 'unavailable' : 'unconfigured');
     } catch { setConnection('offline'); }
   }, []);
@@ -250,10 +327,21 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   }, [connection]);
   useEffect(() => {
     const media = matchMedia('(min-width: 1180px)');
-    const update = () => setWorkflowDocked(canInspectWorkflow && media.matches);
+    const update = () => {
+      if (!canInspectWorkflow || !media.matches) { setWorkflowDocked(false); return; }
+      try {
+        const stored = localStorage.getItem('smartcs.workflow.docked');
+        if (stored === '0' || stored === '1') { setWorkflowDocked(stored === '1'); return; }
+      } catch { /* storage optional */ }
+      setWorkflowDocked(matchMedia('(min-width: 1360px)').matches);
+    };
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, [canInspectWorkflow]);
+  useEffect(() => {
+    if (!canInspectWorkflow) return;
+    try { localStorage.setItem('smartcs.workflow.docked', workflowDocked ? '1' : '0'); } catch { /* storage optional */ }
+  }, [workflowDocked, canInspectWorkflow]);
   useEffect(() => {
     if (workflowOpen && !workflowDocked) workflowDialogRef.current?.showModal();
     else workflowDialogRef.current?.close();
@@ -261,6 +349,57 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   useEffect(() => { setSelectedReply(''); }, [workspace.activeId]);
 
   useEffect(() => { if (view !== 'chat') setWorkflowOpen(false); }, [view]);
+  useEffect(() => {
+    const match = /^#\/(tickets|support)\/([^/?#]+)$/.exec(hash);
+    if (!match) return;
+    if (match[1] === 'tickets' && view !== 'tickets') return;
+    if (match[1] === 'support' && view !== 'support') return;
+    let found = '';
+    try { found = decodeURIComponent(match[2]); } catch { return; }
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(found) || found === focusedTicket) return;
+    setFocusedTicket(found); setTicketViewVersion(value => value + 1);
+  }, [hash, view, focusedTicket]);
+  useEffect(() => {
+    if (user.role !== 'customer' || connection !== 'online') { setPendingActionCount(0); return; }
+    let alive = true;
+    const load = async () => {
+      try {
+        const response = await apiFetch('/api/action-requests?limit=20');
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!alive) return;
+        setPendingActionCount((Array.isArray(data.items) ? data.items : []).filter((item: { status: string }) => ['awaiting_user', 'awaiting_staff', 'approved', 'ready'].includes(item.status)).length);
+      } catch { /* keep previous count */ }
+    };
+    void load();
+    const timer = setInterval(load, 15000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [user.role, connection]);
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault(); setPaletteOpen(value => !value);
+      } else if (event.key === 'Escape') setPaletteOpen(false);
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+  useEffect(() => {
+    const dialog = paletteRef.current;
+    if (!dialog) return;
+    if (paletteOpen) {
+      if (!dialog.open) dialog.showModal();
+      setPaletteQuery('');
+      void Promise.all([
+        apiFetch('/api/orders?limit=100').then(response => response.ok ? response.json() : null).catch(() => null),
+        apiFetch(user.role === 'support' ? '/api/support/tickets?limit=50' : '/api/tickets?limit=50').then(response => response.ok ? response.json() : null).catch(() => null),
+      ]).then(([orders, tickets]) => setPaletteData({
+        orders: Array.isArray(orders?.orders) ? orders.orders : [],
+        tickets: Array.isArray(tickets?.tickets) ? tickets.tickets : [],
+      }));
+      requestAnimationFrame(() => paletteInputRef.current?.focus());
+    } else if (dialog.open) dialog.close();
+  }, [paletteOpen, user.role]);
 
   function showWorkflow(replyId?: string) {
     if (!canInspectWorkflow) return;
@@ -452,6 +591,73 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     setSidebarOpen(false);
     navigate('chat');
     requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  function exportConversation(conversation: Conversation) {
+    const lines = [`# ${conversation.title}`, '', `导出时间：${new Date().toLocaleString('zh-CN')}`, '', '> 本导出包含对话正文、引用来源与办理回执摘要，请妥善保管。', ''];
+    for (const message of conversation.messages) {
+      if (!message.content.trim()) continue;
+      lines.push(message.role === 'user' ? '## 我' : '## 智能客服', '', message.content.trim(), '');
+      if (message.citations?.length) {
+        lines.push('参考来源：');
+        for (const citation of message.citations) {
+          lines.push(`- [${citation.number}] ${citation.source}${citation.page ? ` · 第 ${citation.page} 页` : citation.heading ? ` · ${citation.heading}` : ''}${citation.version ? `（${citation.version}）` : ''}`);
+        }
+        lines.push('');
+      }
+      if (message.execution?.ticket_id) {
+        lines.push(`办理回执：${message.execution.ticket_id}${message.execution.requested_amount ? ` · 登记申请金额 ${message.execution.requested_amount} 元` : ''}`);
+        lines.push('');
+      }
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${conversation.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || '对话'}.md`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setToast('对话已导出为 Markdown 文件。');
+  }
+  function openTicketLink(ticketId: string) {
+    setSidebarOpen(false);
+    setPaletteOpen(false);
+    const target = user.role === 'customer' ? 'tickets' : 'support';
+    navigate(target);
+    setFocusedTicket(ticketId); setTicketViewVersion(value => value + 1);
+    try { history.replaceState(null, '', `#/${target}/${encodeURIComponent(ticketId)}`); } catch { /* history optional */ }
+  }
+  const paletteActions = (() => {
+    const query = paletteQuery.trim().toLowerCase();
+    const match = (text: string) => !query || text.toLowerCase().includes(query);
+    const navigation: { id: string; label: string; note: string; run: () => void }[] = [
+      { id: 'nav-chat', label: '客服对话', note: '进入聊天工作区', run: () => navigate('chat') },
+      { id: 'nav-orders', label: '订单总览', note: '查看本人订单与退款资格', run: () => navigate('orders') },
+      { id: 'nav-tickets', label: user.role === 'customer' ? '我的工单' : '客服工作台', note: '工单、待办与审批', run: () => { setFocusedTicket(''); navigate(user.role === 'customer' ? 'tickets' : 'support'); } },
+      ...(user.role === 'customer' ? [{ id: 'nav-handoff', label: '售后自助处理', note: '查找说明书或转人工', run: () => setSelfService({ kind: 'other' }) }] : []),
+      ...(user.role === 'admin' ? [
+        { id: 'nav-overview', label: '运营总览', note: '管理控制台', run: () => navigate('overview') },
+        { id: 'nav-knowledge', label: '知识管理', note: '文档、索引与主题页', run: () => navigate('knowledge') },
+        { id: 'nav-performance', label: '运行观测', note: '模型与工具运行指标', run: () => navigate('performance') },
+      ] : []),
+    ].filter(item => match(`${item.label} ${item.note}`));
+    const conversations = workspace.conversations.filter(item => item.messages.length && match(item.title)).slice(0, 5)
+      .map(item => ({ id: `conv-${item.id}`, label: item.title, note: '历史会话', run: () => { setWorkspace(current => ({ ...current, activeId: item.id })); navigate('chat'); } }));
+    const orders = paletteData.orders.filter(item => match(`${item.order_id} ${item.product_name}`)).slice(0, 5)
+      .map(item => ({ id: `order-${item.order_id}`, label: `${item.order_id} · ${item.product_name}`, note: `订单 · ${statusLabel(item.status)}`, run: () => navigate('orders') }));
+    const tickets = paletteData.tickets.filter(item => match(`${item.ticket_id} ${item.summary}`)).slice(0, 5)
+      .map(item => ({ id: `ticket-${item.ticket_id}`, label: `${item.ticket_id} · ${item.summary}`, note: `工单 · ${statusLabel(item.status)}`, run: () => openTicketLink(item.ticket_id) }));
+    return [
+      ...navigation.map(item => ({ ...item, group: '功能入口' })),
+      ...conversations.map(item => ({ ...item, group: '历史会话' })),
+      ...orders.map(item => ({ ...item, group: '我的订单' })),
+      ...tickets.map(item => ({ ...item, group: '工单' })),
+    ];
+  })();
+  function runPaletteAction(action?: { run: () => void }) {
+    if (!action) return;
+    setPaletteOpen(false);
+    action.run();
   }
 
   function createConversation() {
@@ -733,15 +939,16 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       <nav className="desk-nav" aria-label="工作区导航">
         <button aria-current={view === 'chat' ? 'page' : undefined} onClick={() => { navigate('chat');setSidebarOpen(false); }}><MessageSquare size={16} aria-hidden="true" />客服对话</button>
         <button aria-current={view === 'orders' ? 'page' : undefined} onClick={() => { navigate('orders');setSidebarOpen(false); }}><ShoppingBag size={16} aria-hidden="true" />订单总览</button>
-        <button aria-current={view === 'tickets' ? 'page' : undefined} onClick={() => { navigate('tickets');setSidebarOpen(false); }}><ClipboardCheck size={16} aria-hidden="true" />我的工单</button>
+        <button aria-current={view === 'tickets' ? 'page' : undefined} aria-label="我的工单" title={pendingActionCount ? `${pendingActionCount} 项待办` : undefined} onClick={() => { setFocusedTicket(''); navigate('tickets');setSidebarOpen(false); }}><ClipboardCheck size={16} aria-hidden="true" />我的工单{pendingActionCount > 0 && <span className="nav-badge" aria-hidden="true">{pendingActionCount}</span>}</button>
         {user.role === 'customer' && <button onClick={() => { setSidebarOpen(false); setSelfService({}); }}><BookOpen size={16} aria-hidden="true" />售后自助处理</button>}
-        {user.role !== 'customer' && <button aria-current={view === 'support' ? 'page' : undefined} onClick={() => { navigate('support');setSidebarOpen(false); }}><Headphones size={16} aria-hidden="true" />客服工作台</button>}
+        {user.role !== 'customer' && <button aria-current={view === 'support' ? 'page' : undefined} onClick={() => { setFocusedTicket(''); navigate('support');setSidebarOpen(false); }}><Headphones size={16} aria-hidden="true" />客服工作台</button>}
         {user.role === 'admin' && <span className="nav-group-label">管理控制台</span>}
         {user.role === 'admin' && <button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => { navigate('overview');setSidebarOpen(false); }}><LayoutDashboard size={16} aria-hidden="true" />运营总览</button>}
         {user.role === 'admin' && <button aria-current={view === 'knowledge' ? 'page' : undefined} onClick={() => { navigate('knowledge');setSidebarOpen(false); }}><BookOpen size={16} aria-hidden="true" />知识管理</button>}
         {user.role === 'admin' && <button aria-current={view === 'performance' ? 'page' : undefined} onClick={() => { navigate('performance');setSidebarOpen(false); }}><GitBranch size={16} aria-hidden="true" />运行观测</button>}
       </nav>
       <button className="new-conversation" onClick={createConversation}><Plus size={19} aria-hidden="true" />新建对话</button>
+      <button className="command-trigger" type="button" onClick={() => setPaletteOpen(true)} aria-label="打开全局搜索"><Search size={15} aria-hidden="true" /><span>全局搜索</span><kbd>Ctrl K</kbd></button>
       <label className="search-box"><Search size={16} aria-hidden="true" /><input aria-label="搜索对话" placeholder="搜索对话" value={search} onChange={e => setSearch(e.target.value)} /></label>
       <div className="history-heading">最近对话<span>{workspace.conversations.filter(c => c.messages.length).length}</span></div>
       <nav className="conversation-list" aria-label="最近对话">
@@ -750,6 +957,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
           return <div key={c.id} className={`conversation-item ${c.id === active.id ? 'is-active' : ''}`}>
             <button className="conversation-select" aria-current={c.id === active.id ? 'page' : undefined} title={c.title} onClick={() => { setWorkspace(w => ({ ...w, activeId: c.id })); navigate('chat');setSidebarOpen(false); }}><MessageSquare size={16} aria-hidden="true" /><span>{c.title}</span>{conversationPending && <span className="pending-indicator" aria-label="正在回复" />}</button>
             <div className="conversation-actions">
+              <button className="icon-button export-conversation" aria-label={`导出对话：${c.title}`} title="导出对话" onClick={() => exportConversation(c)}><Download size={14} aria-hidden="true" /></button>
               <button className="icon-button edit-conversation" disabled={conversationPending} aria-label={`编辑对话标题：${c.title}`} title="编辑标题" onClick={() => openRename(c)}><Pencil size={14} aria-hidden="true" /></button>
               <button className="icon-button delete-conversation" disabled={conversationPending} aria-label={`删除对话：${c.title}`} title="删除对话" onClick={() => { setDeleteError(''); setDeleteId(c.id); }}><Trash2 size={14} aria-hidden="true" /></button>
             </div>
@@ -758,11 +966,13 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
         {!conversations.length && <p className="no-results">没有找到相关对话</p>}
       </nav>
       <div className="history-controls"><button onClick={() => { checkedSessions.current.clear(); void syncSessions(); void refreshHistory(); }}>刷新历史</button>{serverOffset !== null && <button onClick={() => void syncSessions(serverOffset)}>更多会话</button>}</div>
-      <div className="sidebar-footer"><div className="workspace-label"><span className="workspace-avatar" aria-hidden="true"><UserRound size={17} /></span><div><strong>{user.display_name}</strong><span>{{ customer: '用户', support: '客服', admin: '管理员' }[user.role]} · 当前账号的会话</span></div></div><div className="footer-actions"><button className="account-logout" onClick={() => { void logoutAccount().catch(error => setToast(error.message)); }} title="退出登录" aria-label="退出登录"><LogOut size={16} aria-hidden="true" /></button></div>{!pilot && user.role === 'admin' && <a href="/docs" target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />接口文档<ArrowRight size={14} aria-hidden="true" /></a>}</div>
+      <div className="sidebar-footer"><div className="workspace-label"><span className="workspace-avatar" aria-hidden="true"><UserRound size={17} /></span><div><strong>{user.display_name}</strong><span>{{ customer: '用户', support: '客服', admin: '管理员' }[user.role]} · 当前账号的会话</span></div></div><div className="footer-actions"><button className="account-logout" onClick={() => { void logoutAccount().catch(error => setToast(error.message)); }} title="退出登录" aria-label="退出登录"><LogOut size={16} aria-hidden="true" /></button></div>{apiDocsEnabled && user.role === 'admin' && <a href="/docs" target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />接口文档<ArrowRight size={14} aria-hidden="true" /></a>}</div>
     </aside>
 
     {view === 'chat' && <main className="main-panel" inert={sidebarOpen && isMobile ? true : undefined}>
-      <header className="topbar"><div className="page-location"><button className="icon-button mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button><span className="location-parent">工作区</span><ChevronRight size={14} className="location-parent" aria-hidden="true" /><strong>客服对话</strong></div><div className="topbar-actions">{canInspectWorkflow && !workflowDocked && <button className="workflow-toggle" onClick={() => showWorkflow()} aria-haspopup="dialog"><GitBranch size={15} />协作过程{isPending && <span className="pending-indicator" />}</button>}<button className={`connection-status connection-${connection}`} onClick={() => void checkConnection()} title="点击重新检查服务连接"><span aria-hidden="true" />{connectionText}</button></div></header>
+      <header className="topbar"><div className="page-location"><button className="icon-button mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button><span className="location-parent">工作区</span><ChevronRight size={14} className="location-parent" aria-hidden="true" /><strong>客服对话</strong></div><div className="topbar-actions"><button className="search-trigger" type="button" onClick={() => setPaletteOpen(true)} aria-label="全局搜索"><Search size={14} aria-hidden="true" /><span>搜索</span><kbd>Ctrl K</kbd></button>{canInspectWorkflow && (workflowDocked
+        ? <button className="workflow-toggle" onClick={() => setWorkflowDocked(false)} aria-pressed="true"><GitBranch size={15} />收起协作{isPending && <span className="pending-indicator" />}</button>
+        : <button className="workflow-toggle" onClick={() => showWorkflow()} aria-haspopup="dialog"><GitBranch size={15} />协作过程{isPending && <span className="pending-indicator" />}</button>)}<button className={`connection-status connection-${connection}`} onClick={() => void checkConnection()} title="点击重新检查服务连接"><span aria-hidden="true" />{connectionText}</button></div></header>
       {storageWarning && <div className="notice" role="alert">浏览器草稿无法保存；已提交的消息可从服务器历史恢复。</div>}
       {connection === 'offline' && <div className="notice notice-error" role="status">客服服务未连接。请检查网络后<button onClick={() => void checkConnection()}>重新连接</button>。</div>}
       {connection === 'unavailable' && <div className="notice notice-error" role="status">客服暂时无法处理新消息。请稍后<button onClick={() => void checkConnection()}>重新检查</button>。</div>}
@@ -813,7 +1023,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
                   open={!!citationOpen[key]}
                   onOpenChange={value => setCitationOpen(current => ({ ...current, [key]: value }))} />;
               })}
-              {message.role === 'assistant' && message.status !== 'pending' && message.status !== 'error' && <div className="message-actions"><button className="copy-button" onClick={() => void copyMessage(message)} aria-label={copiedId === message.id ? '已复制回复' : '复制回复'}>{copiedId === message.id ? <Check size={14} /> : <Copy size={14} />}<span>{copiedId === message.id ? '已复制' : '复制'}</span></button><span className={`review-status ${message.reviewed && !safetyHeld ? '' : 'review-held'}`}><ShieldCheck size={13} aria-hidden="true" />{message.reviewed ? (safetyHeld ? '回复已通过安全检查' : '已通过自动检查') : '需要进一步核实'}</span></div>}
+              {message.role === 'assistant' && message.status !== 'pending' && message.status !== 'error' && <div className="message-actions"><button className="copy-button" onClick={() => void copyMessage(message)} aria-label={copiedId === message.id ? '已复制回复' : '复制回复'}>{copiedId === message.id ? <Check size={14} /> : <Copy size={14} />}<span>{copiedId === message.id ? '已复制' : '复制'}</span></button><span className={`review-status ${message.reviewed && !safetyHeld ? '' : 'review-held'}`}><ShieldCheck size={13} aria-hidden="true" />{message.reviewed ? (safetyHeld ? '回复已通过安全检查' : '已通过自动检查') : '需要进一步核实'}</span>{message.role === 'assistant' && message.runId && <FeedbackControls key={message.runId} runId={message.runId} />}</div>}
               {user.role === 'customer' && message.role === 'assistant' && message.status === 'done' && message.trace?.steps?.length ? <CustomerProcess trace={message.trace} /> : null}
               {user.role === 'customer' && needsClarification && !isPending && <div className="clarify-actions" role="group" aria-label="下一步建议">
                 <span>可以继续：</span>
@@ -840,28 +1050,40 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       </div>{canInspectWorkflow && workflowDocked && <aside className="workflow-docked"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} /></aside>}</div>
     </main>}
     {view !== 'chat' && <button className="product-mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button>}
-    {view === 'orders' && <OrdersOverview blocked={sidebarOpen && isMobile}
+    {view === 'orders' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><OrdersOverview blocked={sidebarOpen && isMobile}
       onAskOrder={askAboutOrder}
       onOpenTickets={() => navigate('tickets')}
-      onSelfService={user.role === 'customer' ? order => { setSidebarOpen(false); setSelfService({ order_id: order.order_id }); } : undefined} />}
-    {view === 'tickets' && <TicketsDesk mobile={isMobile} key={'tickets:' + focusedTicket + ':' + ticketViewVersion} initialTicket={focusedTicket} blocked={sidebarOpen && isMobile}
+      onSelfService={user.role === 'customer' ? order => { setSidebarOpen(false); setSelfService({ order_id: order.order_id }); } : undefined} /></Suspense>}
+    {view === 'tickets' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><TicketsDesk mobile={isMobile} key={'tickets:' + focusedTicket + ':' + ticketViewVersion} initialTicket={focusedTicket} blocked={sidebarOpen && isMobile}
       onDraft={startDraft} onContinue={continueAction}
       onSelfService={user.role === 'customer' ? ticket => {
         const issue = (ticket.summary + '。' + ticket.details).slice(0, 500);
         const options = ticket.type === 'general' ? serviceIssueFromChat('找' + issue) : undefined;
         setSelfService({ ...options, kind: options?.kind || (ticket.type === 'complaint' && /破损|损坏/.test(issue) ? 'damage' : 'other'), issue, ticket, autoLookup: false });
-      } : undefined} />}
+      } : undefined} /></Suspense>}
     {selfService && <SelfServiceDialog userId={user.id} initial={selfService} onClose={() => setSelfService(undefined)}
       onTicket={ticket => {
         if (selfService.issue === active.draft.trim() && !selfService.ticket) updateConversation(active.id, c => ({ ...c, draft: '' }));
         setFocusedTicket(ticket); setTicketViewVersion(v => v + 1); navigate('tickets'); setSelfService(undefined);
       }} />}
-    {view === 'support' && user.role !== 'customer' && <TicketsDesk mobile={isMobile} key="support" support blocked={sidebarOpen && isMobile} onDraft={startDraft} onContinue={continueAction} />}
-    {view === 'knowledge' && user.role === 'admin' && <KnowledgeDesk user={user} blocked={sidebarOpen && isMobile} />}
-    {view === 'performance' && user.role === 'admin' && <PerformanceDesk blocked={sidebarOpen && isMobile} />}
-    {view === 'overview' && user.role === 'admin' && <AdminOverview onNavigate={navigate} blocked={sidebarOpen && isMobile} />}
+    {view === 'support' && user.role !== 'customer' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><TicketsDesk mobile={isMobile} key={'support:' + focusedTicket + ':' + ticketViewVersion} support initialTicket={focusedTicket} blocked={sidebarOpen && isMobile} onDraft={startDraft} onContinue={continueAction} /></Suspense>}
+    {view === 'knowledge' && user.role === 'admin' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><KnowledgeDesk user={user} blocked={sidebarOpen && isMobile} /></Suspense>}
+    {view === 'performance' && user.role === 'admin' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><PerformanceDesk blocked={sidebarOpen && isMobile} /></Suspense>}
+    {view === 'overview' && user.role === 'admin' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><AdminOverview onNavigate={navigate} blocked={sidebarOpen && isMobile} /></Suspense>}
     {canInspectWorkflow && view === 'chat' && !workflowDocked && <dialog ref={workflowDialogRef} className="workflow-dialog" onCancel={e => { e.preventDefault(); setWorkflowOpen(false); }} aria-label="协作过程"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} onClose={() => setWorkflowOpen(false)} /></dialog>}
     {toast && <div className="toast" role="status">{toast}</div>}
+    <dialog ref={paletteRef} className="command-dialog" onCancel={event => { event.preventDefault(); setPaletteOpen(false); }} aria-label="全局搜索">
+      <div className="command-panel">
+        <div className="command-search"><Search size={16} aria-hidden="true" /><input ref={paletteInputRef} aria-label="搜索订单、工单或功能" placeholder="搜索订单号、工单号、功能或会话…" value={paletteQuery} onChange={event => setPaletteQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); runPaletteAction(paletteActions[0]); } }} /></div>
+        <div className="command-results" role="listbox" aria-label="搜索结果">
+          {paletteActions.map(action => <button key={action.id} type="button" role="option" className="command-result" onClick={() => runPaletteAction(action)}>
+            <span><strong>{action.label}</strong><small>{action.note}</small></span><em>{action.group}</em>
+          </button>)}
+          {!paletteActions.length && <p className="command-empty">没有找到匹配的订单、工单、会话或功能。</p>}
+        </div>
+        <div className="command-foot"><span>Enter 打开首个结果</span><span>Esc 关闭</span></div>
+      </div>
+    </dialog>
     <dialog ref={dialogRef} className="delete-dialog" onCancel={e => { e.preventDefault(); closeDelete(); }} aria-labelledby="delete-title"><div className="dialog-icon"><Trash2 size={22} aria-hidden="true" /></div><h2 id="delete-title">删除这段对话？</h2><p>会话将从列表移除并归档，服务端历史仍按审计要求保留。</p>{deleteError && <p className="delete-error" role="alert">{deleteError}</p>}<div className="dialog-actions"><button autoFocus disabled={deleteBusy} onClick={closeDelete}>保留对话</button><button className="danger-button" disabled={deleteBusy} onClick={() => void deleteConversation()}>{deleteBusy ? '正在删除…' : '删除对话'}</button></div></dialog>
     <dialog ref={renameDialogRef} className="delete-dialog rename-dialog" onCancel={e => { e.preventDefault(); closeRename(); }} aria-labelledby="rename-title"><div className="dialog-icon"><Pencil size={20} aria-hidden="true" /></div><h2 id="rename-title">编辑对话标题</h2><form onSubmit={renameConversation}><label className="rename-label" htmlFor="rename-title-input">对话标题</label><input id="rename-title-input" className="rename-input" value={renameTitle} onChange={e => setRenameTitle(e.target.value)} maxLength={60} required autoFocus disabled={renameBusy} placeholder="输入新的对话标题" />{renameError && <p className="delete-error" role="alert">{renameError}</p>}<div className="dialog-actions"><button type="button" disabled={renameBusy} onClick={closeRename}>取消</button><button type="submit" className="rename-save" disabled={renameBusy || !renameTitle.trim()}>{renameBusy ? '正在保存…' : '保存标题'}</button></div></form></dialog>
   </div>;

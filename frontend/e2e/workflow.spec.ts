@@ -45,6 +45,9 @@ test('shows real incremental progress, the selected branch, model and persisted 
     const panel = page.getByRole('region', { name: 'Agent 协作过程' });
     await expect(panel.getByRole('heading', { name: 'Agent 协作', exact: true })).toBeVisible();
     await expect(panel.locator('.agent-node')).toHaveCount(4);
+    await expect(panel.getByRole('button', { name: '业务视图' })).toHaveAttribute('aria-pressed', 'true');
+    await panel.getByRole('button', { name: '技术视图' }).click();
+    await expect(panel.getByRole('button', { name: '技术视图' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
     await page.getByRole('textbox', { name: '输入消息' }).fill('退款政策是什么？');
     await page.getByRole('button', { name: '发送消息' }).click();

@@ -118,7 +118,7 @@ test('history synchronization preserves an expanded citation and repeated node e
   await page.route('**/api/knowledge/documents/doc-21/chunks/chunk-21', route => route.fulfill({ json: { content: '可核对的政策正文', version: 'v21', currently_effective: true } }));
   await page.goto('/');await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();await page.getByRole('textbox', { name: '输入消息' }).fill('咨询政策');await page.getByRole('button', { name: '发送消息' }).click();await page.getByRole('button', { name: '[1] 核对引用正文' }).click();await expect(page.locator('.citation-preview strong')).toBeVisible();
   await expect.poll(() => historyCalls).toBe(1);await expect(page.locator('article.message[data-message-id="server-answer"]')).toHaveCount(0);await page.waitForResponse('**/api/history/stable-session*');await expect(page.getByRole('button', { name: '[1] 收起引用正文' })).toHaveAttribute('aria-expanded', 'true');
-  await page.locator('.workflow-detail summary').click();await expect(page.locator('.workflow-detail details')).toHaveCount(0);await expect(page.locator('details.workflow-detail li')).toHaveCount(3);
+  await page.getByRole('button', { name: '技术视图' }).click();await page.locator('.workflow-detail summary').click();await expect(page.locator('.workflow-detail details')).toHaveCount(0);await expect(page.locator('details.workflow-detail li')).toHaveCount(3);
 });
 
 test('ticket and knowledge workbenches fit desktop tablet and mobile with usable navigation', async ({ page }) => {

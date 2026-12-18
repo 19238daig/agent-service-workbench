@@ -82,6 +82,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
     perf.refresh(); tickets.refresh(); approvals.refresh(); documents.refresh();
     indexes.refresh(); jobs.refresh(); sessions.refresh(); audit.refresh(); profile.refresh();
   };
+  const firstError = [perf, tickets, approvals, documents, indexes, jobs, sessions, audit].map(source => source.error).find(Boolean);
 
   const activity = useMemo(() => {
     const days = Array.from({ length: 7 }, (_, index) => {
@@ -165,6 +166,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
 
     <div className="desk-page overview-page">
       <div className="desk-page-heading"><h1>运营总览</h1></div>
+      {firstError && <p className="desk-error" role="alert">部分数据读取失败：{firstError}<button type="button" className="panel-link" onClick={refreshAll}>重试</button></p>}
       <nav className="console-tabs" aria-label="管理控制台导航">
         <button type="button" aria-current="page"><LayoutDashboard size={15} aria-hidden="true" />运营总览</button>
         <button type="button" onClick={() => onNavigate('support')}><ClipboardCheck size={15} aria-hidden="true" />工单与审批</button>

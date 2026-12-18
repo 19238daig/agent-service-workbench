@@ -244,6 +244,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
     setOffset(nextOffset);
     setSelected('');
     setDetailOpen(false);
+    syncUrl();
   }
 
   function changeFilter(status: string) {
@@ -252,9 +253,16 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
     changePage(0);
   }
 
+  function syncUrl(ticketId?: string) {
+    try {
+      const base = support ? 'support' : 'tickets';
+      history.replaceState(null, '', '#/' + base + (ticketId ? '/' + encodeURIComponent(ticketId) : ''));
+    } catch { /* navigation history optional */ }
+  }
   function backToList() {
     restoreListFocus.current = true;
     setDetailOpen(false);
+    syncUrl();
   }
 
   return <main className="main-panel desk-main tickets-main" id="product-main" inert={blocked || undefined}>
@@ -318,7 +326,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
               const current = selected === ticket.ticket_id;
               return <button key={ticket.ticket_id} type="button" ref={current ? selectedRow : undefined}
                 aria-current={current || undefined} className={current ? 'selected' : ''}
-                onClick={() => { setSelected(ticket.ticket_id); setDetailOpen(true); }}>
+                onClick={() => { setSelected(ticket.ticket_id); setDetailOpen(true); syncUrl(ticket.ticket_id); }}>
                 <div className="desk-line"><code>{ticket.ticket_id}</code><TicketStatus status={ticket.status} statusLabel={statusLabel} /></div>
                 <strong>{ticket.summary}</strong>
                 <small>{label(ticket.type)} · <time dateTime={ticket.updated_at}>{date(ticket.updated_at)}</time></small>

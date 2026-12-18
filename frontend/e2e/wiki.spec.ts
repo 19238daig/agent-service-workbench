@@ -151,6 +151,7 @@ test('active topic can be withdrawn with reason and recompiled through a wiki_co
     return route.fulfill({ status: 202, json: { id: 'job-wiki-1', kind: 'wiki_compile', status: 'queued' } });
   });
   const panel = await openRevision(page);
+  page.on('dialog', dialog => void dialog.accept());
   await panel.getByLabel('撤回原因').fill('政策复核撤回');
   await panel.getByRole('button', { name: '确认撤回主题页' }).click();
   await expect(panel).toContainText('主题页已撤回');

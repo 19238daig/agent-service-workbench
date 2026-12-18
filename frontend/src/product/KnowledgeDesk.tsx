@@ -39,6 +39,7 @@ function DocumentPanel({ id, onChanged }: { id: string; onChanged: () => void })
   const [checked, setChecked] = useState(false);const [notice, setNotice] = useState('');const doc = source.data;
   async function change(kind: 'publish' | 'withdraw') {
     if (!doc) return;
+    if (kind === 'withdraw' && !window.confirm(`确认撤回文档「${doc.title}」？撤回后检索会排除此版本。`)) return;
     await command.run(async () => {
       const result = await post<{ document?: { status?: string } }>(`/api/admin/knowledge/documents/${encodeURIComponent(id)}/${kind}`, { content_hash: doc.content_hash, version: doc.version });
       const expected = kind === 'publish' ? 'published' : 'withdrawn';
@@ -104,7 +105,10 @@ function JobEvents({ id }: { id: string }) {
 }
 function JobsPanel({ onDocument }: { onDocument: (id: string) => void }) {
   const source = useResource<{ jobs: Job[] }>('/api/admin/jobs', 3000);const command = useCommand();const [selected, setSelected] = useState('');
-  async function mutate(job: Job, action: 'cancel' | 'retry') { await command.run(async () => { await post(`/api/admin/jobs/${encodeURIComponent(job.id)}/${action}`, action === 'retry' ? { payload_hash: job.payload_hash } : {}); });source.refresh(); }
+  async function mutate(job: Job, action: 'cancel' | 'retry') {
+    if (!window.confirm(action === 'cancel' ? '确认停止该后台任务？已保存的结果会保留。' : '确认重试原后台任务？')) return;
+    await command.run(async () => { await post(`/api/admin/jobs/${encodeURIComponent(job.id)}/${action}`, action === 'retry' ? { payload_hash: job.payload_hash } : {}); });source.refresh();
+  }
   return <section className="desk-card"><header className="desk-card-heading"><h2>后台任务</h2><button className="desk-icon" onClick={source.refresh} aria-label="刷新后台任务"><RefreshCw size={16} /></button></header>
     <p className="desk-hint">文档解析、索引构建和评测的状态由服务器保存。停止任务不会撤回已保存的结果。</p>{source.error && <p className="desk-error" role="alert">{source.error}</p>}{!source.data?.jobs.length && !source.loading && <p className="desk-empty">尚未提交后台任务。</p>}
     <div className="job-list">{source.data?.jobs.map(job => <article key={job.id} className="job-row"><div className="desk-line"><strong>{label(job.kind)}</strong><span className="desk-status">{label(job.status)}</span></div><small>{date(job.created_at)} · 执行 {job.attempt}/{job.max_attempts} 次</small>
@@ -180,6 +184,7 @@ function WikiRevisionPanel({ revisionId, onChanged, onSelect, onQueued }: { revi
   }
   async function withdraw() {
     if (!detail || !detail.active_revision_id || !withdrawReason.trim()) return;
+    if (!window.confirm('确认撤回当前活动主题页？撤回后线上会立即停止使用该版本。')) return;
     const expected = detail.active_revision_id;const reasonText = withdrawReason.trim();
     const serial = JSON.stringify([detail.topic.id, revisionId, expected, reasonText]);
     if (withdrawRef.current?.serial !== serial) withdrawRef.current = { serial, key: uid() };
@@ -300,10 +305,34 @@ function WikiPanel({ onQueued }: { onQueued: (job: Job) => void }) {
 export default function KnowledgeDesk({ user, blocked }: { user: User; blocked?: boolean }) {
   const [tab, setTab] = useState('documents');const [filter, setFilter] = useState('');const [offset, setOffset] = useState(0);const [selected, setSelected] = useState('');const [notice, setNotice] = useState('');
   const source = useResource<{ documents: Document[]; total: number; has_more: boolean }>(`/api/admin/knowledge/documents?limit=20&offset=${offset}${filter ? '&status=' + filter : ''}`);
+  const guideDocs = useResource<{ documents: Document[]; total: number }>('/api/admin/knowledge/documents?limit=100&offset=0');
+  const guideJobs = useResource<{ jobs: Job[] }>('/api/admin/jobs');
+  const guideIndexes = useResource<{ active_index_id: string | null; indexes: IndexVersion[] }>('/api/admin/knowledge/indexes');
+  const guideDocumentCount = guideDocs.data?.total ?? guideDocs.data?.documents.length ?? 0;
+  const guidePublished = guideDocs.data?.documents.filter(doc => doc.status === 'published').length ?? 0;
+  const guideDrafts = guideDocs.data?.documents.filter(doc => doc.status === 'draft').length ?? 0;
+  const guideIndexesCount = guideIndexes.data?.indexes.length ?? 0;
+  const guideActive = guideIndexes.data?.indexes.find(index => index.active);
+  const guideRunningJobs = guideJobs.data?.jobs.filter(job => ['queued', 'running', 'retry_wait'].includes(job.status)).length ?? 0;
+  const guideSteps = [
+    { id: 'upload', title: '上传 / 导入资料', done: guideDocumentCount > 0, meta: guideDocumentCount > 0 ? `现有 ${guideDocumentCount} 份文档` : '还没有知识文档', tab: 'upload' },
+    { id: 'publish', title: '核对并发布资料', done: guidePublished > 0, meta: `已发布 ${guidePublished} 份${guideDrafts ? ` · 待核对 ${guideDrafts} 份` : ''}`, tab: 'documents' },
+    { id: 'index', title: '构建向量索引', done: guideIndexesCount > 0, meta: guideIndexesCount > 0 ? `${guideIndexesCount} 个索引版本${guideRunningJobs ? ` · ${guideRunningJobs} 个任务进行中` : ''}` : '上传发布后在「索引与记录」构建', tab: 'indexes' },
+    { id: 'activate', title: '校验并启用索引', done: !!guideActive, meta: guideActive ? `当前启用 ${guideActive.documents ?? '—'} 份文档` : '启用新资料后即可被问答检索', tab: 'indexes' },
+  ];
   function queued(job: Job) { setNotice(`已登记${label(job.kind)}任务，可在后台任务中查看进度。`);setTab('jobs'); }
   function showDocument(id: string) { setSelected(id);setFilter('');setTab('documents');source.refresh(); }
   return <main className="main-panel desk-main" id="product-main" inert={blocked || undefined}><header className="topbar"><div className="page-location"><BookOpen size={15} aria-hidden="true" /><span>管理控制台</span><ChevronRight size={14} aria-hidden="true" /><strong>知识与后台任务</strong></div><BookOpen size={19} aria-hidden="true" /></header><div className="desk-page">
     <div className="desk-page-heading"><div><p className="desk-eyebrow">知识管理</p><h1>从原文件到可追溯知识</h1><p>上传原件、核对草稿、发布资料，再校验并启用索引。</p></div></div>
+    <section className="knowledge-guide" aria-label="知识入库向导">
+      <div className="knowledge-guide-head"><strong>入库向导</strong><span>按顺序完成 4 步，新资料即可进入智能问答</span></div>
+      <ol>{guideSteps.map((step, index) => <li key={step.id}>
+        <button type="button" className={`knowledge-guide-step ${step.done ? 'done' : ''}`} onClick={() => setTab(step.tab)} aria-label={`${step.title}：${step.meta}`}>
+          <span className="guide-step-no" aria-hidden="true">{step.done ? '✓' : index + 1}</span>
+          <span><strong>{step.title}</strong><small>{step.meta}</small></span>
+        </button>
+      </li>)}</ol>
+    </section>
     <div className="desk-tabs" role="tablist" aria-label="知识管理页面">{[['documents', '知识文档'], ['wiki', '主题页'], ['upload', '上传文件'], ['jobs', '后台任务'], ['indexes', '索引与记录']].map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>)}</div>
     {notice && <p className="desk-success" role="status">{notice}</p>}
     {tab === 'wiki' ? <WikiPanel onQueued={queued} /> : tab === 'upload' ? <UploadDocument user={user} onQueued={queued} /> : tab === 'jobs' ? <JobsPanel onDocument={showDocument} /> : tab === 'indexes' ? <IndexPanel onQueued={queued} />

@@ -48,6 +48,9 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
+PUBLIC_API_DOCS = os.getenv('PUBLIC_API_DOCS', 'true').strip().lower() == 'true'
+APP_MODE_VALUE = os.getenv('APP_MODE', 'local_demo')
+
 from smart_cs.agents.supervisor import create_supervisor_graph
 from smart_cs.models import model_credentials_configured
 from smart_cs.workflow import workflow_profile
@@ -176,7 +179,9 @@ app = FastAPI(
     description="基于LangGraph的Supervisor编排多Agent智能客服系统",
     version="1.0.0",
     lifespan=lifespan,
-    openapi_url=None if os.getenv('APP_MODE') == 'pilot' else '/openapi.json',
+    openapi_url=None if APP_MODE_VALUE == 'pilot' or not PUBLIC_API_DOCS else '/openapi.json',
+    docs_url='/docs' if PUBLIC_API_DOCS and APP_MODE_VALUE != 'pilot' else None,
+    redoc_url='/redoc' if PUBLIC_API_DOCS and APP_MODE_VALUE != 'pilot' else None,
     responses={status:{'model':ErrorResponse} for status in [400,401,403,404,409,422,429,500,502,503,504]},
 )
 
@@ -202,7 +207,9 @@ app.include_router(knowledge_admin_router)
 app.include_router(wiki_router)
 app.include_router(self_service_router)
 from smart_cs.api.memory import router as memory_router
+from smart_cs.api.feedback import router as feedback_router
 app.include_router(memory_router)
+app.include_router(feedback_router)
 
 
 def require_graph():
@@ -665,6 +672,7 @@ async def health_check():
         "version": "1.0.0",
         "chat_ready": chat_ready,
         "pilot": os.getenv('APP_MODE') == 'pilot',
+        "api_docs": PUBLIC_API_DOCS and APP_MODE_VALUE != 'pilot',
         "scope": "api_configuration_only",
         "upstream_model_health": "not_probed",
     }

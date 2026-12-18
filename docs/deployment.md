@@ -177,6 +177,7 @@ Jaeger 页面为 <http://127.0.0.1:16686>。默认不启动追踪收集器。
 | `COMPLIANCE_MODEL_NAME` | 合规审查/风险咨询模型 |
 | `MODEL_REASONING_EFFORT` | 可选，兼容网关可设 `none` 关闭思考 token；角色前缀亦可覆盖 |
 | `DEMO_DATA_ON_REGISTER` | 本地演示模式下为新注册客户自动生成合成订单/工单，默认开启；设为 false 关闭 |
+| `PUBLIC_API_DOCS` | 是否开放公网 `/docs` 与 `/openapi.json`，默认 true；交付 Compose 默认 false |
 | `MODEL_USE_SYSTEM_PROXY` | 为 true 时使用系统代理，默认 false |
 | `REDIS_URL` | 短期记忆 Redis，无法连接时使用内存 |
 | `FAISS_INDEX_PATH` | 相对项目根目录的索引路径或绝对路径 |

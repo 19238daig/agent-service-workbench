@@ -89,3 +89,63 @@ test('clarification replies and composer offer quick next steps and human handof
   await followups.getByRole('button', { name: '提供订单号' }).click();
   await expect(page.getByRole('textbox', { name: '输入消息' })).toHaveValue('我的订单号是：');
 });
+
+test('feedback submission, Markdown export and ticket deep links work', async ({ page }) => {
+  await customerSession(page);
+  const ticket = { ticket_id: 'TK-UX-1', summary: '深度链接工单', details: '详情内容', type: 'general', priority: 'medium',
+    status: 'processing', version: 2, can_assign: true, allowed_transitions: [], source: 'manual_api', updated_at: '2026-12-17T08:00:00Z' };
+  await page.route('**/api/tickets/TK-UX-1', route => route.fulfill({ json: { ticket } }));
+  await page.route('**/api/tickets/TK-UX-1/events?*', route => route.fulfill({ json: { events: [{ id: 'ev-1', ticket_id: 'TK-UX-1', actor_id: 'ux-user', event_type: 'created', to_status: 'created', created_at: ticket.updated_at, note: '已登记' }], has_more: false } }));
+  await page.route('**/api/tickets?*', route => route.fulfill({ json: { tickets: [ticket], total: 1, has_more: false } }));
+  await page.route('**/api/semantic/catalog', route => route.fulfill({ json: { enabled: false, operations: [], ticket_statuses: [] } }));
+  await page.route('**/api/support/staff', route => route.fulfill({ json: { staff: [] } }));
+  let feedbackBody: Record<string, unknown> | undefined;
+  await page.route('**/api/feedback', route => {
+    feedbackBody = route.request().postDataJSON();
+    return route.fulfill({ status: 201, json: { feedback: { id: 'fb-1', rating: feedbackBody.rating } } });
+  });
+  await mockAnswer(page, () => ({
+    response: '可以在签收后七日内申请退款。[1]', session_id: 'ux-feedback', intent: 'knowledge_rag', compliance_passed: true,
+    citations: [{ number: 1, document_id: 'doc-ux', chunk_id: 'chunk-ux', source: 'policy.html', version: 'v1', url: '/api/knowledge/documents/doc-ux/file' }],
+  }));
+  await page.goto('/#/tickets/TK-UX-1');
+  await expect(page.getByRole('region', { name: '工单详情' })).toContainText('TK-UX-1');
+  await expect(page.getByRole('region', { name: '工单详情' })).toContainText('深度链接工单');
+  await page.goto('/');
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: '输入消息' }).fill('退款政策是什么？');
+  await page.getByRole('button', { name: '发送消息' }).click();
+  await expect(page.getByRole('link', { name: '[1]', exact: true })).toBeVisible();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: /导出对话：/ }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.md$/);
+  await page.getByRole('button', { name: '回答没帮助' }).click();
+  const feedback = page.getByRole('group', { name: '反馈原因' });
+  await feedback.getByLabel('理解错问题').check();
+  await feedback.getByLabel('补充反馈说明').fill('希望更简洁');
+  await feedback.getByRole('button', { name: '提交反馈' }).click();
+  await expect(page.getByText('已记录反馈，感谢你的帮助')).toBeVisible();
+  expect(feedbackBody).toMatchObject({ run_id: 'fixture-run-1', rating: 'down', reasons: ['misunderstood'], comment: '希望更简洁' });
+});
+
+test('global search palette finds conversations and pages with Ctrl+K', async ({ page }) => {
+  await customerSession(page);
+  await page.route('**/api/orders?*', route => route.fulfill({ json: { demo_only: true, orders: [], total: 0, limit: 100, offset: 0, has_more: false } }));
+  await page.route('**/api/tickets?*', route => route.fulfill({ json: { tickets: [], total: 0, has_more: false } }));
+  await page.addInitScript(() => localStorage.setItem('smart-cs.workspace.v2:ux-user', JSON.stringify({
+    userId: 'ux-user', activeId: 'conv-one', conversations: [{ id: 'conv-one', title: '退款政策咨询记录', createdAt: 1, updatedAt: 1, draft: '',
+      messages: [{ id: 'm1', role: 'user', content: '退款政策是什么？' }, { id: 'm2', role: 'assistant', content: '七天内可申请。', status: 'done' }] }],
+  })));
+  await page.goto('/');
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
+  await page.keyboard.press('Control+K');
+  const dialog = page.getByRole('dialog', { name: '全局搜索' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('textbox', { name: '搜索订单、工单或功能' }).fill('退款政策');
+  await expect(dialog.getByRole('option', { name: /退款政策咨询记录/ })).toBeVisible();
+  await dialog.getByRole('textbox', { name: '搜索订单、工单或功能' }).fill('订单总览');
+  await expect(dialog.getByRole('option', { name: /订单总览/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+});

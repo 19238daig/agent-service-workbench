@@ -67,6 +67,7 @@ services:
       RUN_MAX_QUEUE_SECONDS: ${RUN_MAX_QUEUE_SECONDS:-60}
       MODEL_REASONING_EFFORT: ${MODEL_REASONING_EFFORT:-none}
       DEMO_DATA_ON_REGISTER: ${DEMO_DATA_ON_REGISTER:-true}
+      PUBLIC_API_DOCS: ${PUBLIC_API_DOCS:-false}
       OTEL_EXPORTER_OTLP_ENDPOINT: ''
     ports: ['127.0.0.1:${DELIVERY_APP_PORT:-18000}:8000']
     extra_hosts: ['host.docker.internal:host-gateway']

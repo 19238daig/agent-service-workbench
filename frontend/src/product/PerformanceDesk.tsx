@@ -18,14 +18,19 @@ const phases: Record<string, string> = { read: '查询', preflight: '预检', ex
 const outcomes: Record<string, string> = { hit: '有结果', empty: '无结果', validated: '预检通过', denied: '拒绝或待补充',
   failed: '故障', committed: '首次提交', replayed: '回执重放' };
 
+type FeedbackRow = { id: string; run_id: string; session_id?: string | null; rating: 'up' | 'down'; reasons: string[];
+  reason_labels: string[]; comment: string; intent?: string | null; has_citations: boolean; created_at: string; display_name?: string };
+
 export default function PerformanceDesk({ blocked = false }: { blocked?: boolean }) {
   const source = useResource<Report>('/api/admin/performance'); const data = source.data;
+  const feedback = useResource<{ items: FeedbackRow[]; total: number; has_more: boolean }>('/api/admin/feedback?rating=down&limit=20', 15000);
   const maximum = Math.max(1, ...(data?.nodes.map(n => n.latency_ms.p95 || 0) || []));
   return <main className="desk-main performance-main" id="product-main" inert={blocked || undefined}>
     <header className="topbar"><div className="page-location"><Activity size={15} aria-hidden="true" /><span>管理控制台</span><ChevronRight size={14} aria-hidden="true" /><strong>运行观测</strong></div><span className="environment-badge">管理员</span></header>
     <div className="desk-page performance-page">
-      <div className="desk-page-heading"><div><span className="desk-eyebrow"><Activity size={16} aria-hidden="true" />模型运行</span><h1>运行观测</h1><p>最近200轮的实际记录。旧记录缺少的指标显示为未记录。</p></div><button className="desk-secondary" onClick={source.refresh} disabled={source.loading}><RefreshCw size={16} aria-hidden="true" />刷新记录</button></div>
-      {source.error && <p className="desk-error" role="alert">{source.error}</p>}{source.loading && !data && <p role="status">正在读取运行记录…</p>}
+      <div className="desk-page-heading"><div><span className="desk-eyebrow"><Activity size={16} aria-hidden="true" />模型运行</span><h1>运行观测</h1><p>最近200轮的实际记录。旧记录缺少的指标显示为未记录。</p></div><button className="desk-secondary" onClick={() => { source.refresh(); feedback.refresh(); }} disabled={source.loading}><RefreshCw size={16} aria-hidden="true" />刷新记录</button></div>
+      {source.error && <div className="desk-error" role="alert"><span>{source.error}</span><button type="button" className="panel-link" onClick={source.refresh}>重试</button></div>}{source.loading && !data && !source.error && <p role="status">正在读取运行记录…</p>}
+      {!data && !source.loading && !source.error && <p className="desk-hint">尚无运行记录，发起一次对话后即可查看观测数据。</p>}
       {data && <>
         <dl className="performance-stats"><div><dt>首个执行进度 · p95</dt><dd>{ms(data.first_execution_progress_ms.p95)}</dd><small>{data.first_execution_progress_ms.samples}轮有记录，不是首字时间</small></div><div><dt>本轮处理耗时 · p95</dt><dd>{ms(data.final_reply_ms.p95)}</dd><small>{data.final_reply_ms.samples}轮，含中断与失败</small></div><div><dt>证据缓存命中 / 未命中</dt><dd>{data.cache_hits} / {data.cache_misses}</dd><small>答案与业务办理结果不缓存</small></div><div><dt>已报告 Token 小计</dt><dd>{data.known_reported_tokens.toLocaleString()}</dd><small>{data.unknown_usage_calls}次用量不完整</small></div></dl>
         <section className="desk-card"><h2>节点耗时</h2><p>按节点聚合p95，不能相加推算整轮耗时。</p><div className="performance-bars">{data.nodes.map(n => <div key={n.node}><span>{names[n.node] || n.node}</span><span className="performance-track"><i style={{ width: `${(n.latency_ms.p95 || 0) / maximum * 100}%` }} /></span><strong>{ms(n.latency_ms.p95)}</strong></div>)}</div>{!data.nodes.length && <p>尚无节点记录。</p>}</section>
@@ -38,6 +43,19 @@ export default function PerformanceDesk({ blocked = false }: { blocked?: boolean
         <section className="desk-card"><h2>错误分布</h2>{Object.keys(data.failures).length ? <ul>{Object.entries(data.failures).map(([code, count]) => <li key={code}>{code}：{count}次</li>)}</ul> : <p>当前范围内没有已记录的模型失败。</p>}</section>
         <section className="desk-card"><h2>运行中断</h2>{Object.keys(data.run_failures || {}).length ? <ul>{Object.entries(data.run_failures || {}).map(([code,count]) => <li key={code}>{code}：{count}轮</li>)}</ul> : <p>当前范围内没有已记录的运行中断。</p>}</section>
       </>}
+      <section className="desk-card feedback-review" aria-label="低分回答反馈">
+        <div className="desk-card-heading"><h2>低分回答反馈</h2><button type="button" className="panel-link" onClick={feedback.refresh} disabled={feedback.loading}>刷新反馈</button></div>
+        <p className="desk-hint">用户点踩及原因仅进入评测候选池，不会修改冻结评测集或标签。</p>
+        {feedback.error && <div className="desk-error" role="alert"><span>{feedback.error}</span><button type="button" className="panel-link" onClick={feedback.refresh}>重试</button></div>}
+        {feedback.loading && !feedback.data && !feedback.error && <p role="status">正在读取反馈…</p>}
+        {feedback.data && feedback.data.items.length === 0 && <p className="desk-hint">当前没有低分回答反馈。</p>}
+        {!!feedback.data?.items.length && <div className="feedback-review-list">{feedback.data.items.map(row => <article key={row.id} className="feedback-review-item">
+          <header><strong>{row.display_name || '用户'} · {names[row.intent || ''] || row.intent || '回答'}</strong><time dateTime={row.created_at}>{new Date(row.created_at).toLocaleString('zh-CN')}</time></header>
+          <p className="feedback-review-reasons">{row.reason_labels.length ? row.reason_labels.join(' · ') : '未选择原因'}{row.has_citations ? ' · 含引用' : ' · 无引用'}</p>
+          {row.comment && <blockquote>{row.comment}</blockquote>}
+          <small>运行记录 <code>{row.run_id}</code></small>
+        </article>)}</div>}
+      </section>
     </div>
   </main>;
 }
