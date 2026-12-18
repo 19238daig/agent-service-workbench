@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, RefreshCw, ShieldCheck } from 'lucide-react';
 import { DeskError, post, useCommand, useResource } from './api';
 import { date, label, type ActionRequest } from './types';
@@ -10,6 +10,16 @@ export default function ActionCard({ actionId, staff = false, onContinue, onChan
   const source = useResource<ActionRequest>(`/api/${staff ? 'staff/' : ''}action-requests/${encodeURIComponent(actionId)}`, 5000);
   const command = useCommand();const [checked, setChecked] = useState(false);const [note, setNote] = useState('');const [notice, setNotice] = useState('');
   const action = source.data;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const remainingMs = action ? Date.parse(action.expires_at) - now : 0;
+  const remainingText = !action ? '' : remainingMs <= 0 ? '已过期'
+    : `${Math.floor(remainingMs / 60000)} 分 ${Math.ceil((remainingMs % 60000) / 1000)} 秒`;
+  const stageIndex = !action ? 0 : action.status === 'executed' ? 2
+    : ['awaiting_staff', 'approved', 'ready'].includes(action.status) ? 1 : 0;
   async function decide(decision: 'approve' | 'reject') {
     if (!action) return;
     await command.run(async () => {
@@ -38,14 +48,18 @@ export default function ActionCard({ actionId, staff = false, onContinue, onChan
     <header className="desk-card-heading"><ShieldCheck size={18} aria-hidden="true" /><h3>{staff ? '人工审批' : '申请确认'}</h3><button className="desk-icon" type="button" onClick={source.refresh} aria-label="刷新申请状态"><RefreshCw size={16} /></button></header>
     {source.loading && !action && <p role="status">正在核对申请…</p>}{source.error && <p className="desk-error" role="alert">{source.error}</p>}
     {action && <><div className="desk-line"><strong>{label(action.tool)}</strong><span className="desk-status">{label(action.status)}</span></div>
+      <ol className="action-steps" aria-label="办理阶段">
+        {['本人确认', action.required_approval === 'staff' ? '独立客服审批' : '确认后办理', '已办理'].map((name, index) => <li key={name} className={index < stageIndex ? 'done' : index === stageIndex && action.status !== 'executed' ? 'current' : ''} aria-current={index === stageIndex && action.status !== 'executed' ? 'step' : undefined}>{name}</li>)}
+      </ol>
       <dl className="desk-facts">{Object.entries(action.parameters).filter(([key]) => fields[key]).map(([key, value]) => <div key={key}><dt>{fields[key]}</dt><dd>{['type', 'priority', 'target_status'].includes(key) ? label(String(value)) : String(value ?? '—')}</dd></div>)}</dl>
-      <p className="desk-meta">有效期至 {date(action.expires_at)}{action.required_approval === 'staff' ? ' · 需本人确认及独立客服审批' : ' · 需本人确认'}</p>
+      <p className="desk-meta">有效期至 {date(action.expires_at)}{remainingText && <span className={`action-countdown ${remainingMs <= 0 ? 'expired' : ''}`}> · {remainingMs <= 0 ? '已过期，请在对话中重新生成申请' : `剩余 ${remainingText}`}</span>}{action.required_approval === 'staff' ? ' · 需本人确认及独立客服审批' : ' · 需本人确认'}</p>
+      <p className="desk-hint">确认只会记录你的决定，不会直接付款或退款；后续仍需独立审批与执行前核对。</p>
       {action.parameters.type === 'refund' && <p className="desk-hint">此操作登记退款申请，不代表资金已退回。</p>}
       {action.status === 'executed' && <p className="desk-success"><CheckCircle2 size={16} aria-hidden="true" />已提交办理，可在工单中查看真实结果。</p>}
       {((staff && action.status === 'awaiting_staff') || (!staff && action.status === 'awaiting_user')) && <>
         <label className="desk-check"><input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} disabled={command.busy} />{staff ? '我已核对申请内容，同意独立审批' : '我已核对以上申请内容'}</label>
         <label className="desk-field">{staff ? '审批说明' : '补充说明'}<textarea value={note} maxLength={500} onChange={e => setNote(e.target.value)} rows={2} disabled={command.busy} /></label>
-        <div className="desk-actions"><button className="desk-primary" disabled={!checked || command.busy || !!source.error} onClick={() => void decide('approve')}>{command.busy ? '正在提交…' : staff ? '批准申请' : '确认申请'}</button><button className="desk-secondary" disabled={command.busy || !note.trim()} onClick={() => void decide('reject')}>拒绝申请</button></div>
+        <div className="desk-actions"><button className="desk-primary" disabled={!checked || command.busy || !!source.error} title={!checked ? '请先勾选核对声明' : undefined} onClick={() => void decide('approve')}>{command.busy ? '正在提交…' : staff ? '批准申请' : '确认申请'}</button><button className="desk-secondary" disabled={command.busy || !note.trim()} onClick={() => void decide('reject')}>拒绝申请</button></div>
       </>}
       {!staff && ['approved', 'ready'].includes(action.status) && <button className="desk-primary" disabled={command.busy || !!source.error} onClick={() => onContinue?.(action)}>继续办理</button>}
       {!staff && ['awaiting_user', 'awaiting_staff', 'approved'].includes(action.status) && <button className="desk-text" disabled={command.busy} onClick={() => void cancel()}>取消申请</button>}

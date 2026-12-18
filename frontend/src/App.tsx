@@ -2,6 +2,7 @@ import CitationBlock from './product/CitationBlock';
 import ActionCard from './product/ActionCard';
 import TaskCard from './product/TaskCard';
 import SelfServiceDialog, { serviceIssueFromChat, type ServiceIssue } from './product/SelfServiceDialog';
+import MemoryDialog from './product/MemoryDialog';
 import { useView } from './product/useView';
 import AgentAvatar from './ui/AgentAvatar';
 import type { ActionRequest } from './product/types';
@@ -240,6 +241,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   const [focusedTicket, setFocusedTicket] = useState('');
   const [ticketViewVersion, setTicketViewVersion] = useState(0);
   const [selfService, setSelfService] = useState<ServiceIssue>();
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const [requestedResume, setRequestedResume] = useState<{ action: ActionRequest; key: string }>();
   const [workspace, setWorkspace] = useState(() => loadWorkspace(user.id));
   const [search, setSearch] = useState('');
@@ -283,6 +285,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   const stickToBottom = useRef(true);
   const lastActiveId = useRef(workspace.activeId);
   const initialQuestionApplied = useRef(false);
+  const previousPendingActions = useRef(0);
   const workflowDialogRef = useRef<HTMLDialogElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -375,6 +378,14 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     const timer = setInterval(load, 15000);
     return () => { alive = false; clearInterval(timer); };
   }, [user.role, connection]);
+  useEffect(() => {
+    const titles: Record<string, string> = { chat: '客服对话', orders: '订单总览', tickets: '我的工单', support: '客服工作台', knowledge: '知识管理', performance: '运行观测', overview: '运营总览' };
+    document.title = `${pendingActionCount > 0 ? `(${pendingActionCount}) ` : ''}${titles[view] || '售后协作台'} · 售后协作台`;
+  }, [view, pendingActionCount]);
+  useEffect(() => {
+    if (pendingActionCount > previousPendingActions.current) setToast(`你有 ${pendingActionCount} 项售后待办需要处理。`);
+    previousPendingActions.current = pendingActionCount;
+  }, [pendingActionCount]);
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -942,6 +953,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
         <button aria-current={view === 'tickets' ? 'page' : undefined} aria-label="我的工单" title={pendingActionCount ? `${pendingActionCount} 项待办` : undefined} onClick={() => { setFocusedTicket(''); navigate('tickets');setSidebarOpen(false); }}><ClipboardCheck size={16} aria-hidden="true" />我的工单{pendingActionCount > 0 && <span className="nav-badge" aria-hidden="true">{pendingActionCount}</span>}</button>
         {user.role === 'customer' && <button onClick={() => { setSidebarOpen(false); setSelfService({}); }}><BookOpen size={16} aria-hidden="true" />售后自助处理</button>}
         {user.role !== 'customer' && <button aria-current={view === 'support' ? 'page' : undefined} onClick={() => { setFocusedTicket(''); navigate('support');setSidebarOpen(false); }}><Headphones size={16} aria-hidden="true" />客服工作台</button>}
+        <button type="button" onClick={() => { setSidebarOpen(false); setMemoryOpen(true); }}><ShieldCheck size={16} aria-hidden="true" />记忆与偏好</button>
         {user.role === 'admin' && <span className="nav-group-label">管理控制台</span>}
         {user.role === 'admin' && <button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => { navigate('overview');setSidebarOpen(false); }}><LayoutDashboard size={16} aria-hidden="true" />运营总览</button>}
         {user.role === 'admin' && <button aria-current={view === 'knowledge' ? 'page' : undefined} onClick={() => { navigate('knowledge');setSidebarOpen(false); }}><BookOpen size={16} aria-hidden="true" />知识管理</button>}
@@ -1071,6 +1083,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     {view === 'performance' && user.role === 'admin' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><PerformanceDesk blocked={sidebarOpen && isMobile} /></Suspense>}
     {view === 'overview' && user.role === 'admin' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><AdminOverview onNavigate={navigate} blocked={sidebarOpen && isMobile} /></Suspense>}
     {canInspectWorkflow && view === 'chat' && !workflowDocked && <dialog ref={workflowDialogRef} className="workflow-dialog" onCancel={e => { e.preventDefault(); setWorkflowOpen(false); }} aria-label="协作过程"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} onClose={() => setWorkflowOpen(false)} /></dialog>}
+    {memoryOpen && <MemoryDialog onClose={() => setMemoryOpen(false)} />}
     {toast && <div className="toast" role="status">{toast}</div>}
     <dialog ref={paletteRef} className="command-dialog" onCancel={event => { event.preventDefault(); setPaletteOpen(false); }} aria-label="全局搜索">
       <div className="command-panel">

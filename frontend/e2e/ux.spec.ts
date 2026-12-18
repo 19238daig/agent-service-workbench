@@ -149,3 +149,48 @@ test('global search palette finds conversations and pages with Ctrl+K', async ({
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
 });
+
+test('memory preferences dialog loads profile, saves style and lists summaries', async ({ page }) => {
+  await customerSession(page);
+  await page.route('**/api/memory/profile', route => route.request().method() === 'PUT'
+    ? route.fulfill({ json: { event_id: 'ev-mem-1', field: 'reply_style', value: 'concise' } })
+    : route.fulfill({ json: { valid_on: '2026-12-18', fields: {}, current_versions: {} } }));
+  await page.route('**/api/memory/summaries?*', route => route.fulfill({ json: { summaries: [
+    { event_id: 'sum-1', topic: 'policy', status: 'completed', recorded_at: '2026-12-17T08:00:00Z' },
+  ] } }));
+  await page.goto('/');
+  await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '记忆与偏好' }).click();
+  const dialog = page.getByRole('dialog', { name: '记忆与偏好' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('政策', { exact: true })).toBeVisible();
+  let sent: Record<string, unknown> | undefined;
+  await page.route('**/api/memory/profile', route => {
+    if (route.request().method() === 'PUT') { sent = route.request().postDataJSON(); return route.fulfill({ json: { event_id: 'ev-mem-2', field: 'reply_style', value: 'concise' } }); }
+    return route.fulfill({ json: { valid_on: '2026-12-18', fields: {}, current_versions: {} } });
+  });
+  await dialog.getByLabel('回复风格设置').selectOption('concise');
+  await dialog.getByRole('button', { name: '保存回复风格' }).click();
+  await expect.poll(() => sent).toMatchObject({ field: 'reply_style', value: 'concise', expected_version: 0, valid_from: '2026-12-18' });
+  await expect(dialog.getByText('偏好已保存', { exact: false })).toBeVisible();
+});
+
+test('knowledge deep link opens a document and guide; tab click updates hash', async ({ page }) => {
+  await page.route('**/api/**', route => route.fulfill({ status: 404, json: {} }));
+  await page.route('**/api/auth/refresh', route => route.fulfill({ json: { access_token: 'admin-token', user: { id: 'admin-user', display_name: '管理员', role: 'admin' } } }));
+  await page.route('**/api/sessions?*', route => route.fulfill({ json: { sessions: [], has_more: false } }));
+  await page.route('**/health', route => route.fulfill({ json: { chat_ready: true, api_docs: false } }));
+  const doc = { id: 'doc-ux', title: '测试知识文档', source: 'doc.html', version: 'v1', status: 'published', access_scope: 'public', domain: 'consumer_reference', content_hash: 'a'.repeat(64), chunks: 2, publisher: '测试', license: '测试', effective_from: '2026-01-01', file_url: '/api/admin/knowledge/documents/doc-ux/file', preview: [{ id: 'chunk-ux', content: '切片内容', heading: '第一章' }] };
+  await page.route('**/api/admin/knowledge/documents?*', route => route.fulfill({ json: { documents: [doc], total: 1, has_more: false } }));
+  await page.route('**/api/admin/knowledge/documents/doc-ux', route => route.fulfill({ json: doc }));
+  await page.route('**/api/admin/knowledge/documents/doc-ux/file', route => route.fulfill({ body: 'test', contentType: 'text/html' }));
+  await page.route('**/api/admin/knowledge/indexes', route => route.fulfill({ json: { active_index_id: 'idx-ux', indexes: [{ id: 'idx-ux', active: true, documents: 1, chunks: 2, protocol: 'dense-exact-v1', created_at: '2026-12-18T00:00:00Z', model_identity: { embedding: 'bge-m3', dimensions: 1024 } }] } }));
+  await page.route('**/api/admin/jobs', route => route.fulfill({ json: { jobs: [] } }));
+  await page.route('**/api/admin/knowledge/events', route => route.fulfill({ json: { events: [] } }));
+  await page.goto('/#/knowledge/doc/doc-ux');
+  await expect(page.getByRole('region', { name: '知识文档详情' })).toContainText('测试知识文档');
+  await expect(page.getByRole('region', { name: '知识入库向导' })).toContainText('入库向导');
+  await page.getByRole('tab', { name: '索引与记录' }).click();
+  await expect(page.getByRole('tab', { name: '索引与记录' })).toHaveAttribute('aria-selected', 'true');
+  expect(await page.evaluate(() => location.hash)).toBe('#/knowledge/indexes');
+});

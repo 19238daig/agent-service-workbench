@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../auth';
 import { BookOpen, ChevronRight, RefreshCw, Upload, FileText } from 'lucide-react';
 import type { User } from '../auth';
@@ -272,12 +272,32 @@ function WikiRevisionPanel({ revisionId, onChanged, onSelect, onQueued }: { revi
   </section>;
 }
 
-function WikiPanel({ onQueued }: { onQueued: (job: Job) => void }) {
+const KNOWLEDGE_TABS = ['documents', 'wiki', 'upload', 'jobs', 'indexes'];
+function initialKnowledgeRoute() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  if (parts[0] !== 'knowledge') return { tab: 'documents', doc: '', topic: '' };
+  const segment = parts[1] || 'documents';
+  if (segment === 'doc') return { tab: 'documents', doc: decodeURIComponent(parts[2] || ''), topic: '' };
+  if (segment === 'wiki') return { tab: 'wiki', doc: '', topic: decodeURIComponent(parts[2] || '') };
+  return { tab: KNOWLEDGE_TABS.includes(segment) ? segment : 'documents', doc: '', topic: '' };
+}
+function setKnowledgeUrl(tab: string, docId?: string, topicId?: string) {
+  const target = docId ? `#/knowledge/doc/${encodeURIComponent(docId)}`
+    : topicId ? `#/knowledge/wiki/${encodeURIComponent(topicId)}` : `#/knowledge/${tab}`;
+  try { history.replaceState(null, '', target); } catch { /* history optional */ }
+}
+
+function WikiPanel({ onQueued, initialTopic = '' }: { onQueued: (job: Job) => void; initialTopic?: string }) {
   const [statusFilter, setStatusFilter] = useState('');const [domainFilter, setDomainFilter] = useState('');const [offset, setOffset] = useState(0);
-  const [selectedTopic, setSelectedTopic] = useState('');const [selectedRevision, setSelectedRevision] = useState('');
+  const [selectedTopic, setSelectedTopic] = useState(initialTopic);const [selectedRevision, setSelectedRevision] = useState('');
   const params = new URLSearchParams({ limit: '20', offset: String(offset) });if (statusFilter) params.set('status', statusFilter);if (domainFilter) params.set('domain', domainFilter);
   const source = useResource<{ topics: WikiTopic[]; total: number; has_more: boolean; offset: number }>(`/api/admin/wiki/topics?${params.toString()}`);
-  function select(topic: WikiTopic) { setSelectedTopic(topic.id);setSelectedRevision(topic.latest_revision_id || topic.active_revision_id || ''); }
+  function select(topic: WikiTopic) { setSelectedTopic(topic.id);setSelectedRevision(topic.latest_revision_id || topic.active_revision_id || '');setKnowledgeUrl('wiki', undefined, topic.id); }
+  useEffect(() => {
+    if (!initialTopic || selectedTopic !== initialTopic || selectedRevision) return;
+    const topic = source.data?.topics.find(item => item.id === initialTopic);
+    if (topic) setSelectedRevision(topic.latest_revision_id || topic.active_revision_id || '');
+  }, [initialTopic, selectedTopic, selectedRevision, source.data]);
   return <>
     <div className="desk-toolbar">
       <label>主题页状态<select aria-label="筛选主题页状态" value={statusFilter} onChange={e => { setStatusFilter(e.target.value);setOffset(0); }}><option value="">全部状态</option>{['pending', 'in_review', 'published', 'blocked', 'stale', 'withdrawn', 'superseded'].map(value => <option key={value} value={value}>{wikiStatus(value)}</option>)}</select></label>
@@ -303,7 +323,8 @@ function WikiPanel({ onQueued }: { onQueued: (job: Job) => void }) {
 }
 
 export default function KnowledgeDesk({ user, blocked }: { user: User; blocked?: boolean }) {
-  const [tab, setTab] = useState('documents');const [filter, setFilter] = useState('');const [offset, setOffset] = useState(0);const [selected, setSelected] = useState('');const [notice, setNotice] = useState('');
+  const initialRoute = initialKnowledgeRoute();
+  const [tab, setTab] = useState(initialRoute.tab);const [filter, setFilter] = useState('');const [offset, setOffset] = useState(0);const [selected, setSelected] = useState(initialRoute.doc);const [notice, setNotice] = useState('');
   const source = useResource<{ documents: Document[]; total: number; has_more: boolean }>(`/api/admin/knowledge/documents?limit=20&offset=${offset}${filter ? '&status=' + filter : ''}`);
   const guideDocs = useResource<{ documents: Document[]; total: number }>('/api/admin/knowledge/documents?limit=100&offset=0');
   const guideJobs = useResource<{ jobs: Job[] }>('/api/admin/jobs');
@@ -320,24 +341,26 @@ export default function KnowledgeDesk({ user, blocked }: { user: User; blocked?:
     { id: 'index', title: '构建向量索引', done: guideIndexesCount > 0, meta: guideIndexesCount > 0 ? `${guideIndexesCount} 个索引版本${guideRunningJobs ? ` · ${guideRunningJobs} 个任务进行中` : ''}` : '上传发布后在「索引与记录」构建', tab: 'indexes' },
     { id: 'activate', title: '校验并启用索引', done: !!guideActive, meta: guideActive ? `当前启用 ${guideActive.documents ?? '—'} 份文档` : '启用新资料后即可被问答检索', tab: 'indexes' },
   ];
-  function queued(job: Job) { setNotice(`已登记${label(job.kind)}任务，可在后台任务中查看进度。`);setTab('jobs'); }
-  function showDocument(id: string) { setSelected(id);setFilter('');setTab('documents');source.refresh(); }
+  function selectTab(next: string) { setTab(next);setKnowledgeUrl(next); }
+  function selectDocument(id: string) { setSelected(id);setKnowledgeUrl('documents', id); }
+  function queued(job: Job) { setNotice(`已登记${label(job.kind)}任务，可在后台任务中查看进度。`);selectTab('jobs'); }
+  function showDocument(id: string) { setSelected(id);setFilter('');setTab('documents');setKnowledgeUrl('documents', id);source.refresh(); }
   return <main className="main-panel desk-main" id="product-main" inert={blocked || undefined}><header className="topbar"><div className="page-location"><BookOpen size={15} aria-hidden="true" /><span>管理控制台</span><ChevronRight size={14} aria-hidden="true" /><strong>知识与后台任务</strong></div><BookOpen size={19} aria-hidden="true" /></header><div className="desk-page">
     <div className="desk-page-heading"><div><p className="desk-eyebrow">知识管理</p><h1>从原文件到可追溯知识</h1><p>上传原件、核对草稿、发布资料，再校验并启用索引。</p></div></div>
     <section className="knowledge-guide" aria-label="知识入库向导">
       <div className="knowledge-guide-head"><strong>入库向导</strong><span>按顺序完成 4 步，新资料即可进入智能问答</span></div>
       <ol>{guideSteps.map((step, index) => <li key={step.id}>
-        <button type="button" className={`knowledge-guide-step ${step.done ? 'done' : ''}`} onClick={() => setTab(step.tab)} aria-label={`${step.title}：${step.meta}`}>
+        <button type="button" className={`knowledge-guide-step ${step.done ? 'done' : ''}`} onClick={() => selectTab(step.tab)} aria-label={`${step.title}：${step.meta}`}>
           <span className="guide-step-no" aria-hidden="true">{step.done ? '✓' : index + 1}</span>
           <span><strong>{step.title}</strong><small>{step.meta}</small></span>
         </button>
       </li>)}</ol>
     </section>
-    <div className="desk-tabs" role="tablist" aria-label="知识管理页面">{[['documents', '知识文档'], ['wiki', '主题页'], ['upload', '上传文件'], ['jobs', '后台任务'], ['indexes', '索引与记录']].map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}</button>)}</div>
+    <div className="desk-tabs" role="tablist" aria-label="知识管理页面">{[['documents', '知识文档'], ['wiki', '主题页'], ['upload', '上传文件'], ['jobs', '后台任务'], ['indexes', '索引与记录']].map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => selectTab(id)}>{name}</button>)}</div>
     {notice && <p className="desk-success" role="status">{notice}</p>}
-    {tab === 'wiki' ? <WikiPanel onQueued={queued} /> : tab === 'upload' ? <UploadDocument user={user} onQueued={queued} /> : tab === 'jobs' ? <JobsPanel onDocument={showDocument} /> : tab === 'indexes' ? <IndexPanel onQueued={queued} />
+    {tab === 'wiki' ? <WikiPanel onQueued={queued} initialTopic={initialRoute.topic} /> : tab === 'upload' ? <UploadDocument user={user} onQueued={queued} /> : tab === 'jobs' ? <JobsPanel onDocument={showDocument} /> : tab === 'indexes' ? <IndexPanel onQueued={queued} />
       : <><div className="desk-toolbar"><label>发布状态<select aria-label="筛选发布状态" value={filter} onChange={e => { setFilter(e.target.value);setOffset(0); }}><option value="">全部版本</option>{['draft', 'published', 'withdrawn'].map(s => <option key={s} value={s}>{label(s)}</option>)}</select></label><button className="desk-secondary" onClick={source.refresh}><RefreshCw size={15} aria-hidden="true" />刷新文档</button></div>
-        <div className="desk-split"><section className="desk-card"><h2>知识文档</h2>{source.error && <p className="desk-error" role="alert">{source.error}</p>}{source.loading && <p role="status">正在读取…</p>}<div className="desk-list">{source.data?.documents.map(doc => <button key={doc.id} className={selected === doc.id ? 'selected' : ''} onClick={() => setSelected(doc.id)}><div className="desk-line"><strong>{doc.title}</strong><span className="desk-status">{label(doc.status)}</span></div><small>{doc.version} · {label(doc.access_scope)} · {doc.chunks} 块</small></button>)}</div>{!source.loading && !source.data?.documents.length && <p className="desk-empty">暂无符合条件的文档。</p>}
+        <div className="desk-split"><section className="desk-card"><h2>知识文档</h2>{source.error && <p className="desk-error" role="alert">{source.error}</p>}{source.loading && <p role="status">正在读取…</p>}<div className="desk-list">{source.data?.documents.map(doc => <button key={doc.id} className={selected === doc.id ? 'selected' : ''} onClick={() => selectDocument(doc.id)}><div className="desk-line"><strong>{doc.title}</strong><span className="desk-status">{label(doc.status)}</span></div><small>{doc.version} · {label(doc.access_scope)} · {doc.chunks} 块</small></button>)}</div>{!source.loading && !source.data?.documents.length && <p className="desk-empty">暂无符合条件的文档。</p>}
           <div className="desk-pages"><button disabled={!offset} onClick={() => setOffset(n => Math.max(0, n - 20))}>上一页</button><button disabled={!source.data?.has_more} onClick={() => setOffset(n => n + 20)}>下一页</button></div></section>
           {selected ? <DocumentPanel key={selected} id={selected} onChanged={source.refresh} /> : <div className="desk-card desk-empty">选择文档核对原件、权限和切片。</div>}</div></>}
   </div></main>;
