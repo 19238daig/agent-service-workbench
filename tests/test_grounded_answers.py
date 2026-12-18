@@ -71,6 +71,19 @@ class GroundedAnswerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['reason_code'],'unsupported_claim');self.assertNotIn('无需提醒',result['answer']);self.assertEqual(result['citations'],[])
         self.assertEqual(len(self.model.calls),2)
 
+    async def test_whitespace_normalized_quote_is_repaired_to_exact_source_span(self):
+        spaced = '第六条\u00a0下列商品不适用七日无理由退货规定：\u3000（一）消费者定作的商品；\u00a0（二）鲜活易腐的商品。'
+        quote_text = '第六条 下列商品不适用七日无理由退货规定： （一）消费者定作的商品； （二）鲜活易腐的商品。'
+        doc = document(); doc['content'] = spaced
+        value = draft(); value['claims'][0]['references'][0]['quote'] = quote_text
+        result = await self.engine(value, review()).answer('哪些商品不适用七日无理由退货？', [doc])
+        self.assertEqual(result['status'], 'answered')
+        anchored = result['citations'][0]['quotes'][0]
+        self.assertEqual(anchored['text'], spaced)
+        self.assertEqual(spaced[anchored['start']:anchored['end']], spaced)
+        review_payload = json.loads(self.model.calls[1][1].content)
+        self.assertEqual(review_payload['draft']['claims'][0]['references'][0]['quote'], spaced)
+
     async def test_unknown_chunk_and_fabricated_quote_are_rejected_before_review(self):
         for change in [{'chunk_id':'other-user-chunk'},{'quote':'原文从未存在的提醒规则'}]:
             value=draft();value['claims'][0]['references'][0].update(change)

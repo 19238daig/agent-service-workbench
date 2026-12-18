@@ -89,3 +89,9 @@
 - 深链扩展：知识管理支持 `#/knowledge/<tab>`、`#/knowledge/doc/<id>`、`#/knowledge/wiki/<topic>`，刷新或分享可定位对应页签/文档/主题页。
 - 办理确认卡：增加办理阶段条（本人确认 → 审批/办理 → 已办理）、剩余有效期倒计时和过期提示、确认边界说明；确认按钮给出禁用原因提示。
 - 全局细节：按当前页面和待办数量更新 `document.title`；新增待办时显示站内提醒；修复知识管理撤回/停任务/重试的二次确认；新增记忆弹窗与知识深链 Playwright 用例，完整套件 63 项通过。
+
+## 2026-12-18 逐字引用空白规范化修复
+
+- 线上 `online_returns_2020.html` / `consumer_rights_law_2013.html` 解析后的切片包含 `\u00a0` 不间断空格、`\u3000` 全角空格和换行；模型引用时常将其改为普通空格，导致 `anchors` 报 `Quote not present in source`。
+- `GroundedAnswerService.anchors` 新增安全的空白规范化定位：仅在去除空白后能唯一连续匹配原文时，将引用映射回原文的精确 `start/end` 区间并用原文片段回填 `quote`，再交给支持关系审查；伪造或语义不一致的引用仍拒绝。
+- 新增 `test_whitespace_normalized_quote_is_repaired_to_exact_source_span` 回归测试。

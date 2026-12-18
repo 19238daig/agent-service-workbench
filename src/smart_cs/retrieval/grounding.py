@@ -140,7 +140,7 @@ class GroundedAnswerService:
             return '只输出一个完整合法的 JSON 对象，严格符合 JSON Schema，不要输出解释或 Markdown 代码围栏。'
         if stage == 'anchors':
             if 'Quote not present' in detail:
-                return 'quote 必须是所引用 chunk_id 对应 content 中逐字连续出现的原文片段，保留原标点和空格，不得改写、概括、拼接或省略。'
+                return 'quote 必须是所引用 chunk_id 对应 content 中逐字连续出现的原文片段，保留原标点和空格，不得改写、概括、拼接或省略；原文可能包含全角空格、不间断空格或换行，请直接复制该 chunk content 中的连续原文。'
             if 'Unknown or repeated source block' in detail:
                 return 'chunk_id 必须来自提供的 documents，且同一陈述内不能重复引用同一 chunk_id。'
             if 'Untrusted citation markup' in detail:
@@ -151,6 +151,30 @@ class GroundedAnswerService:
         if stage == 'review_indices':
             return 'claims 必须从 1 开始逐一覆盖全部陈述编号，每个编号恰好出现一次。'
         return '请修正后重新输出完整 JSON。'
+
+    @staticmethod
+    def locate_quote(content, quote):
+        """Return exact source span; tolerate only whitespace differences (NBSP/newlines)."""
+        if not isinstance(quote, str) or not quote.strip():
+            return None
+        start = content.find(quote)
+        if start >= 0:
+            return start, start + len(quote), quote
+        compact_source = []
+        index_map = []
+        for index, char in enumerate(content):
+            if not char.isspace():
+                compact_source.append(char)
+                index_map.append(index)
+        compact_quote = ''.join(char for char in quote if not char.isspace())
+        if not compact_quote:
+            return None
+        position = ''.join(compact_source).find(compact_quote)
+        if position < 0:
+            return None
+        start = index_map[position]
+        end = index_map[position + len(compact_quote) - 1] + 1
+        return start, end, content[start:end]
 
     @staticmethod
     def anchors(draft, documents):
@@ -170,9 +194,13 @@ class GroundedAnswerService:
                 if doc is None or ref.chunk_id in seen:
                     raise ValueError('Unknown or repeated source block')
                 seen.add(ref.chunk_id)
-                start = doc['content'].find(ref.quote)
-                if start < 0 or not ref.quote.strip():
+                located = GroundedAnswerService.locate_quote(doc['content'], ref.quote)
+                if located is None:
                     raise ValueError('Quote not present in source')
+                start, end, exact_quote = located
+                # The literal anchored substring is the source of truth, even when
+                # the model only normalized NBSP/full-width spaces or line breaks.
+                ref.quote = exact_quote
                 meta = doc['metadata']
                 if ref.chunk_id not in citations:
                     citations[ref.chunk_id] = {'number': len(citations) + 1,
@@ -181,7 +209,7 @@ class GroundedAnswerService:
                         'chunk_sha256': hashlib.sha256(doc['content'].encode()).hexdigest(),
                         'block_url': f"/api/knowledge/documents/{meta['document_id']}/chunks/{doc['id']}", 'quotes': []}
                 cite = citations[ref.chunk_id]
-                cite['quotes'].append({'claim': claim_number, 'text': ref.quote, 'start': start, 'end': start + len(ref.quote)})
+                cite['quotes'].append({'claim': claim_number, 'text': exact_quote, 'start': start, 'end': end})
                 refs.append(cite['number'])
             claims.append({'number': claim_number, 'text': claim.text, 'citation_numbers': refs})
         return list(citations.values()), claims
