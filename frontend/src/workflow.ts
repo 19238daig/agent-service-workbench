@@ -1,6 +1,7 @@
 import { apiFetch } from './auth';
 import type { ActionRequest, Execution, TaskPlan } from './product/types';
-export type Citation = { number: number; document_id: string; chunk_id?: string; source: string; page?: number; heading?: string; version?: string; url: string; source_url?: string };
+export type CitationQuote = { claim: number; text: string; start: number; end: number };
+export type Citation = { number: number; document_id: string; chunk_id?: string; source: string; page?: number; heading?: string; version?: string; url: string; source_url?: string; quotes?: CitationQuote[] };
 export const safeCitationUrl = (url: unknown) => typeof url === 'string' && /^\/api\/knowledge\/documents\/[a-zA-Z0-9_-]+\/file(?:#page=\d+)?$/.test(url);
 export type Activity = {
   id: string;
@@ -35,6 +36,7 @@ export type WorkflowEvent = Omit<Partial<Step>, 'status'> & {
   operation?: string;
   intent?: string;
   compliance_passed?: boolean;
+  knowledge_result?: { status?: string; reason_code?: string; support_check?: string; protocol?: string };
   execution_trace?: Step[];
   citations?: Citation[];
   persistence?: string;

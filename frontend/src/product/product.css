@@ -701,3 +701,18 @@
   .order-card-amount small { display: inline; margin-left: 6px; }
   .order-chart-summary strong { font-size: 20px; }
 }
+
+/* ------------------------------------------------- Citation quotes */
+.citation-block:focus { outline: none; }
+.citation-block:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.citation-anchor { color: var(--accent-text); font-weight: 600; text-decoration: none; border-bottom: 1px dotted var(--accent-line); }
+.citation-anchor:hover { background: var(--accent-soft); text-decoration: none; }
+.citation-quotes { display: grid; gap: 6px; margin-bottom: 9px; }
+.citation-quotes-label { font-size: 11px; font-weight: 600; color: var(--text-2); }
+.citation-quote { margin: 0; padding: 7px 9px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 7px 7px 0; font-size: 12px; line-height: 1.65; }
+.citation-quote mark { background: var(--accent-soft); color: var(--text); padding: 1px 2px; border-radius: 3px; }
+.citation-quote small { display: block; margin-top: 4px; font-size: 10.5px; color: var(--text-3); }
+.citation-preview > strong { display: block; margin-bottom: 2px; }
+.citation-preview p { margin: 6px 0 0; }
+.citation-full summary { cursor: pointer; color: var(--accent-text); font-size: 11.5px; padding: 4px 0; }
+.citation-full p mark, .citation-mark { background: var(--amber-soft); color: var(--text); padding: 1px 2px; border-radius: 3px; }

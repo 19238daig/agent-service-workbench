@@ -20,7 +20,7 @@ export function useResource<T>(url: string | null, poll = 0) {
   const [data, setData] = useState<T>();const [error, setError] = useState('');const [loading, setLoading] = useState(false);const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(n => n + 1), []);
   useEffect(() => {
-    setData(undefined);setError('');if (!url) return;
+    setError('');if (!url) { setData(undefined); return; }
     const controller = new AbortController();let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       setLoading(true);

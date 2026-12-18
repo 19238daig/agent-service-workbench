@@ -77,6 +77,8 @@ class SecurityHeadersMiddleware:
 
                 for name, value in STATIC_HEADERS:
                     add(name, value)
+                if scope.get('path', '').startswith('/assets/') and message.get('status', 200) < 400:
+                    add('cache-control', 'public, max-age=31536000, immutable')
                 if hsts_enabled():
                     add('strict-transport-security', 'max-age=31536000')
                 message['headers'] = headers

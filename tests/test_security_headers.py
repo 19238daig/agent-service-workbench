@@ -20,6 +20,10 @@ class SecurityHeaderTests(unittest.TestCase):
         def sandbox():
             return Response('ok', headers={'Content-Security-Policy': 'sandbox'})
 
+        @test_app.get('/assets/app.js')
+        def asset():
+            return Response('console.log("ok");' * 80, media_type='application/javascript')
+
         test_app.add_middleware(SecurityHeadersMiddleware)
         return TestClient(test_app)
 
@@ -36,6 +40,36 @@ class SecurityHeaderTests(unittest.TestCase):
             sandbox = client.get('/sandbox')
             self.assertEqual(sandbox.headers['content-security-policy'], 'sandbox')
             self.assertEqual(sandbox.headers['x-frame-options'], 'DENY')
+
+    def test_hashed_assets_get_immutable_cache_header(self):
+        with patch.dict(os.environ, {'SECURITY_HSTS': '', 'AUTH_COOKIE_SECURE': 'false', 'APP_MODE': 'local_demo'}):
+            response = self.build().get('/assets/app.js')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers['cache-control'], 'public, max-age=31536000, immutable')
+            plain = self.build().get('/plain')
+            self.assertNotIn('cache-control', plain.headers)
+
+    def test_gzip_compresses_large_api_and_asset_responses(self):
+        from starlette.middleware.gzip import GZipMiddleware
+        test_app = FastAPI()
+
+        @test_app.get('/large')
+        def large():
+            return {'content': '知识检索与合规审查' * 200}
+
+        @test_app.get('/stream')
+        def stream():
+            return Response('data: hello\n\n', media_type='text/event-stream')
+
+        test_app.add_middleware(GZipMiddleware, minimum_size=500)
+        test_app.add_middleware(SecurityHeadersMiddleware)
+        client = TestClient(test_app)
+        response = client.get('/large', headers={'Accept-Encoding': 'gzip'})
+        self.assertEqual(response.headers.get('content-encoding'), 'gzip')
+        self.assertIn('知识检索与合规审查', response.text)
+        with patch.dict(os.environ, {'SECURITY_HSTS': '', 'AUTH_COOKIE_SECURE': 'false', 'APP_MODE': 'local_demo'}):
+            streamed = client.get('/stream', headers={'Accept-Encoding': 'gzip'})
+            self.assertNotIn('content-encoding', streamed.headers)
 
     def test_hsts_follows_secure_cookie_configuration_and_override(self):
         with patch.dict(os.environ, {'SECURITY_HSTS': '', 'AUTH_COOKIE_SECURE': 'true', 'APP_MODE': 'local_demo'}):

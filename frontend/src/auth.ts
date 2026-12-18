@@ -48,18 +48,14 @@ export async function loginAccount(login_name: string, password: string): Promis
 }
 
 export async function authOptions(): Promise<AuthOptions> {
-  try {
-    const response = await fetch('/api/auth/options', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error();
-    const data = await response.json();
-    return {
-      registration_enabled: data.registration_enabled === true,
-      min_password_length: Number.isInteger(data.min_password_length) ? data.min_password_length : 12,
-      max_password_length: Number.isInteger(data.max_password_length) ? data.max_password_length : 128,
-    };
-  } catch {
-    return { registration_enabled: false, min_password_length: 12, max_password_length: 128 };
-  }
+  const response = await fetch('/api/auth/options', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw new Error('OPTIONS_UNAVAILABLE');
+  const data = await response.json();
+  return {
+    registration_enabled: data.registration_enabled === true,
+    min_password_length: Number.isInteger(data.min_password_length) ? data.min_password_length : 12,
+    max_password_length: Number.isInteger(data.max_password_length) ? data.max_password_length : 128,
+  };
 }
 
 export async function registerAccount(login_name: string, password: string, display_name: string): Promise<void> {
@@ -74,7 +70,8 @@ export async function registerAccount(login_name: string, password: string, disp
     : '注册服务暂时不可用，请稍后重试。';
   try {
     const body = await response.json();
-    if (typeof body?.detail === 'string' && body.detail) message = body.detail;
+    if (typeof body?.error?.message === 'string' && body.error.message) message = body.error.message;
+    else if (typeof body?.detail === 'string' && body.detail) message = body.detail;
   } catch { /* keep the status-based message */ }
   throw new Error(message);
 }

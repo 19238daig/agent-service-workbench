@@ -156,7 +156,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
         <span>管理控制台</span><ChevronRight size={14} className="location-parent" aria-hidden="true" /><strong>运营总览</strong>
       </div>
       <div className="topbar-actions">
-        <span className="live-pill"><i aria-hidden="true" />实时数据</span>
+        <span className="panel-chip">数据快照 · 手动刷新</span>
         <button className="desk-secondary topbar-refresh" onClick={refreshAll} disabled={perf.loading || sessions.loading}>
           <RefreshCw size={15} aria-hidden="true" />刷新数据
         </button>

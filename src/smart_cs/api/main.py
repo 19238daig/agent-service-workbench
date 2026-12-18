@@ -46,6 +46,7 @@ from smart_cs.api.observability import CorrelationMiddleware, install_error_hand
 from smart_cs.api.security_headers import HttpsRedirectMiddleware, SecurityHeadersMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 from smart_cs.agents.supervisor import create_supervisor_graph
 from smart_cs.models import model_credentials_configured
@@ -190,6 +191,7 @@ app.add_middleware(
 
 
 app.add_middleware(CorrelationMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(HttpsRedirectMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 install_error_handlers(app)
