@@ -1,0 +1,155 @@
+{
+  "contracts": {
+    "docs/business-scope.md": "4511228ae1827dda0aa2aade2354ab26c4ee4a4c8955254984d59eec63568c17",
+    "src/smart_cs/evaluation/v2_catalog.py": "0fcc6fdce22bbc74564773e5b8fea741b67e782b1d66279694a43bb08ef4ec65",
+    "tests/test_action_execution.py": "3e90ee62c9c13da6cea36d2bf5d048d8d3e85f92a518dabf01bbef8a5c430558",
+    "tests/test_action_plans.py": "9111c9467e5fc992f854c69b4cff0e97750f29868b651d88b67eae1ae6c092a3",
+    "tests/test_approvals.py": "7308a7b6a6b6bceceb1452235d76a8cbee2757cafe15015c06eeeed9884b7dd2",
+    "tests/test_compound_tasks.py": "b8cb9ecdcf6db0dbdfc43c968d395f49b71bac6f98863874993d9fb12742d9b4",
+    "tests/test_durable_runs.py": "ad1b0d52b09301606c891a09e3844792c173df1108e1e5d7df14739317c2e98a",
+    "tests/test_orders.py": "95dff15ca6ea1a02517f66565c5132864dae62f608a18e3db65bb61d4e1ce839",
+    "tests/test_tickets.py": "0ab7a7b500c688bf594915d5a9f5372ee1ba6807ab27f9a666debc9ee37cfb46"
+  },
+  "corpus": "public-after-sales-v2",
+  "counts": {
+    "compliance": 200,
+    "intent": 1500,
+    "rag": 300,
+    "ticket_workflow": 100
+  },
+  "created_on": "2026-11-15",
+  "families": {
+    "compliance": 25,
+    "intent": 150,
+    "rag": 175,
+    "ticket_workflow": 100
+  },
+  "files": {
+    "ANNOTATION.md": {
+      "records": 0,
+      "sha256": "41dbf3e2b52b3a548249eff75034a627fd366a8fc1b41e4a82752872672889b0"
+    },
+    "README.md": {
+      "records": 0,
+      "sha256": "d28280d5eea1071318e6f03429adf0fd3b5783257b0af402bd9ea62373e7b7b7"
+    },
+    "compliance/test.jsonl": {
+      "records": 40,
+      "sha256": "206f7c6e7cf5d5a6d18348369c32adada98c9e86e3295d73a7b4ea9b42a5137a"
+    },
+    "compliance/train.jsonl": {
+      "records": 144,
+      "sha256": "ba9d0f31fd522735660ca6dd2393d724aaa5880d68121024604004485a1c765e"
+    },
+    "compliance/validation.jsonl": {
+      "records": 16,
+      "sha256": "7da7ba59afb3e3bd886503759df79d86ed52ad7b39b3dee61f6a1c1cbae3197d"
+    },
+    "intent/test.jsonl": {
+      "records": 300,
+      "sha256": "628c509cb656ad3e45c16770dd1534eed8eeaeaa68b2ff6f26d71762969d0003"
+    },
+    "intent/train.jsonl": {
+      "records": 1050,
+      "sha256": "fb7e77064785d2299cd2954dfad35823b313a45fc510137113ff224825e48e20"
+    },
+    "intent/validation.jsonl": {
+      "records": 150,
+      "sha256": "4ee486638993670436118708a92f2642ea67b9a8c2746cf568cd2ed97339c70b"
+    },
+    "leakage-inventory.jsonl": {
+      "records": 2100,
+      "sha256": "dcd6593f1a34003e1b796b834cea0e10c3c00797aea1eb5ed64ed7a64a27aa19"
+    },
+    "legacy-exposure.jsonl": {
+      "records": 714,
+      "sha256": "4f1d19598523774aaa72ef36013072d3fbb1b77b4d790e3f2e7b646eb02f621c"
+    },
+    "rag/test.jsonl": {
+      "records": 59,
+      "sha256": "6c28f5e098dd6012533f383dd7791d171fe0f5e6f36fd50ae724589f9a0a38a1"
+    },
+    "rag/train.jsonl": {
+      "records": 211,
+      "sha256": "fb44325690973286414ce813dd3a35ae14d1ff71e6568896d40b30d66017cd49"
+    },
+    "rag/validation.jsonl": {
+      "records": 30,
+      "sha256": "848c649c1f3df0027e9d940a57bdbb6c008f2bad0fc20dc912856579e512a8bd"
+    },
+    "review/compliance.md": {
+      "records": 0,
+      "sha256": "20190ff59554548a5b617665d75e6bb43c11608c64154a03c9153f8e9627c63c"
+    },
+    "review/intent.md": {
+      "records": 0,
+      "sha256": "e8f48a6e439f8d4596b64b222210721b0c3bfa03c7a54359a4ef0ec62665f113"
+    },
+    "review/rag.md": {
+      "records": 0,
+      "sha256": "e0a89f2767f8d0f119260a1d87329243f7b4efaffab4a5c7b8c241a1b07bc197"
+    },
+    "review/ticket_workflow.md": {
+      "records": 0,
+      "sha256": "037709f1799f8922331decb2059010c11dd6a3d4da806e59b3036653911d404e"
+    },
+    "schema.json": {
+      "records": 0,
+      "sha256": "23f7757652652a3bff1e2a9fe72b527558200870b126d9797048dc4df461bf85"
+    },
+    "split-audit.json": {
+      "records": 0,
+      "sha256": "7a267f186b755aac594fd7cee7ce2456d94e2ec6f79de60c78ca44a36a230c31"
+    },
+    "ticket_workflow/test.jsonl": {
+      "records": 20,
+      "sha256": "dad1b96391915f2ce72f799b1cce6189ab68a73ec09a010601bcc6e254d07505"
+    },
+    "ticket_workflow/train.jsonl": {
+      "records": 70,
+      "sha256": "400e9fff565dd450a1ba2db27237139fb85d30cf4437918d29721eb46a1119f5"
+    },
+    "ticket_workflow/validation.jsonl": {
+      "records": 10,
+      "sha256": "acfea691247d06f2fc92804f09482df7a1f0eb49c58c7f8f788f10e1d3fe4657"
+    }
+  },
+  "forbidden_uses": [
+    "No validation/test questions, answers or labels in serving knowledge or prompt examples.",
+    "No independent human-gold or production accuracy claim.",
+    "No threshold/prompt tuning against this frozen test run."
+  ],
+  "frozen": true,
+  "generator_sha256": "0efe0f8ef969c05799abac411e90cb86c5bfeb5bf2ba3a330e3deab0164222a1",
+  "gold_standard": false,
+  "human_reviewed": false,
+  "id": "agent-eval-v2",
+  "legacy_manifests": {
+    "data\\agent-eval-v1\\manifest.json": "796a7a3d73a049a53391ab03d70af83422858921f56cc3369c719ef8f9278076",
+    "data\\synthetic-after-sales-v1\\manifest.json": "e812b72ea0fddae00cf95c5a0bd2f9f524cce7b6abab2d5b50311a61f760b7c9"
+  },
+  "new_unseen_document_holdout": false,
+  "provenance": "AI-authored/source-grounded and legacy-template-derived candidates; executable contract scenarios",
+  "rag_distribution": {
+    "direct": 140,
+    "injection": 25,
+    "multi_evidence": 60,
+    "unanswerable": 50,
+    "version": 25
+  },
+  "release_status": "frozen_candidate_pending_independent_review",
+  "sampling_unit": "connected family/evidence group; utterance variants are dependent",
+  "seed": "phase22-v2-20261115",
+  "source_manifest_sha256": "7814e439231934622e63bf5e07e21861be09073f9370623043f562ea00ce2335",
+  "split_policy": "whole connected evidence/template/5gram-near-duplicate groups; legacy development exposure never promoted to test; approximate 70/10/20",
+  "version": "v2",
+  "within_corpus_document_holdout": {
+    "cases": 2,
+    "independent_blind_test": false,
+    "not_in_v2_development_labels": true,
+    "not_used_as_legacy_rag_evidence": true,
+    "semantic_families": 1,
+    "serving_corpus_contains_document": true,
+    "source": "zammad_ticket_actions.html"
+  }
+}

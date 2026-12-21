@@ -1,0 +1,12 @@
+{
+  "id": "agent-workflow-eval-v1",
+  "frozen": true,
+  "validation": 2,
+  "test": 12,
+  "gold_standard": false,
+  "independent_human_reviewed": 0,
+  "seed": "explicit-cases-v1",
+  "case_file_sha256": "4d05f42ed842b19ffdb233f4b1cfb64b2c2038b55cdf72f402476c3e61261c97",
+  "lineage": "Existing order/action/approval/compound contracts; not new independent business templates",
+  "approvals": "Synthetic explicit user/staff decisions in a restricted disposable database, never real production approval"
+}

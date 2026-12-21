@@ -23,6 +23,7 @@ html[data-motion="anime"] .self-service-dialog[open] {
 
 /* Transform anchors for Anime.js height / width reveals. */
 .order-chart-bar { transform-box: fill-box; transform-origin: center bottom; }
+.recharts-bar-rectangle path, .recharts-bar-rectangle rect { transform-box: fill-box; transform-origin: center bottom; }
 .order-status-track i,
 .performance-track i,
 .agent-meter i { transform-origin: left center; }

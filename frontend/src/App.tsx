@@ -20,7 +20,13 @@ import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, 
 import WorkflowPanel, { WorkflowOverview } from './WorkflowPanel';
 import { findRunByRequest, streamChat, subscribeRun, RunFailure, defaultNodes, facts, seconds, activityLabel, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
 import { animate, cleanInlineStyles, stagger } from 'animejs';
+import { Group, Panel, Separator, useDefaultLayout } from 'react-resizable-panels';
 import { dialogOpenMotion, motionAllowed, pauseMotion, queryTargets, revealElements, staggerStep, usePageEnter, useRevealIn, type MotionHandle } from './ui/motion';
+
+const layoutStorage = {
+  getItem: (key: string) => { try { return localStorage.getItem(key); } catch { return null; } },
+  setItem: (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage optional */ } },
+};
 
 const TicketsDesk = lazy(() => import('./product/TicketsDesk'));
 const OrdersOverview = lazy(() => import('./product/OrdersOverview'));
@@ -29,7 +35,14 @@ const PerformanceDesk = lazy(() => import('./product/PerformanceDesk'));
 const AdminOverview = lazy(() => import('./product/AdminOverview'));
 
 function PageLoading({ blocked }: { blocked?: boolean }) {
-  return <main className="main-panel desk-main" id="product-main" inert={blocked || undefined}><div className="desk-page"><p role="status">正在加载页面…</p></div></main>;
+  return <main className="main-panel desk-main" id="product-main" inert={blocked || undefined} aria-busy="true">
+    <div className="desk-page page-loading" role="status">
+      <span className="page-loading-bar" aria-hidden="true"><LoaderCircle size={18} className="spinning" /></span>
+      <strong>正在加载页面…</strong>
+      <span className="sr-only">正在加载页面</span>
+      <i className="skeleton-line w-40" /><i className="skeleton-line w-90" /><i className="skeleton-chart" />
+    </div>
+  </main>;
 }
 
 const topics = [
@@ -1050,6 +1063,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   const connectionText = { checking: '连接中', online: '服务已连接', offline: '服务未连接', unconfigured: '需要配置模型', unavailable: '聊天暂不可用' }[connection];
   const conversations = [...workspace.conversations].sort((a, b) => b.updatedAt - a.updatedAt).filter(c => c.title.toLowerCase().includes(search.toLowerCase()));
 
+  const workbenchLayout = useDefaultLayout({ id: 'smartcs-workbench', panelIds: ['chat', 'workflow'], storage: layoutStorage });
   const chatMainRef = useRef<HTMLElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   usePageEnter(chatMainRef, view === 'chat' ? `chat:${workspace.activeId}` : 'none');
@@ -1101,7 +1115,8 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       {connection === 'offline' && <div className="notice notice-error" role="status">客服服务未连接。请检查网络后<button onClick={() => void checkConnection()}>重新连接</button>。</div>}
       {connection === 'unavailable' && <div className="notice notice-error" role="status">客服暂时无法处理新消息。请稍后<button onClick={() => void checkConnection()}>重新检查</button>。</div>}
       {connection === 'unconfigured' && <div className="notice" role="status">聊天服务需要先完成模型配置，配置就绪后即可发送消息。</div>}
-      <div className="workbench"><div className="chat-column"><div className="chat-scroll" ref={logRef} onScroll={handleChatScroll}>
+      <Group className="workbench" id="smartcs-workbench" orientation="horizontal" defaultLayout={workbenchLayout.defaultLayout} onLayoutChanged={workbenchLayout.onLayoutChanged} style={{ height: 'auto', minHeight: 0, flex: '1 1 auto' }}>
+        <Panel id="chat" className="chat-panel" style={{ overflow: 'hidden' }}><div className="chat-column"><div className="chat-scroll" ref={logRef} onScroll={handleChatScroll}>
         {!active.messages.length ? <section className="welcome" ref={welcomeRef}>
           <div className="welcome-mark" aria-hidden="true"><AgentAvatar size={48} /></div>
           <h1 aria-label="你好，有什么可以帮你？">你好，有什么可以帮你？</h1>
@@ -1172,7 +1187,14 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
         <textarea id="message-input" ref={inputRef} rows={1} maxLength={8000} placeholder={isPending ? '可以先写下你的下一个问题…' : '输入你的问题，例如：我想了解退款政策…'} value={active.draft} onChange={e => updateConversation(active.id, c => ({ ...c, draft: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); submitMessage(); } }} aria-describedby="composer-hint" />
         <div className="composer-toolbar"><span className="composer-caption"><ShieldCheck size={14} aria-hidden="true" />{isPending ? '正在等待客服回复' : '回复经过内容检查'}</span><div className="composer-controls">{user.role === 'customer' && <button className="desk-text handoff-button" type="button" disabled={isPending || connection !== 'online'} onClick={() => startHumanHandoff(active.draft.trim() || [...active.messages].reverse().find(message => message.role === 'user')?.content)}>转人工客服</button>}{active.activeRunId && <button className="desk-text" type="button" disabled={cancellingRunId === active.activeRunId} onClick={() => void stopRun(active.activeRunId)}>{cancellingRunId === active.activeRunId ? '正在停止…' : '停止处理'}</button>}{active.draft.length > 7000 && <span className="character-count">{active.draft.length}/8000</span>}<button className="send-button" type="submit" disabled={!active.draft.trim() || isPending || connection !== 'online'} aria-label="发送消息" title="发送消息"><ArrowUp size={20} aria-hidden="true" /></button></div></div>
       </form></div><div className="composer-footer" id="composer-hint"><span>服务器保存已提交消息 · 内容由智能客服生成</span><span>Enter 发送<span className="keyboard-divider">/</span>Shift + Enter 换行</span></div></div>
-      </div>{canInspectWorkflow && workflowDocked && <aside className="workflow-docked"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} /></aside>}</div>
+      </div></Panel>
+        {canInspectWorkflow && workflowDocked && <>
+          <Separator className="workbench-resizer" aria-label="调整对话与协作面板宽度" />
+          <Panel id="workflow" defaultSize="34%" minSize="290px" maxSize="56%" className="workflow-panel-wrap" style={{ overflow: 'hidden' }}>
+            <aside className="workflow-docked" aria-label="Agent 协作侧栏"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} /></aside>
+          </Panel>
+        </>}
+      </Group>
     </main>}
     {view !== 'chat' && <button className="product-mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button>}
     {view === 'orders' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><OrdersOverview blocked={sidebarOpen && isMobile}

@@ -38,29 +38,32 @@ npm run build
 npm run test:e2e
 ```
 
-检查使用本机 Edge 的独立浏览器实例，覆盖连续对话、会话恢复、错误重试、删除确认、配置缺失、手机侧栏及不同屏幕宽度。
+检查使用本机 Edge 的独立浏览器实例（CI 使用 Chromium，可通过 `PLAYWRIGHT_BROWSER_CHANNEL` 指定），覆盖连续对话、会话恢复、错误重试、删除确认、配置缺失、手机侧栏、可拖拽协作分栏及不同屏幕宽度。
 自动化功能检查使用固定接口响应，不消耗模型额度。真实模型联调仍使用后端的 `scripts/verify_local.py --chat`。
 
 ## 文件
 
-- `src/App.tsx`：聊天、会话列表、发送反馈、复制与删除。
+- `src/App.tsx`：聊天、会话列表、发送反馈、复制与删除、可拖拽协作分栏。
 - `src/workspace.ts`：浏览器本地记录及恢复校验。
-- `src/styles.css`：布局与基础组件。
-- `src/theme.css`：深松绿 + 暖白视觉令牌、暗色主题、滚动显现与页面覆盖样式。
-- `src/ui/reveal.ts`：IntersectionObserver 滚动显现，异步渲染的卡片也会被观察。
-- `src/ui/theme.ts`：浅色 / 深色主题持久化与主题色同步。
-- `src/product/AdminOverview.tsx`：管理控制台「运营总览」仪表盘。
+- `src/tokens.css`：浅色设计令牌（含玻璃材质、实底与减透明降级）。
+- `src/styles.css`、`src/workflow.css`：布局、基础组件、聊天与协作面板样式。
+- `src/ui/motion.ts`、`src/ui/motion.css`：Anime.js 入场/状态动效封装，遵守 `prefers-reduced-motion`。
+- `src/ui/upgrade.css`：分栏拖拽柄、Recharts 图表容器、骨架屏、标题层级与响应式细化。
+- `src/ui/theme.ts`：浅色单主题与主题色同步。
+- `src/product/OrdersOverview.tsx`：订单总览（消费趋势 Recharts 柱状图、退款资格）。
+- `src/product/AdminOverview.tsx`：运营总览（Recharts 趋势/环形图、风险与动态）。
 - `vite.config.ts`：开发代理和构建配置。
 - `e2e/chat.spec.ts`：浏览器中的业务交互检查。
+- `e2e/resizable.spec.ts`：协作分栏拖拽、方向键调整、布局持久化与视口无溢出。
 - `e2e/overview.spec.ts`：运营总览、角色准入和移动端无横向溢出检查。
 
-## 视觉系统与管理控制台
+## 视觉系统
 
-界面采用「深松绿 + 暖白」体系：侧栏为暖米色，内容区为暖白，深色只用于欢迎横幅、登录介绍和运营总览首屏。`theme.css` 统一了圆角、阴影、字体层级、状态色和动效曲线；低动效偏好下会自动关闭位移与滚动动画。
+界面采用浅色企业工作台体系：冷调浅灰蓝画布 + 白色玻璃面板（≥90% 白）+ 靛蓝品牌色与天空蓝/紫/翠绿/琥珀辅助色。模块样式集中在 `tokens.css`、`styles.css`、`workflow.css`、`product/product.css`、`auth.css` 与 `ui/upgrade.css`，支持减透明、强制色与低动效降级。
 
 - 管理员登录后，侧栏「管理控制台」可进入 `#/overview` 运营总览。
-- 顶栏主题按钮位于侧栏底部，可在浅色与深色间切换；选择会写入 `localStorage`。
-- 欢迎页、常用咨询、管理面板使用滚动显现；趋势图、数字指标和 Agent 健康度带入场动效。
+- 界面为浅色单主题；`prefers-reduced-motion` 下入场与过渡动效关闭。
+- 欢迎页、常用咨询、管理面板使用 Anime.js 轻量入场；趋势图、数字指标和 Agent 健康度带入场动效。
 - 工单、知识管理、运行观测共用同一套后台卡片、分段标签、表格和状态徽标。
 
 `scripts/visual-check.mjs` 提供固定接口数据的多尺寸布局 / 对比度检查，`scripts/real-check.mjs` 使用本机管理员账号验证真实数据页面；两者都不输出账号密码。
@@ -70,7 +73,7 @@ npm run test:e2e
 
 ## 协作过程面板
 
-四 Agent 职责和执行路径已接入真实节点事件。宽屏常驻右侧，窄屏点击“协作过程”打开。
+四 Agent 职责和执行路径已接入真实节点事件。宽屏常驻右侧（可拖拽或方向键调整宽度并记住布局），窄屏点击“协作过程”打开。
 `src/workflow.ts` 解析 SSE，`WorkflowPanel.tsx` 展示路由与结构化结果，执行记录随每条回复保存。
 失败请求保留已发生的节点；旧版本 JSON 服务可兼容，但不模拟执行进度。
 `e2e/workflow.spec.ts` 通过真实分段 HTTP 响应检查中间状态、未调用分支、历史恢复和中断。

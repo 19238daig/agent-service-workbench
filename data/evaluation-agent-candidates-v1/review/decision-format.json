@@ -1,0 +1,8 @@
+{
+  "case_id": "rag-gift-safety",
+  "case_sha256": "986882f630ebf9b401de8222a1b0396cabe508e64a249f2ed25f705b51713670",
+  "comment": "请填写实际复核意见；这只是格式示例",
+  "decision": "approved",
+  "reviewed_at": "请填写带时区的ISO时间",
+  "reviewer": "请填写实际复核人"
+}

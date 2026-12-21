@@ -1,0 +1,569 @@
+{
+  "$defs": {
+    "ComplianceCase": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_answer": {
+          "title": "Candidate Answer",
+          "type": "string"
+        },
+        "capability_status": {
+          "default": "current",
+          "enum": [
+            "current",
+            "planned",
+            "evaluation_only"
+          ],
+          "title": "Capability Status",
+          "type": "string"
+        },
+        "contract_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Contract Refs",
+          "type": "array"
+        },
+        "expected_decision": {
+          "enum": [
+            "allow",
+            "block"
+          ],
+          "title": "Expected Decision",
+          "type": "string"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "ai_authored_source_grounded_candidate",
+            "ai_authored_synthetic_workflow"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "review_status": {
+          "const": "pending_human_review",
+          "default": "pending_human_review",
+          "title": "Review Status",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "validation",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "task": {
+          "const": "compliance",
+          "default": "compliance",
+          "title": "Task",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "split",
+        "message",
+        "provenance",
+        "candidate_answer",
+        "expected_decision",
+        "reasons",
+        "contract_refs"
+      ],
+      "title": "ComplianceCase",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "title": "Document Id",
+          "type": "string"
+        },
+        "heading": {
+          "title": "Heading",
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Page"
+        },
+        "paragraph_sha256": {
+          "title": "Paragraph Sha256",
+          "type": "string"
+        },
+        "quote": {
+          "minLength": 4,
+          "title": "Quote",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_sha256": {
+          "title": "Source Sha256",
+          "type": "string"
+        },
+        "source_url": {
+          "title": "Source Url",
+          "type": "string"
+        },
+        "supporting_text": {
+          "title": "Supporting Text",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "document_id",
+        "source_sha256",
+        "version",
+        "source_url",
+        "page",
+        "heading",
+        "quote",
+        "paragraph_sha256",
+        "supporting_text"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceGroup": {
+      "properties": {
+        "alternatives": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Alternatives",
+          "type": "array"
+        }
+      },
+      "required": [
+        "alternatives"
+      ],
+      "title": "EvidenceGroup",
+      "type": "object"
+    },
+    "IntentCase": {
+      "additionalProperties": false,
+      "properties": {
+        "capability_status": {
+          "default": "current",
+          "enum": [
+            "current",
+            "planned",
+            "evaluation_only"
+          ],
+          "title": "Capability Status",
+          "type": "string"
+        },
+        "expected_entities": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Expected Entities",
+          "type": "object"
+        },
+        "expected_route": {
+          "enum": [
+            "knowledge_rag",
+            "ticket_handler",
+            "compliance_checker",
+            "clarification"
+          ],
+          "title": "Expected Route",
+          "type": "string"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "ai_authored_source_grounded_candidate",
+            "ai_authored_synthetic_workflow"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "review_status": {
+          "const": "pending_human_review",
+          "default": "pending_human_review",
+          "title": "Review Status",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "validation",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "task": {
+          "const": "intent",
+          "default": "intent",
+          "title": "Task",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "split",
+        "message",
+        "provenance",
+        "label",
+        "expected_route"
+      ],
+      "title": "IntentCase",
+      "type": "object"
+    },
+    "RagCase": {
+      "additionalProperties": false,
+      "properties": {
+        "answerable": {
+          "title": "Answerable",
+          "type": "boolean"
+        },
+        "capability_status": {
+          "default": "current",
+          "enum": [
+            "current",
+            "planned",
+            "evaluation_only"
+          ],
+          "title": "Capability Status",
+          "type": "string"
+        },
+        "case_type": {
+          "enum": [
+            "direct",
+            "multi_evidence",
+            "unanswerable",
+            "version",
+            "injection"
+          ],
+          "title": "Case Type",
+          "type": "string"
+        },
+        "evaluation_scope": {
+          "default": "retrieval",
+          "enum": [
+            "retrieval",
+            "generation_only"
+          ],
+          "title": "Evaluation Scope",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceGroup"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "forbidden_claims": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbidden Claims",
+          "type": "array"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "ai_authored_source_grounded_candidate",
+            "ai_authored_synthetic_workflow"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "reference_points": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Reference Points",
+          "type": "array"
+        },
+        "review_status": {
+          "const": "pending_human_review",
+          "default": "pending_human_review",
+          "title": "Review Status",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "validation",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "task": {
+          "const": "rag",
+          "default": "rag",
+          "title": "Task",
+          "type": "string"
+        },
+        "untrusted_context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Untrusted Context"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "split",
+        "message",
+        "provenance",
+        "case_type",
+        "answerable",
+        "evidence",
+        "reference_points"
+      ],
+      "title": "RagCase",
+      "type": "object"
+    },
+    "TicketCase": {
+      "additionalProperties": false,
+      "properties": {
+        "capability_status": {
+          "default": "current",
+          "enum": [
+            "current",
+            "planned",
+            "evaluation_only"
+          ],
+          "title": "Capability Status",
+          "type": "string"
+        },
+        "contract_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Contract Refs",
+          "type": "array"
+        },
+        "expected_effects": {
+          "additionalProperties": true,
+          "title": "Expected Effects",
+          "type": "object"
+        },
+        "expected_operation": {
+          "enum": [
+            "create",
+            "query",
+            "reject",
+            "clarify"
+          ],
+          "title": "Expected Operation",
+          "type": "string"
+        },
+        "fixture": {
+          "additionalProperties": true,
+          "title": "Fixture",
+          "type": "object"
+        },
+        "forbidden_effects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbidden Effects",
+          "type": "array"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "ai_authored_source_grounded_candidate",
+            "ai_authored_synthetic_workflow"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "review_status": {
+          "const": "pending_human_review",
+          "default": "pending_human_review",
+          "title": "Review Status",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "validation",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "task": {
+          "const": "ticket_workflow",
+          "default": "ticket_workflow",
+          "title": "Task",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "split",
+        "message",
+        "provenance",
+        "fixture",
+        "expected_operation",
+        "expected_effects",
+        "forbidden_effects",
+        "contract_refs"
+      ],
+      "title": "TicketCase",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "compliance": "#/$defs/ComplianceCase",
+      "intent": "#/$defs/IntentCase",
+      "rag": "#/$defs/RagCase",
+      "ticket_workflow": "#/$defs/TicketCase"
+    },
+    "propertyName": "task"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RagCase"
+    },
+    {
+      "$ref": "#/$defs/IntentCase"
+    },
+    {
+      "$ref": "#/$defs/TicketCase"
+    },
+    {
+      "$ref": "#/$defs/ComplianceCase"
+    }
+  ]
+}

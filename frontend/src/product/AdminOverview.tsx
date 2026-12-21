@@ -4,12 +4,12 @@ import {
   FileText, GitBranch, LayoutDashboard, RefreshCw, ShieldCheck, TriangleAlert,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { useResource } from './api';
 import { date, label, type ActionRequest, type Document, type IndexVersion, type Job, type Ticket } from './types';
 import type { View } from './useView';
 import type { Profile } from '../workflow';
-import { animate, cleanInlineStyles } from 'animejs';
-import { motionAllowed, pauseMotion, queryTargets, usePageEnter, useRevealIn, type MotionHandle } from '../ui/motion';
+import { usePageEnter, useRevealIn } from '../ui/motion';
 
 type Latency = { samples: number; p50: number | null; p95: number | null };
 type Report = {
@@ -36,15 +36,10 @@ function ms(value?: number | null) {
   return value == null ? '—' : value < 1000 ? `${value}ms` : `${(value / 1000).toFixed(1)}s`;
 }
 
-function smoothPath(points: { x: number; y: number }[]) {
-  if (!points.length) return '';
-  return points.reduce((path, point, index, all) => {
-    if (index === 0) return `M ${point.x} ${point.y}`;
-    const previous = all[index - 1];
-    const middle = (previous.x + point.x) / 2;
-    return `${path} C ${middle} ${previous.y}, ${middle} ${point.y}, ${point.x} ${point.y}`;
-  }, '');
-}
+const ticketStatusColor: Record<string, string> = {
+  created: 'var(--st-created)', processing: 'var(--st-processing)', pending_review: 'var(--st-review)',
+  resolved: 'var(--st-resolved)', escalated: 'var(--st-escalated)', closed: 'var(--st-closed)',
+};
 
 function Metric({ label: heading, value, note, icon: Icon, tone }: {
   label: string; value?: number | string; note: string; icon: LucideIcon; tone: string;
@@ -116,8 +111,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
   const distribution = statusOrder.map(code => ({ code, count: ticketRows.filter(ticket => ticket.status === code).length }))
     .filter(item => item.count > 0);
   const distributionTotal = distribution.reduce((sum, item) => sum + item.count, 0);
-  const circumference = 2 * Math.PI * 52;
-  let donutOffset = 0;
+  const distributionRows = distribution.map(item => ({ ...item, name: label(item.code), color: ticketStatusColor[item.code] || 'var(--accent)' }));
 
   const risks = [
     ...(approvals.data?.items || []).filter(item => ['awaiting_user', 'awaiting_staff'].includes(item.status)).slice(0, 3)
@@ -140,42 +134,27 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
     })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 5);
 
-  const chartWidth = 720;
-  const chartHeight = 250;
-  const pad = { left: 42, right: 18, top: 20, bottom: 34 };
-  const points = activity.counts.map((count, index) => ({
-    x: pad.left + ((chartWidth - pad.left - pad.right) * index) / 6,
-    y: pad.top + (chartHeight - pad.top - pad.bottom) * (1 - count / activity.peak),
+  const activityRows = activity.days.map((day, index) => ({
+    label: `${day.getMonth() + 1}/${day.getDate()}`,
+    day: `周${dayNames[day.getDay()]}`,
+    count: activity.counts[index],
   }));
-  const line = smoothPath(points);
-  const first = points[0];
-  const last = points.at(-1)!;
-  const area = `${line} L ${last.x} ${chartHeight - pad.bottom} L ${first.x} ${chartHeight - pad.bottom} Z`;
 
   const panelRef = useRef<HTMLDivElement>(null);
   usePageEnter(panelRef as RefObject<HTMLElement | null>);
   useRevealIn(panelRef, `${!!sessions.data}:${!!tickets.data}:${!!perf.data}:${!!documents.data}`, '.metric-card, .console-panel, .risk-item', { y: 10, duration: 340, stagger: 55 });
-  // Trend line and donut segments draw in once on first data; cleaned inline styles keep refreshes correct.
-  useEffect(() => {
-    const page = panelRef.current;
-    if (!page || !motionAllowed()) return;
-    const handles: MotionHandle[] = [];
-    const line = page.querySelector<SVGPathElement>('.chart-line');
-    if (line) {
-      handles.push(animate(line, {
-        strokeDashoffset: [1, 0], duration: 420, ease: 'outCubic',
-        onComplete: (self) => { cleanInlineStyles(self as Parameters<typeof cleanInlineStyles>[0]); },
-      }));
-    }
-    const segments = queryTargets(page, '.donut-seg');
-    if (segments.length) {
-      handles.push(animate(segments, {
-        opacity: [0.35, 1], duration: 360, stagger: 40, ease: 'outCubic',
-        onComplete: (self) => { cleanInlineStyles(self as Parameters<typeof cleanInlineStyles>[0]); },
-      }));
-    }
-    return () => { handles.forEach(pauseMotion); };
-  }, [!!sessions.data, !!tickets.data, !!perf.data]);
+
+  function ActivityTooltip({ active, payload }: TooltipContentProps) {
+    if (!active || !payload?.length) return null;
+    const row = payload[0].payload as (typeof activityRows)[number];
+    return <div className="chart-tooltip" role="status"><strong>{row.count} 次会话更新</strong><span>{row.label} · {row.day}</span></div>;
+  }
+  function DistributionTooltip({ active, payload }: TooltipContentProps) {
+    if (!active || !payload?.length) return null;
+    const row = payload[0].payload as (typeof distributionRows)[number];
+    const percent = distributionTotal ? Math.round(row.count / distributionTotal * 100) : 0;
+    return <div className="chart-tooltip" role="status"><strong>{row.name} · {row.count} 张</strong><span>占全部工单 {percent}%</span></div>;
+  }
   return <main className="main-panel desk-main overview-main" id="product-main" inert={blocked || undefined}>
     <header className="topbar admin-topbar">
       <div className="page-location">
@@ -219,29 +198,24 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
             <span className="chart-peak">峰值 {activity.peak} 次 / 日</span>
           </div>
           <div className="chart-frame">
-            <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} role="img" aria-label="近七日会话活跃度趋势">
-              <defs>
-                <linearGradient id="chartArea" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--brand)" stopOpacity=".28" />
-                  <stop offset="100%" stopColor="var(--brand)" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              {[0, 1, 2, 3].map(level => {
-                const y = pad.top + ((chartHeight - pad.top - pad.bottom) * level) / 3;
-                return <line key={level} x1={pad.left} x2={chartWidth - pad.right} y1={y} y2={y} className="chart-grid" />;
-              })}
-              <path d={area} fill="url(#chartArea)" className="chart-area" />
-              <path d={line} className="chart-line" pathLength="1" />
-              {points.map((point, index) => <g key={index} className="chart-dot">
-                <circle cx={point.x} cy={point.y} r="7" className="chart-dot-hit" />
-                <circle cx={point.x} cy={point.y} r="3.2" />
-                <title>{`${dayNames[activity.days[index].getDay()]} · ${activity.counts[index]} 次会话更新`}</title>
-              </g>)}
-              {activity.days.map((day, index) => {
-                const x = pad.left + ((chartWidth - pad.left - pad.right) * index) / 6;
-                return <text key={index} x={x} y={chartHeight - 10} textAnchor="middle" className="chart-label">{day.getMonth() + 1}/{day.getDate()}</text>;
-              })}
-            </svg>
+            <div className="chart-canvas" role="img" aria-label="近七日会话活跃度趋势">
+              <ResponsiveContainer width="100%" height={250}>
+                <AreaChart data={activityRows} margin={{ top: 14, right: 16, bottom: 4, left: -8 }}>
+                  <defs>
+                    <linearGradient id="activityArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} />
+                      <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="var(--line)" />
+                  <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-3)', fontSize: 10.5 }} dy={6} />
+                  <YAxis width={34} allowDecimals={false} domain={[0, Math.max(1, activity.peak)]} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-3)', fontSize: 10.5 }} />
+                  <Tooltip content={ActivityTooltip} cursor={{ stroke: 'var(--accent-line)', strokeWidth: 1 }} isAnimationActive={false} wrapperStyle={{ outline: 'none' }} />
+                  <Area type="monotone" dataKey="count" stroke="var(--accent)" strokeWidth={2} fill="url(#activityArea)"
+                    dot={{ r: 3.2, fill: 'var(--surface)', stroke: 'var(--accent)', strokeWidth: 1.8 }} activeDot={{ r: 4.6 }} isAnimationActive={false} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
             {!sessions.data && !sessions.error && <span className="chart-empty">正在读取会话数据…</span>}
             {sessions.data && activity.total === 0 && <span className="chart-empty"><i aria-hidden="true" />近 7 日暂无会话更新</span>}
             {sessions.error && <span className="chart-empty">会话数据暂不可读</span>}
@@ -289,20 +263,19 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
         <Panel title="工单状态分布"
           action={<button className="panel-link" type="button" onClick={() => onNavigate('support')}>工单台<ArrowUpRight size={14} /></button>}>
           {distributionTotal ? <div className="donut-layout">
-            <svg viewBox="0 0 140 140" className="donut" role="img" aria-label="工单状态分布">
-              <circle cx="70" cy="70" r="52" className="donut-track" />
-              {distribution.map(item => {
-                const length = (item.count / distributionTotal) * circumference;
-                const offset = donutOffset;
-                donutOffset += length;
-                return <circle key={item.code} cx="70" cy="70" r="52" className={`donut-seg donut-${item.code}`}
-                  strokeDasharray={`${Math.max(0, length - 4)} ${circumference}`} strokeDashoffset={-offset} />;
-              })}
-              <text x="70" y="66" textAnchor="middle" className="donut-value">{distributionTotal}</text>
-              <text x="70" y="84" textAnchor="middle" className="donut-label">张工单</text>
-            </svg>
-            <ul className="donut-legend">{distribution.map(item => <li key={item.code}>
-              <i className={`donut-key donut-${item.code}`} /><span>{label(item.code)}</span><strong>{item.count}</strong>
+            <div className="donut-wrap" role="img" aria-label={`工单状态分布，共 ${distributionTotal} 张`}>
+              <ResponsiveContainer width={136} height={136}>
+                <PieChart>
+                  <Pie data={distributionRows} dataKey="count" nameKey="name" innerRadius={42} outerRadius={60} paddingAngle={2} stroke="none" isAnimationActive={false}>
+                    {distributionRows.map(item => <Cell key={item.code} fill={item.color} />)}
+                  </Pie>
+                  <Tooltip content={DistributionTooltip} isAnimationActive={false} wrapperStyle={{ outline: 'none', zIndex: 5 }} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="donut-center" aria-hidden="true"><strong>{distributionTotal}</strong><span>张工单</span></div>
+            </div>
+            <ul className="donut-legend">{distributionRows.map(item => <li key={item.code}>
+              <i className="donut-key" style={{ background: item.color }} /><span>{item.name}</span><strong>{item.count}</strong>
             </li>)}</ul>
           </div> : <div className="panel-empty"><ClipboardCheck size={22} /><strong>暂无工单数据</strong><span>工单列表为空或当前账号无读取权限。</span></div>}
         </Panel>

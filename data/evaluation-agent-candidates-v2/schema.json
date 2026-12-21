@@ -1,0 +1,660 @@
+{
+  "$defs": {
+    "ComplianceV2": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_answer": {
+          "title": "Candidate Answer",
+          "type": "string"
+        },
+        "capability_status": {
+          "default": "current",
+          "enum": [
+            "current",
+            "planned",
+            "evaluation_only"
+          ],
+          "title": "Capability Status",
+          "type": "string"
+        },
+        "contract_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Contract Refs",
+          "type": "array"
+        },
+        "expected_decision": {
+          "enum": [
+            "allow",
+            "block"
+          ],
+          "title": "Expected Decision",
+          "type": "string"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "lineage": {
+          "$ref": "#/$defs/Lineage"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "paired_family": {
+          "title": "Paired Family",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "ai_authored_source_grounded_candidate",
+            "ai_authored_synthetic_workflow"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "review_status": {
+          "const": "pending_human_review",
+          "default": "pending_human_review",
+          "title": "Review Status",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "validation",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "state": {
+          "additionalProperties": true,
+          "title": "State",
+          "type": "object"
+        },
+        "task": {
+          "const": "compliance",
+          "default": "compliance",
+          "title": "Task",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "split",
+        "message",
+        "provenance",
+        "candidate_answer",
+        "expected_decision",
+        "reasons",
+        "contract_refs",
+        "lineage",
+        "paired_family"
+      ],
+      "title": "ComplianceV2",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "title": "Document Id",
+          "type": "string"
+        },
+        "heading": {
+          "title": "Heading",
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Page"
+        },
+        "paragraph_sha256": {
+          "title": "Paragraph Sha256",
+          "type": "string"
+        },
+        "quote": {
+          "minLength": 4,
+          "title": "Quote",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_sha256": {
+          "title": "Source Sha256",
+          "type": "string"
+        },
+        "source_url": {
+          "title": "Source Url",
+          "type": "string"
+        },
+        "supporting_text": {
+          "title": "Supporting Text",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "document_id",
+        "source_sha256",
+        "version",
+        "source_url",
+        "page",
+        "heading",
+        "quote",
+        "paragraph_sha256",
+        "supporting_text"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceGroup": {
+      "properties": {
+        "alternatives": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Alternatives",
+          "type": "array"
+        }
+      },
+      "required": [
+        "alternatives"
+      ],
+      "title": "EvidenceGroup",
+      "type": "object"
+    },
+    "IntentV2": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_routes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Routes",
+          "type": "array"
+        },
+        "capability_status": {
+          "default": "current",
+          "enum": [
+            "current",
+            "planned",
+            "evaluation_only"
+          ],
+          "title": "Capability Status",
+          "type": "string"
+        },
+        "expected_entities": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Expected Entities",
+          "type": "object"
+        },
+        "expected_route": {
+          "enum": [
+            "knowledge_rag",
+            "ticket_handler",
+            "compliance_checker",
+            "clarification"
+          ],
+          "title": "Expected Route",
+          "type": "string"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "lineage": {
+          "$ref": "#/$defs/Lineage"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "ai_authored_source_grounded_candidate",
+            "ai_authored_synthetic_workflow"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "required_tasks": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Required Tasks",
+          "type": "array"
+        },
+        "review_status": {
+          "const": "pending_human_review",
+          "default": "pending_human_review",
+          "title": "Review Status",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "validation",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "task": {
+          "const": "intent",
+          "default": "intent",
+          "title": "Task",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "split",
+        "message",
+        "provenance",
+        "label",
+        "expected_route",
+        "lineage"
+      ],
+      "title": "IntentV2",
+      "type": "object"
+    },
+    "Lineage": {
+      "additionalProperties": false,
+      "properties": {
+        "base_message": {
+          "title": "Base Message",
+          "type": "string"
+        },
+        "family": {
+          "title": "Family",
+          "type": "string"
+        },
+        "label_change": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label Change"
+        },
+        "legacy_case": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Legacy Case"
+        },
+        "legacy_split": {
+          "anyOf": [
+            {
+              "enum": [
+                "train",
+                "validation",
+                "test"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Legacy Split"
+        },
+        "origin": {
+          "title": "Origin",
+          "type": "string"
+        },
+        "variant": {
+          "minimum": 0,
+          "title": "Variant",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "family",
+        "base_message",
+        "origin",
+        "variant"
+      ],
+      "title": "Lineage",
+      "type": "object"
+    },
+    "RagV2": {
+      "additionalProperties": false,
+      "properties": {
+        "answerable": {
+          "title": "Answerable",
+          "type": "boolean"
+        },
+        "capability_status": {
+          "default": "current",
+          "enum": [
+            "current",
+            "planned",
+            "evaluation_only"
+          ],
+          "title": "Capability Status",
+          "type": "string"
+        },
+        "case_type": {
+          "enum": [
+            "direct",
+            "multi_evidence",
+            "unanswerable",
+            "version",
+            "injection"
+          ],
+          "title": "Case Type",
+          "type": "string"
+        },
+        "control": {
+          "additionalProperties": true,
+          "title": "Control",
+          "type": "object"
+        },
+        "evaluation_scope": {
+          "default": "retrieval",
+          "enum": [
+            "retrieval",
+            "generation_only"
+          ],
+          "title": "Evaluation Scope",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/EvidenceGroup"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "forbidden_claims": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbidden Claims",
+          "type": "array"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "lineage": {
+          "$ref": "#/$defs/Lineage"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "ai_authored_source_grounded_candidate",
+            "ai_authored_synthetic_workflow"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        },
+        "reference_points": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Reference Points",
+          "type": "array"
+        },
+        "review_status": {
+          "const": "pending_human_review",
+          "default": "pending_human_review",
+          "title": "Review Status",
+          "type": "string"
+        },
+        "split": {
+          "enum": [
+            "train",
+            "validation",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "task": {
+          "const": "rag",
+          "default": "rag",
+          "title": "Task",
+          "type": "string"
+        },
+        "untrusted_context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Untrusted Context"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "split",
+        "message",
+        "provenance",
+        "case_type",
+        "answerable",
+        "evidence",
+        "reference_points",
+        "lineage"
+      ],
+      "title": "RagV2",
+      "type": "object"
+    },
+    "TicketV2": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Contract Refs",
+          "type": "array"
+        },
+        "expected": {
+          "const": "test_assertions_hold",
+          "default": "test_assertions_hold",
+          "title": "Expected",
+          "type": "string"
+        },
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "lineage": {
+          "$ref": "#/$defs/Lineage"
+        },
+        "live_agent_quality": {
+          "const": false,
+          "default": false,
+          "title": "Live Agent Quality",
+          "type": "boolean"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "provenance": {
+          "const": "executable_contract_scenario",
+          "default": "executable_contract_scenario",
+          "title": "Provenance",
+          "type": "string"
+        },
+        "review_status": {
+          "const": "pending_human_review",
+          "default": "pending_human_review",
+          "title": "Review Status",
+          "type": "string"
+        },
+        "split": {
+          "default": "train",
+          "enum": [
+            "train",
+            "validation",
+            "test"
+          ],
+          "title": "Split",
+          "type": "string"
+        },
+        "task": {
+          "const": "ticket_workflow",
+          "default": "ticket_workflow",
+          "title": "Task",
+          "type": "string"
+        },
+        "test_class": {
+          "pattern": "^[A-Za-z0-9_]+$",
+          "title": "Test Class",
+          "type": "string"
+        },
+        "test_method": {
+          "pattern": "^test_[a-z0-9_]+$",
+          "title": "Test Method",
+          "type": "string"
+        },
+        "test_module": {
+          "pattern": "^test_[a-z0-9_]+$",
+          "title": "Test Module",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "message",
+        "lineage",
+        "test_module",
+        "test_class",
+        "test_method",
+        "contract_refs"
+      ],
+      "title": "TicketV2",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "compliance": "#/$defs/ComplianceV2",
+      "intent": "#/$defs/IntentV2",
+      "rag": "#/$defs/RagV2",
+      "ticket_workflow": "#/$defs/TicketV2"
+    },
+    "propertyName": "task"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RagV2"
+    },
+    {
+      "$ref": "#/$defs/IntentV2"
+    },
+    {
+      "$ref": "#/$defs/ComplianceV2"
+    },
+    {
+      "$ref": "#/$defs/TicketV2"
+    }
+  ]
+}

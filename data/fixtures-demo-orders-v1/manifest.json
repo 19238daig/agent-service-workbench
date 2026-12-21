@@ -1,0 +1,9 @@
+{
+  "version": "order-fixtures-v1",
+  "records": 14,
+  "sha256": "df5610ceaad1f0e6bcc4271d0f4b27262ed2465101a2df345723bdb06e7c32ad",
+  "reference_time": "2026-11-14T00:00:00+00:00",
+  "policy_version": "synthetic-shop-refund-v1",
+  "provenance": "ai_authored_synthetic_business_scenarios",
+  "not_real_orders": true
+}

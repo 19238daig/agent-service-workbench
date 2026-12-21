@@ -8,6 +8,7 @@ import './product/product.css';
 import './auth.css';
 import './theme.css';
 import './ui/motion.css';
+import './ui/upgrade.css';
 import { initMotion } from './ui/motion';
 import { initTheme } from './ui/theme';
 

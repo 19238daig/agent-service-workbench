@@ -96,13 +96,13 @@
     radial-gradient(900px 560px at 8% -12%, rgba(99, 102, 241, .13), transparent 60%),
     radial-gradient(760px 520px at 96% -4%, rgba(56, 189, 248, .10), transparent 62%),
     radial-gradient(820px 620px at 72% 108%, rgba(167, 139, 250, .09), transparent 64%);
-  --glass-panel: rgb(255 255 255 / .86);
-  --glass-panel-strong: rgb(255 255 255 / .93);
-  --glass-panel-soft: rgb(255 255 255 / .72);
-  --glass-pop: rgb(255 255 255 / .94);
+  --glass-panel: rgb(255 255 255 / .90);
+  --glass-panel-strong: rgb(255 255 255 / .96);
+  --glass-panel-soft: rgb(255 255 255 / .82);
+  --glass-pop: rgb(255 255 255 / .97);
   --glass-stroke: rgb(22 40 76 / .10);
   --glass-stroke-strong: rgb(22 40 76 / .16);
-  --glass-edge: rgb(255 255 255 / .82);
+  --glass-edge: rgb(255 255 255 / .86);
   --glass-frost: blur(18px) saturate(115%);
   --glass-frost-soft: blur(12px) saturate(110%);
   --glass-scrim: rgb(22 34 74 / .30);
@@ -132,8 +132,8 @@
   --press-scale: .976;
 
   /* Layout */
-  --rail-w: 248px;
-  --content-w: 760px;
+  --rail-w: 252px;
+  --content-w: 820px;
 
   color-scheme: light;
 }

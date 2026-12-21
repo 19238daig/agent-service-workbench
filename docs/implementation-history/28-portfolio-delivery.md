@@ -125,3 +125,11 @@
 - 滑动窗口修正：超预算消息立即停止向前取更旧消息，避免跳过长消息拼回旧短消息；输出预留与 `max_output_tokens=6144` 对齐。
 - Grounded RAG 输入上下文增加单片 4000 字符、总 payload 16000 字符上限；Redis 短期记忆异常时降级进程内缓存。新增 `test_context_management.py`。
 - 前端集成 `animejs@5.1.0`（`ui/motion.ts`、`ui/motion.css`）：登录页、欢迎页、消息卡片、等待态步骤、流式回答光标、协作面板节点、订单/管理/观测/工单/知识页面及弹窗的轻量入场与状态动画；尊重 `prefers-reduced-motion`，保留全部 DOM/aria/测试选择器。
+
+## 2026-12-21 前端界面优化整改（生产化 UI/UX）
+
+- 依赖策略：在已有 React 19 + TypeScript strict + Vite + Lucide + Anime.js 基础上，按需新增 `recharts@3.11.3`（图表）与 `react-resizable-panels@4.27.6`（可拖拽分栏）；未引入 Tailwind/shadcn/Radix/Motion/dnd-kit/Zustand/TanStack Query，避免与既有 CSS 令牌、状态和测试选择器冲突，打包产物保持路由级懒加载。
+- 布局与交互：聊天主区与 Agent 协作面板改为可拖拽/键盘可调分栏（最小宽度 290px、可折叠、布局持久化到 localStorage，`e2e/resizable.spec.ts` 覆盖拖拽、方向键、刷新保持及移动端无溢出）；桌面默认 34% 协作栏。
+- 数据可视化：订单总览近 6 个月消费趋势、运营总览近 7 日会话活跃度与工单状态分布迁移到 Recharts（保留 `role="img"`、`aria-label`、月度数据表、空状态与峰值标注）；图表使用设计令牌颜色与自定义 Tooltip，加载完成后不依赖截图时机。
+- 视觉与状态：玻璃面板白度/文字对比度提升（`tokens.css`），统一页头高度、标题层级、卡片与输入区圆角；订单总览与懒加载页面新增骨架屏/加载占位，空状态统一图标+说明+操作；动效、减透明、强制色模式降级保持。
+- 验证：`npm run build` 通过（仅 Vite 体积提示）；完整 Playwright 套件 63 项通过，新增 `e2e/resizable.spec.ts` 2 项通过（合计 65 项）；Playwright 模拟接口造成的本地 `ECONNREFUSED` 代理日志不影响结果。

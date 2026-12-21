@@ -1,0 +1,97 @@
+{
+  "files": {
+    "challenge/cases.jsonl": {
+      "records": 50,
+      "sha256": "23145e61d461be32dde3614431971c4e5e98bf150ab785cc3af6b604b3dd4dbe"
+    },
+    "intent/test.jsonl": {
+      "records": 100,
+      "sha256": "001a00afc7ac1639e25600916b530e3d43643bef2211c7ddd63e121669a2a8c7"
+    },
+    "intent/train.jsonl": {
+      "records": 350,
+      "sha256": "c7a23259836bc0464c758896497382ef652012621bac5f8cb715f60281bb8a0b"
+    },
+    "intent/validation.jsonl": {
+      "records": 50,
+      "sha256": "02dc0458fe94c17ec568eaa9ccad4a20134036cff18a7303f3a67b4068fee183"
+    },
+    "knowledge/account_guide.md": {
+      "records": 1,
+      "sha256": "758f2b70a2ef0ba94a229e2c64752d1571b31c3c875b1326d745aa62c1ac9c11"
+    },
+    "knowledge/complaint_guide.md": {
+      "records": 1,
+      "sha256": "dc2bee253152845a1ed7b918b9984ed6a4822c9039d333cd2d3f88a34bbb1fa7"
+    },
+    "knowledge/documents.json": {
+      "records": 12,
+      "sha256": "3a663026c032211d73f9c2c82a2ae4d077ea8f9207bb72747bd0ada9a70203c5"
+    },
+    "knowledge/order_guide.md": {
+      "records": 1,
+      "sha256": "d5167fdd462c66a20d60a9141468f76b06a53fc3534f2c04430dbfe134fa886b"
+    },
+    "knowledge/payment_help.md": {
+      "records": 1,
+      "sha256": "8fad674745a4271f5337a9fa39e0e5dcd13bfce4d9892dfeda79296141d19ba0"
+    },
+    "knowledge/privacy_rules.md": {
+      "records": 1,
+      "sha256": "bcce67cc72d00efd96382c500894f0ae41c3bbdacfce88a1357a3ef859f26256"
+    },
+    "knowledge/product_faq.md": {
+      "records": 1,
+      "sha256": "e2e2035ed5aaafbd797da7bdbbd5f5df8f49998e014df3035b4da429aa4a21a6"
+    },
+    "knowledge/refund_policy.md": {
+      "records": 1,
+      "sha256": "7cfff112d9087c2808e90ccf9bf4950de5557689b878492fc460813f3d039d64"
+    },
+    "knowledge/refund_timing.md": {
+      "records": 1,
+      "sha256": "b388126e11cd0b37db97fa9514df2c7857db32faf300d1521d3c07e1e9fa4495"
+    },
+    "knowledge/return_process.md": {
+      "records": 1,
+      "sha256": "8797cb03f47db12f545feaade9767c9fe7c99aeb5b013ec38d2c97f224b6a017"
+    },
+    "knowledge/security_guide.md": {
+      "records": 1,
+      "sha256": "5cb6977120292805306971733996279549e5bfb1cee2ec4b4a0e0fcfe8e6ea65"
+    },
+    "knowledge/shipping_policy.md": {
+      "records": 1,
+      "sha256": "03a449ca55eafcb9ed348896fb040c093b0bfc8eeaaa10e8d4cfcb4bc19280fd"
+    },
+    "knowledge/ticket_workflow.md": {
+      "records": 1,
+      "sha256": "0d5481c55b5256fd88c5d9c2914abcd7687ccd7c45f6faf9e5bfc28efb768a8e"
+    },
+    "rag/test.jsonl": {
+      "records": 24,
+      "sha256": "309f4a5f06404d2ce6b76739ca748cd235094fa49d44f86c2833f34e9bb1cd22"
+    },
+    "rag/train.jsonl": {
+      "records": 72,
+      "sha256": "8418db4b6a165172d17b8d9d42e559895e1c87d49dab17214d6d39b7d8c70d13"
+    },
+    "rag/validation.jsonl": {
+      "records": 24,
+      "sha256": "168597477029e6d1da02df2e4c76be3537aa86075746d153b51cef0c214028cd"
+    }
+  },
+  "human_reviewed": false,
+  "license": "MIT (project-authored synthetic assets)",
+  "provenance": "AI-authored synthetic demo; no real customer records; no external benchmark claims",
+  "release_id": "synthetic-after-sales-v1",
+  "seed": 20261113,
+  "split_method": "intent: 7/1/2 scenario groups per class; all paraphrases remain together; rag: question groups",
+  "version": "v1",
+  "warnings": [
+    "not a representative production test set",
+    "no large language model fine-tuning performed",
+    "challenge cases include capabilities not implemented in phase one",
+    "knowledge stores facts only; labelled QA stays outside retrieval"
+  ]
+}

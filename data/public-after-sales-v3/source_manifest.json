@@ -1,0 +1,112 @@
+{
+  "id": "public-after-sales-v3",
+  "snapshot_date": "2026-11-21",
+  "original_bytes_preserved": true,
+  "generated_knowledge": false,
+  "sources": [
+    {
+      "file": "online_returns_2020.html",
+      "title": "网络购买商品七日无理由退货暂行办法",
+      "publisher": "北京市市场监督管理局转载国家市场监督管理总局规章",
+      "version": "2020-revision-31",
+      "effective_from": "2020-10-23",
+      "collection": "consumer_reference",
+      "source_type": "official_legal_text",
+      "license": "CN-official-legal-text",
+      "url": "https://scjgj.beijing.gov.cn/cxfw/flfgcxfw/xfzqybhl/202006/t20200618_1928078.html",
+      "bytes": 160807,
+      "sha256": "8225253920a6d46c136f92ecaeb577342c7d3146f9a5b90d769805351ee4dd7b"
+    },
+    {
+      "file": "consumer_protection_decree_778.html",
+      "title": "中华人民共和国消费者权益保护法实施条例",
+      "publisher": "国务院（司法部行政法规库）",
+      "version": "2024-decree-778",
+      "effective_from": "2024-07-01",
+      "collection": "consumer_reference",
+      "source_type": "official_legal_text",
+      "license": "CN-official-legal-text",
+      "url": "https://xzfg.moj.gov.cn/front/law/detail?LawID=1708",
+      "bytes": 51159,
+      "sha256": "3f5adb8214aee2e37aa2a0549c4cc306d380328eed9b96f044efe10bc1bc74dd"
+    },
+    {
+      "file": "ecommerce_law_2018.html",
+      "title": "中华人民共和国电子商务法",
+      "publisher": "全国人大常委会（商务部转载）",
+      "version": "2018-law",
+      "effective_from": "2019-01-01",
+      "collection": "consumer_reference",
+      "source_type": "official_legal_text",
+      "license": "CN-official-legal-text",
+      "url": "https://www.mofcom.gov.cn/zhrmghgdzswf/fg/art/2018/art_cc9187dd95cd40158552d78a610e8c29.html",
+      "bytes": 36515,
+      "sha256": "f91ee84d3cd9a4b3eda7a1def1f2282269c7dbcc2c4676e136f738156de22b59"
+    },
+    {
+      "file": "online_consumption_disputes_2022.html",
+      "title": "最高人民法院关于审理网络消费纠纷案件适用法律若干问题的规定（一）",
+      "publisher": "最高人民法院",
+      "version": "2022-spc-8",
+      "effective_from": "2022-03-15",
+      "collection": "consumer_reference",
+      "source_type": "official_legal_text",
+      "license": "CN-official-legal-text",
+      "url": "https://www.court.gov.cn/zixun/xiangqing/348031.html",
+      "bytes": 19672,
+      "sha256": "0cbbd648f8d5b7fdb0699dcdc6a8fd345def7799785e3823c81d75d9478c6537"
+    },
+    {
+      "file": "express_market_rules_2024.pdf",
+      "title": "快递市场管理办法",
+      "publisher": "中华人民共和国交通运输部",
+      "version": "2023-mot-22",
+      "effective_from": "2024-03-01",
+      "collection": "consumer_reference",
+      "source_type": "official_legal_text",
+      "license": "CN-official-legal-text",
+      "url": "https://xxgk.mot.gov.cn/gz/202401/W020240104511992064487.pdf",
+      "bytes": 293886,
+      "sha256": "d642d199397de0df776ed9aa90289867b8588581f3a830325fafdf2273d52b1c"
+    },
+    {
+      "file": "platform_rules_supervision_2026.html",
+      "title": "网络交易平台规则监督管理办法",
+      "publisher": "国家市场监督管理总局、国家互联网信息办公室（商务部转载）",
+      "version": "2025-joint-116",
+      "effective_from": "2026-02-01",
+      "collection": "consumer_reference",
+      "source_type": "official_legal_text",
+      "license": "CN-official-legal-text",
+      "url": "https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=104742",
+      "bytes": 32500,
+      "sha256": "bba228dd99d27efef07b8f017c28391df45a9214fd714bb58a84ad554a976dc5"
+    },
+    {
+      "file": "market_complaints_2026.html",
+      "title": "市场监督管理投诉举报处理办法",
+      "publisher": "国家市场监督管理总局（商务部转载）",
+      "version": "2025-samr-121",
+      "effective_from": "2026-04-15",
+      "collection": "consumer_reference",
+      "source_type": "official_legal_text",
+      "license": "CN-official-legal-text",
+      "url": "https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=105600",
+      "bytes": 33610,
+      "sha256": "046fbdd356348711b1163fd5ef97580f8734484838f729b5a193970c36bea4b0"
+    },
+    {
+      "file": "consumer_rights_law_2013.html",
+      "title": "中华人民共和国消费者权益保护法",
+      "publisher": "全国人大常委会（商务部转载）",
+      "version": "2013-revision",
+      "effective_from": "2014-03-15",
+      "collection": "consumer_reference",
+      "source_type": "official_legal_text",
+      "license": "CN-official-legal-text",
+      "url": "https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=5018",
+      "bytes": 38157,
+      "sha256": "fc68fbb09974272b7f47ad8a06965325df738f6df2c276e75143d7fc503952c4"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+﻿智能客服：React + FastAPI
+
+双击“启动智能客服.cmd”打开聊天页面。
+聊天地址：http://127.0.0.1:8000/
+开发接口文档：http://127.0.0.1:8000/docs
+
+项目目录：E:\smart-cs-multi-agent
+Python 虚拟环境：项目根目录 .venv
+模型配置和密钥：项目根目录 .env（原配置保留）
+后端源码：src\smart_cs
+前端源码：frontend\src
+
+聊天页面支持输入发送、连续对话、新建与搜索会话、历史恢复、Markdown 回复、复制和失败重试。
+Enter 发送，Shift + Enter 换行。点击推荐问题会填入输入框，编辑后再发送。
+
+日常仅启动 FastAPI 即可，构建好的 React 页面由它一起提供，不需要另开前端服务。
+PowerShell 在根目录运行：
+.\.venv\Scripts\python.exe start.py --open-browser
+
+修改前端后，在 frontend 目录运行 npm run build，然后刷新浏览器。
+首次在新电脑安装前端时，先运行 npm ci，再运行 npm run build。
+开发前端可运行 npm run dev，开发请求会转发到 8000 端口的 FastAPI。
+
+Python 回归检查（根目录）：
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+浏览器检查（frontend 目录）：
+npm run test:e2e
+
+历史文本保存在当前浏览器。后端默认使用内存，服务重启后旧会话上下文会失效，页面会提示后续使用新会话。
+工单、订单和知识检索仍采用项目自带的演示实现。
+更多说明见 README.md、frontend\README.md 和 docs\deployment.md。
+
+
+各 Agent 的模型配置也位于根目录 .env：
+INTENT_MODEL_NAME：意图识别
+KNOWLEDGE_MODEL_NAME：知识检索和回答
+TICKET_MODEL_NAME：工单分析
+COMPLIANCE_MODEL_NAME：合规与风险咨询
+空值继承 MODEL_NAME。修改后重启服务生效，原密钥不需要重新填写。
+详细选择依据见 docs\agent-models.md。

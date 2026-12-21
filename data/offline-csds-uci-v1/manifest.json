@@ -1,0 +1,43 @@
+{
+  "id": "real-data-v1",
+  "csds": {
+    "publisher": "Lin et al., EMNLP 2021",
+    "paper": "https://aclanthology.org/2021.emnlp-main.365/",
+    "release_page": "https://github.com/xiaolinAndy/CSDS",
+    "download_folder": "https://drive.google.com/drive/folders/1IrpEUTR2ZanN0ZKmKcbaXjruTAD9JLkF",
+    "license_status": "Authors provide a benchmark download. Dataset-specific terms for commercial use and redistribution were not verified. Local offline evaluation only.",
+    "files": {
+      "train": {
+        "file": "csds-train.json",
+        "url": "https://drive.usercontent.google.com/download?id=1-xwmTxDAZXlt3YhPBgQWETzw_yM5Xui2&export=download&confirm=t",
+        "bytes": 61703080,
+        "records": 9101,
+        "sha256": "737f9be2c591b021dbfa1ff177b4ff0e5d8f81f03d3158ab9ea9a2fdaeed8909"
+      },
+      "validation": {
+        "file": "csds-val.json",
+        "url": "https://drive.usercontent.google.com/download?id=1JLW5iRUjdFz1BUGypyGHAm6vEkMI20sS&export=download&confirm=t",
+        "bytes": 5397066,
+        "records": 800,
+        "sha256": "2a2a806146b5b6f39aaa280531ca067a02a98bdb4092f63de4f808024d141c61"
+      },
+      "test": {
+        "file": "csds-test.json",
+        "url": "https://drive.usercontent.google.com/download?id=1xpHJWJd5kLnq9tKqzqE-928FgYEryka1&export=download&confirm=t",
+        "bytes": 5197882,
+        "records": 800,
+        "sha256": "7284125cbed0fb5beb7cd4526f3c1fd7b7a14add55862743bbd25d81a8ae86eb"
+      }
+    }
+  },
+  "online_retail": {
+    "publisher": "Daqing Chen, UCI Machine Learning Repository",
+    "release_page": "https://doi.org/10.24432/C5BW33",
+    "license": "CC BY 4.0",
+    "file": "online-retail.csv",
+    "url": "https://archive.ics.uci.edu/static/public/352/data.csv",
+    "bytes": 45038760,
+    "records": 541909,
+    "sha256": "a2f79bbdd4463df6db8a3f5a50b9c980ae8f645a370bf5e2c0d6097f9e817b05"
+  }
+}

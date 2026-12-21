@@ -1,0 +1,170 @@
+/* =========================================================================
+   Production UI polish: resizable workbench, chart surfaces, skeletons,
+   readable glass hierarchy and restrained interactive states.
+   Loaded after the base sheets so it only refines existing components.
+   ========================================================================= */
+
+/* ------------------------------------------------------------ Workbench split */
+.workbench[data-group] { background: transparent; }
+.workbench > [data-panel] > .chat-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+.chat-panel > .chat-column { flex: 1; min-height: 0; height: 100%; }
+.workbench-resizer {
+  position: relative; width: 10px; flex: 0 0 10px; cursor: col-resize;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; outline: none; touch-action: none;
+}
+.workbench-resizer::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; transform: translateX(-50%);
+  background: var(--glass-stroke); transition: background-color var(--dur) var(--ease), width var(--dur) var(--ease);
+}
+.workbench-resizer::after {
+  content: ""; position: relative; z-index: 1; width: 4px; height: 40px; border-radius: 999px;
+  background: var(--line-strong); opacity: .55;
+  transition: opacity var(--dur) var(--ease), background-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.workbench-resizer:hover::before, .workbench-resizer[data-resizing]::before, .workbench-resizer:focus-visible::before { background: var(--accent-line); width: 2px; }
+.workbench-resizer:hover::after, .workbench-resizer[data-resizing]::after, .workbench-resizer:focus-visible::after { opacity: 1; background: var(--accent); transform: scaleY(1.2); }
+.workbench-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.workbench > [data-panel] > .workflow-panel-wrap { display: flex; height: 100%; min-height: 0; overflow: hidden; }
+.workflow-panel-wrap > .workflow-docked {
+  width: 100%; height: 100%; flex: 1 1 auto; border-left: 0; overflow-y: auto;
+  background: var(--glass-panel); box-shadow: none;
+  -webkit-backdrop-filter: var(--glass-frost); backdrop-filter: var(--glass-frost);
+}
+
+/* ------------------------------------------------------------ Welcome hero */
+.welcome { margin-top: clamp(32px, 7vh, 72px); }
+.welcome-mark { width: 56px; height: 56px; margin-bottom: 18px; }
+.welcome-mark svg { width: 56px; height: 56px; border-radius: 16px; }
+.welcome h1 { font-size: clamp(24px, 2.3vw, 30px); letter-spacing: -.035em; line-height: 1.3; }
+.welcome-description { font-size: 14px; max-width: 40em; color: var(--text-2); }
+.welcome-pills { gap: 9px; margin-bottom: 24px; }
+.welcome-pills span { padding: 5px 12px; font-size: 12px; font-weight: 500; color: var(--text-2); background: var(--glass-panel-strong); }
+.suggestions > button { min-height: 116px; }
+.suggestions > button > svg:first-child { width: 36px; height: 36px; padding: 8px; border-radius: 11px; }
+.suggestions strong { font-size: 13.5px; }
+.suggestions button > span:not(.suggestion-arrow) { font-size: 12.5px; line-height: 1.6; }
+.workflow-overview { padding: 13px 15px; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.workflow-overview:hover { transform: translateY(-1px); }
+.overview-branches { gap: 2px; }
+
+/* ---------------------------------------------------------- Message polish */
+.message-list { padding-top: 24px; }
+.message { margin-bottom: 26px; }
+.message-user .message-text { border-radius: 16px 16px 4px 16px; padding: 11px 14px; font-size: 13.5px; }
+.message-byline strong { font-size: 13px; }
+.message-byline > span { padding: 2px 9px; }
+.message-text { line-height: 1.78; }
+.source-citations { border-radius: 0 12px 12px 0; padding: 10px 13px; }
+.followup-suggestions { gap: 8px; margin-top: 12px; }
+.suggestion-chip { min-height: 34px; padding: 6px 12px; font-size: 12px; }
+
+/* -------------------------------------------------------------- Composer */
+.composer { border-radius: 20px; padding: 13px 14px 10px; }
+.composer textarea { font-size: 14px; }
+.composer-footer { padding-top: 9px; }
+.composer-caption { font-size: 11.5px; }
+
+/* -------------------------------------------------------- Chart surfaces */
+.chart-canvas { width: 100%; }
+.order-chart-frame .chart-canvas { height: 236px; }
+.order-chart-frame .recharts-surface { overflow: visible; }
+.chart-frame .chart-canvas { height: 250px; }
+.chart-tooltip {
+  display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; border-radius: 9px;
+  background: var(--text); color: #ffffff; box-shadow: var(--shadow-pop); white-space: nowrap; font-size: 11px;
+  border: 1px solid rgb(255 255 255 / .08);
+}
+.chart-tooltip strong { font-size: 12px; font-weight: 600; }
+.chart-tooltip span { color: rgb(255 255 255 / .82); font-size: 10.5px; }
+.order-chart-frame { position: relative; }
+.chart-peak-label {
+  position: absolute; top: 4px; transform: translateX(-50%); pointer-events: none;
+  font-size: 11px; font-weight: 600; color: var(--accent-text); font-variant-numeric: tabular-nums;
+  padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-line);
+  white-space: nowrap;
+}
+.recharts-wrapper { font-family: var(--font-sans); }
+.recharts-wrapper:focus, .recharts-surface:focus { outline: none; }
+.recharts-default-tooltip { border-radius: 9px !important; }
+
+.donut-wrap { position: relative; width: 136px; height: 136px; flex-shrink: 0; display: grid; place-items: center; }
+.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.donut-center strong { font-size: 21px; font-weight: 600; letter-spacing: -.025em; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.donut-center span { font-size: 10px; color: var(--text-3); margin-top: 2px; }
+.donut-legacy { display: none; }
+.donut-legend li { padding: 2px 0; }
+.donut-layout { gap: 18px; }
+
+/* ----------------------------------------------------------- Page loading */
+.page-loading { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 900px; }
+.page-loading-bar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; margin-bottom: 8px; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line); }
+.page-loading strong { font-size: 14px; font-weight: 600; color: var(--text); }
+.page-loading .skeleton-line { width: 100%; max-width: 860px; margin-top: 12px; }
+
+/* ------------------------------------------------------------ Skeletons */
+@keyframes skeleton-shimmer { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+.skeleton-line, .skeleton-block, .skeleton-chart {
+  display: block; border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-3) 0%, var(--surface-2) 42%, var(--surface-3) 84%);
+  background-size: 240% 100%; animation: skeleton-shimmer 1.5s ease-in-out infinite;
+}
+.skeleton-line { height: 12px; margin: 9px 0; }
+.skeleton-line.w-30 { width: 30%; } .skeleton-line.w-40 { width: 40%; } .skeleton-line.w-50 { width: 50%; }
+.skeleton-line.w-70 { width: 70%; } .skeleton-line.w-80 { width: 80%; } .skeleton-line.w-90 { width: 90%; }
+.skeleton-block { height: 26px; width: 46%; margin: 14px 0 10px; border-radius: 9px; }
+.skeleton-chart { height: 188px; width: 100%; margin-top: 14px; border-radius: 12px; }
+.skeleton-dashboard { display: grid; gap: 14px; }
+.skeleton-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.skeleton-panels { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; }
+.skeleton-card {
+  border: 1px solid var(--glass-stroke); border-radius: var(--radius-card); background: var(--glass-panel);
+  padding: 15px 16px; box-shadow: var(--shadow-card); min-width: 0;
+}
+.skeleton-card.tall { min-height: 236px; }
+.skeleton-cards { display: grid; gap: 10px; }
+.skeleton-lines { padding: 4px 0; }
+@media (max-width: 1180px) { .skeleton-panels { grid-template-columns: 1fr; } }
+@media (max-width: 800px) { .skeleton-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } }
+
+/* ------------------------------------------------------- Page headings */
+.desk-page-heading h1 { font-size: 22px; letter-spacing: -.03em; }
+.overview-page .desk-page-heading { margin-bottom: 16px; }
+.overview-page .desk-page-heading p { margin: 4px 0 0; font-size: 13px; color: var(--text-2); line-height: 1.6; }
+.panel-empty.compact { padding: 16px 10px; }
+.performance-stats > div, .metric-card, .console-panel { border-radius: var(--radius-card); }
+.console-panel { padding: 17px 19px; }
+
+/* ------------------------------------------------- Sidebar / nav contrast */
+.desk-nav button[aria-current="page"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / .6); }
+.new-conversation { height: 38px; letter-spacing: -.01em; }
+.conversation-item.is-active { box-shadow: inset 0 1px 0 rgb(255 255 255 / .55); }
+.history-heading { margin-top: 2px; }
+
+/* ------------------------------------------------- Responsive refinements */
+@media (min-width: 801px) and (max-width: 1180px) {
+  .workflow-docked { width: 100%; }
+}
+@media (max-width: 800px) {
+  .desk-page { padding: 18px 14px 36px; }
+  .console-panel { padding: 14px; }
+  .order-chart-frame .chart-canvas { height: 220px; }
+  .chart-frame .chart-canvas { height: 220px; }
+}
+@media (max-width: 540px) {
+  .welcome { margin-top: 22px; }
+  .welcome h1 { font-size: 21px; }
+  .suggestions > button { min-height: 0; }
+  .suggestion-chip { min-height: 36px; }
+  .orders-metrics { gap: 9px; }
+}
+
+/* ------------------------------------------------------ Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line, .skeleton-block, .skeleton-chart { animation: none; }
+  .workflow-overview:hover, .order-card:hover, .metric-card:hover, .desk-list > button:hover { transform: none; }
+}
+@media (forced-colors: active) {
+  .chart-tooltip, .chart-peak-label, .skeleton-card { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+  .workbench-resizer { border-left: 1px solid CanvasText; border-right: 1px solid CanvasText; }
+}

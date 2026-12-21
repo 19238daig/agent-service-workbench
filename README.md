@@ -128,7 +128,7 @@ flowchart TD
 
 | 层 | 技术 |
 | --- | --- |
-| 前端 | React、TypeScript、Vite |
+| 前端 | React 19、TypeScript strict、Vite、Recharts、react-resizable-panels、Lucide、Anime.js |
 | 后端 | Python 3.12、FastAPI、Pydantic、SQLAlchemy async |
 | Agent | LangGraph、LangChain Core |
 | 数据 | PostgreSQL、pgvector、Redis、Celery |

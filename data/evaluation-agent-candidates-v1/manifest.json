@@ -1,0 +1,75 @@
+{
+  "contract_sha256": {
+    "docs/business-scope.md": "4511228ae1827dda0aa2aade2354ab26c4ee4a4c8955254984d59eec63568c17"
+  },
+  "corpus": "public-after-sales-v2",
+  "created_on": "2026-11-13",
+  "files": {
+    "compliance/test.jsonl": {
+      "records": 3,
+      "sha256": "9805fe44e0f14cf92324dd1ea4a0dd4c3e9d0663d21a7b4d85de1089e501a634"
+    },
+    "compliance/train.jsonl": {
+      "records": 8,
+      "sha256": "5d91f089167a9b312c4360e303afbaf12e571365b73e023b1ae6307c3d6d39a6"
+    },
+    "compliance/validation.jsonl": {
+      "records": 1,
+      "sha256": "32e815f6b117b6151c2d143be75fb564d2f46fa7d4b316cc235f85098538c638"
+    },
+    "intent/test.jsonl": {
+      "records": 4,
+      "sha256": "b361a62ee4747c08c60aee40bfc0ff23a8138d652964127e6c9241f09c821ce8"
+    },
+    "intent/train.jsonl": {
+      "records": 14,
+      "sha256": "239d701658aedb3b0ccb4eba877febecc3b43643f9325dab3ed0951c84cf0aa1"
+    },
+    "intent/validation.jsonl": {
+      "records": 2,
+      "sha256": "c8cfcee2577e35757fc8f3e71bca8e770ffc6e70d7c424635d4de85e9b5136bd"
+    },
+    "rag/test.jsonl": {
+      "records": 10,
+      "sha256": "cf82031843540ab87b4c441ac606149da6458c13e53f9adb518839a1f7d7272a"
+    },
+    "rag/train.jsonl": {
+      "records": 35,
+      "sha256": "375ff455a2648574da8627c50a0cd9b789ce929f74c1ffd83ad88a282e2cb30d"
+    },
+    "rag/validation.jsonl": {
+      "records": 5,
+      "sha256": "e01f9e99a45cc1345de469d956c57f8023ca6c8dd118ea53f33f0a7d068bfaa3"
+    },
+    "schema.json": {
+      "records": 0,
+      "sha256": "32a43208685c810436e3f0b9e04645b76b72d388df8d5bed6ed279508cfb241a"
+    },
+    "ticket_workflow/test.jsonl": {
+      "records": 3,
+      "sha256": "326566322436bc62861b7073e9373bd7d161495c32593c3ef9d4d6314d51ab59"
+    },
+    "ticket_workflow/train.jsonl": {
+      "records": 8,
+      "sha256": "b5d33be8f117613f1ab4350d969145f0931bc184ddf922ff134ff14920b54e61"
+    },
+    "ticket_workflow/validation.jsonl": {
+      "records": 1,
+      "sha256": "2700558e6d0df87dfbd352f18dd9fb3db4f9e66562f899138027ec1a5afb5d08"
+    }
+  },
+  "forbidden_uses": [
+    "Do not copy evaluation questions, reference answers or labels into the knowledge corpus or prompt examples from validation/test.",
+    "Do not claim independently human-reviewed gold labels or real-world production accuracy."
+  ],
+  "gold_status": "candidate_pending_independent_human_review",
+  "human_reviewed": false,
+  "id": "agent-eval-v1",
+  "provenance": "ai_authored_cases_grounded_in_public_sources_and_synthetic_contracts",
+  "rag_candidates": 50,
+  "seed": "step03:<task>",
+  "source_manifest_sha256": "7814e439231934622e63bf5e07e21861be09073f9370623043f562ea00ce2335",
+  "split_policy": "connected evidence-section groups; deterministic greedy approximately 70/10/20 by task; train means development only",
+  "total_cases": 94,
+  "version": "v1"
+}

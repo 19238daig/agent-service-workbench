@@ -5,6 +5,7 @@ import {
   ShieldCheck, ShoppingBag, Truck, WalletCards,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts';
 import { useResource } from './api';
 import { date, label, type Order, type OrderOverview, type RefundEligibility, type Ticket } from './types';
 import { animate, cleanInlineStyles } from 'animejs';
@@ -65,43 +66,34 @@ function TicketStatusPill({ status }: { status: string }) {
 function MonthlySpendChart({ overview }: { overview: OrderOverview }) {
   const months = overview.monthly_summary;
   const [hovered, setHovered] = useState<number | null>(null);
-  const width = 640;
-  const height = 236;
-  const pad = { left: 48, right: 14, top: 24, bottom: 34 };
-  const plotW = width - pad.left - pad.right;
-  const plotH = height - pad.top - pad.bottom;
   const values = months.map(month => Number(month.paid_amount));
   const peakValue = Math.max(0, ...values);
   const max = niceMax(peakValue);
-  const band = plotW / Math.max(1, months.length);
-  const barWidth = Math.min(24, band * 0.42);
   const peakIndex = values.reduce((best, value, index) => value > values[best] ? index : best, 0);
-  const bars = months.map((month, index) => {
-    const value = Number(month.paid_amount);
-    const barHeight = max > 0 ? plotH * (value / max) : 0;
-    const x = pad.left + band * index + (band - barWidth) / 2;
-    const y = pad.top + plotH - barHeight;
-    return { ...month, value, x, y, barHeight, center: x + barWidth / 2 };
-  });
-  const current = hovered === null ? null : bars[hovered];
+  const rows = months.map((month, index) => ({ ...month, label: monthLabel(month.month), value: Number(month.paid_amount), amountText: money(month.paid_amount), index }));
   const totalInWindow = values.reduce((sum, value) => sum + value, 0);
   const chartRef = useRef<HTMLDivElement>(null);
   // Bars grow from the baseline once on first load; inline transforms are cleaned so data refreshes converge.
   useEffect(() => {
     const frame = chartRef.current;
     if (!frame || !motionAllowed()) return;
-    const barNodes = queryTargets(frame, '.order-chart-bar');
+    const barNodes = queryTargets(frame, '.recharts-bar-rectangle path, .recharts-bar-rectangle rect');
     if (!barNodes.length) return;
     const animation = animate(barNodes, {
-      scaleY: [0.25, 1],
-      opacity: [0, 1],
-      duration: 360,
-      delay: staggerStep(barNodes.length, 40),
-      ease: 'outCubic',
+      scaleY: [0.25, 1], opacity: [0, 1], duration: 420, delay: staggerStep(barNodes.length, 45), ease: 'outCubic',
       onComplete: (self) => { cleanInlineStyles(self as Parameters<typeof cleanInlineStyles>[0]); },
     });
     return () => pauseMotion(animation);
-  }, []);
+  }, [rows.length]);
+
+  function ChartTooltip({ active, payload }: TooltipContentProps) {
+    if (!active || !payload?.length) return null;
+    const row = payload[0].payload as (typeof rows)[number];
+    return <div className="chart-tooltip" role="status">
+      <strong>{row.amountText}</strong>
+      <span>{row.month} · {row.order_count} 笔订单</span>
+    </div>;
+  }
 
   return <>
     <div className="order-chart-summary">
@@ -110,29 +102,23 @@ function MonthlySpendChart({ overview }: { overview: OrderOverview }) {
       <span className="order-chart-chip">本月 {money(months.at(-1)?.paid_amount || '0.00')}</span>
     </div>
     <div className="order-chart-frame" ref={chartRef}>
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="近六个月消费趋势柱状图">
-        {[0, 1, 2, 3, 4].map(level => {
-          const value = max * level / 4;
-          const y = pad.top + plotH * (1 - level / 4);
-          return <g key={level}>
-            <line x1={pad.left} x2={width - pad.right} y1={y} y2={y} className="order-chart-grid" />
-            <text x={pad.left - 8} y={y + 4} textAnchor="end" className="order-chart-axis">{compactMoney(value)}</text>
-          </g>;
-        })}
-        {bars.map((bar, index) => <g key={bar.month} className="order-chart-group" tabIndex={0} role="img"
-          aria-label={`${bar.month} 实付 ${money(bar.value)}，${bar.order_count} 笔订单`}
-          onMouseEnter={() => setHovered(index)} onMouseLeave={() => setHovered(null)}
-          onFocus={() => setHovered(index)} onBlur={() => setHovered(null)}>
-          <rect x={pad.left + band * index} y={pad.top} width={band} height={plotH} className="order-chart-hit" />
-          {bar.barHeight > 0 && <rect x={bar.x} y={bar.y} width={barWidth} height={bar.barHeight} rx="4" className="order-chart-bar" />}
-          <text x={bar.center} y={height - 10} textAnchor="middle" className="order-chart-label">{monthLabel(bar.month)}</text>
-        </g>)}
-        {peakValue > 0 && <text x={bars[peakIndex].center} y={Math.max(15, bars[peakIndex].y - 7)} textAnchor="middle" className="order-chart-value">{compactMoney(bars[peakIndex].value)}</text>}
-      </svg>
-      {current && <div className="order-chart-tooltip" role="status" style={{ left: `${Math.min(88, Math.max(12, current.center / width * 100))}%`, top: '4px' }}>
-        <strong>{money(current.value)}</strong>
-        <span>{current.month} · {current.order_count} 笔订单</span>
-      </div>}
+      <div className="chart-canvas" role="img" aria-label="近六个月消费趋势柱状图">
+        <ResponsiveContainer width="100%" height={236}>
+          <BarChart data={rows} margin={{ top: 22, right: 12, bottom: 6, left: 4 }} onMouseLeave={() => setHovered(null)}>
+            <CartesianGrid vertical={false} stroke="var(--line)" />
+            <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-3)', fontSize: 11 }} dy={6} />
+            <YAxis domain={[0, max]} ticks={[0, max / 4, max / 2, max * 3 / 4, max]} width={52} axisLine={false} tickLine={false}
+              tickFormatter={(value: number) => compactMoney(value)} tick={{ fill: 'var(--text-3)', fontSize: 10.5 }} />
+            <Tooltip content={ChartTooltip} cursor={{ fill: 'var(--accent-soft)', opacity: 0.65 }} isAnimationActive={false} wrapperStyle={{ outline: 'none' }} />
+            <Bar dataKey="value" radius={[5, 5, 2, 2]} maxBarSize={30} isAnimationActive={false}
+              activeBar={{ fill: 'var(--accent-hover)' }} onMouseEnter={(_, index) => setHovered(index)}>
+              {rows.map((row, index) => <Cell key={row.month} fill={index === peakIndex && peakValue > 0 ? 'var(--accent-hover)' : 'var(--accent)'}
+                opacity={hovered === null || hovered === index ? 1 : 0.45} />)}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {peakValue > 0 && <span className="chart-peak-label" style={{ left: `${((peakIndex + 0.5) / rows.length) * 100}%` }} aria-hidden="true">{compactMoney(peakValue)}</span>}
       {peakValue === 0 && <span className="chart-empty"><i aria-hidden="true" />近 6 个月暂无消费记录</span>}
     </div>
     <details className="order-chart-table">
@@ -269,7 +255,11 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
       </div>
       {overview.error && <p className="desk-error" role="alert">{overview.error}<button type="button" className="panel-link" onClick={overview.refresh}>重试</button></p>}
       {orders.error && <p className="desk-error" role="alert">{orders.error}</p>}
-      {loading && <p role="status">正在读取订单数据…</p>}
+      {loading && <div className="skeleton-dashboard" role="status" aria-label="正在读取订单数据">
+        <span className="sr-only">正在读取订单数据…</span>
+        <div className="skeleton-metrics">{[0, 1, 2, 3].map(index => <div key={index} className="skeleton-card"><i className="skeleton-line w-40" /><i className="skeleton-block" /><i className="skeleton-line w-70" /></div>)}</div>
+        <div className="skeleton-panels"><div className="skeleton-card tall"><i className="skeleton-line w-30" /><i className="skeleton-chart" /></div><div className="skeleton-card tall"><i className="skeleton-line w-40" /><i className="skeleton-line w-90" /><i className="skeleton-line w-70" /><i className="skeleton-line w-80" /></div></div>
+      </div>}
 
       {summary && <>
         <div className="metric-grid orders-metrics" aria-label="订单关键指标">
@@ -333,8 +323,8 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
                 <button type="button" className="panel-link" onClick={onOpenTickets}>全部工单<ArrowRight size={13} aria-hidden="true" /></button>
               </header>
               {tickets.error && <p className="desk-error" role="alert">{tickets.error}</p>}
-              {tickets.loading && !tickets.data && <p className="desk-hint">正在读取售后工单…</p>}
-              {tickets.data && ticketRows.length === 0 && <p className="desk-hint">暂无售后工单。可在订单卡片中直接发起售后处理。</p>}
+              {tickets.loading && !tickets.data && <div className="skeleton-lines" role="status"><span className="sr-only">正在读取售后工单…</span><i className="skeleton-line w-90" /><i className="skeleton-line w-70" /><i className="skeleton-line w-80" /></div>}
+              {tickets.data && ticketRows.length === 0 && <div className="panel-empty compact"><ClipboardList size={20} aria-hidden="true" /><strong>暂无售后工单</strong><span>可在订单卡片中直接发起售后处理。</span></div>}
               {!!ticketRows.length && <div className="order-ticket-list">
                 {ticketRows.slice(0, 2).map(ticket => <button key={ticket.ticket_id} type="button" className="order-ticket-row" onClick={onOpenTickets}>
                   <span className="order-ticket-top"><code>{ticket.ticket_id}</code><TicketStatusPill status={ticket.status} /></span>
@@ -366,7 +356,7 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
               </button>)}
             </div>
           </div>
-          {orders.loading && !orders.data && <p role="status">正在读取订单列表…</p>}
+          {orders.loading && !orders.data && <div className="skeleton-cards" role="status"><span className="sr-only">正在读取订单列表…</span>{[0, 1, 2].map(index => <div key={index} className="skeleton-card"><i className="skeleton-line w-30" /><i className="skeleton-line w-70" /><i className="skeleton-line w-50" /></div>)}</div>}
           {orders.data && allOrders.length === 0 && <div className="panel-empty"><ShoppingBag size={22} aria-hidden="true" /><strong>暂无订单记录</strong><span>新账号在演示模式下会自动获得合成订单，你也可以先咨询智能客服。</span></div>}
           {allOrders.length > 0 && filtered.length === 0 && <div className="panel-empty"><Search size={22} aria-hidden="true" /><strong>没有符合条件的订单</strong><span>尝试清空搜索词或切换订单状态筛选。</span><button type="button" className="desk-secondary" onClick={() => { setQuery(''); setStatusFilter(''); }}>清空筛选</button></div>}
           {filtered.length > 0 && <div className="orders-list">

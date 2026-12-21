@@ -1,0 +1,68 @@
+{
+  "id": "complex-after-sales-v1",
+  "sources": [
+    {
+      "path": "sources/after_sales_manual.pdf",
+      "title": "售后政策与例外处理手册",
+      "mime_type": "application/pdf",
+      "pages": 9,
+      "sha256": "671539eb8284db0f9279eb20943bc46060aa598e35711c9b9e6f07d230325359",
+      "version": "v2",
+      "effective_from": "2026-11-01",
+      "source_type": "synthetic_business_manual"
+    },
+    {
+      "path": "sources/warranty_catalog.pdf",
+      "title": "商品保修与配件责任矩阵",
+      "mime_type": "application/pdf",
+      "pages": 7,
+      "sha256": "69f9cf6445656452c3f1e38531a11c95a14b8b2961e46064f3b4820b46d95376",
+      "version": "v2",
+      "effective_from": "2026-11-01",
+      "source_type": "synthetic_business_manual"
+    },
+    {
+      "path": "sources/support_operations.pdf",
+      "title": "客服处理与异常恢复操作手册",
+      "mime_type": "application/pdf",
+      "pages": 7,
+      "sha256": "e0b5e6ad8dc4b36c171c1b65e7a0d120a813a6e1492b3133616aa0fcb8db1151",
+      "version": "v2",
+      "effective_from": "2026-11-01",
+      "source_type": "synthetic_business_manual"
+    },
+    {
+      "path": "sources/promotion_rules.html",
+      "title": "活动优惠与部分退货附则",
+      "mime_type": "text/html",
+      "sections": 3,
+      "sha256": "c44255c732956f7f2bd87bcc84dfb5e42124eb9fde648c8e65b0d65ccc881ee8",
+      "version": "v2",
+      "effective_from": "2026-11-01",
+      "source_type": "synthetic_business_manual"
+    },
+    {
+      "path": "sources/delivery_exceptions.html",
+      "title": "配送异常分级与证据清单",
+      "mime_type": "text/html",
+      "sections": 3,
+      "sha256": "d4a9d92362fa0aaf55011dd49c2c98baa2c3198d089af461825bf0c3b408d5d7",
+      "version": "v2",
+      "effective_from": "2026-11-01",
+      "source_type": "synthetic_business_manual"
+    },
+    {
+      "path": "sources/account_safety.html",
+      "title": "账户安全与资料最小化指引",
+      "mime_type": "text/html",
+      "sections": 3,
+      "sha256": "83d5e10e8046d4135372f4570e6d0ad3c6222e81ea9c9db84df2a017bdbc6fa7",
+      "version": "v2",
+      "effective_from": "2026-11-01",
+      "source_type": "synthetic_business_manual"
+    }
+  ],
+  "questions": 58,
+  "human_reviewed": false,
+  "notice": "本文件为 AI 编写的虚构店铺演示资料，未经独立人工复核；不代表真实平台政策或法律规定。"
+}
