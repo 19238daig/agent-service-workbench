@@ -237,11 +237,18 @@ class ConversationRuntime:
             from smart_cs.db.models import RunControl
             control=await session.get(RunControl,turn.current_run_id) if turn else None
         from smart_cs.services.approvals import ApprovalService
-        pending=await ApprovalService(self.database).for_turn(identity,turn.id) if turn else None
-        if unfinished and pending and not reason:
-            try: await ApprovalService(self.database).resume_check(identity,pending['action_id'])
-            except ApplicationError as error: reason=error.code
+        approvals=ApprovalService(self.database)
+        pending=await approvals.for_turn(identity,turn.id) if turn else None
         active=control is not None and control.status in {'queued','running','cancel_requested'}
+        if unfinished and pending and not active:
+            try: await approvals.resume_check(identity,pending['action_id'])
+            except ApplicationError as error:
+                # A pending approval can become stale/expired after a policy or
+                # prompt deployment. Surface that reason so the client asks the
+                # user to start a new request instead of retrying blindly.
+                if not reason or reason=='RECOVERY_CONTEXT_CHANGED' or error.code in {'ACTION_STALE','ACTION_EXPIRED','APPROVAL_EXPIRED'}:
+                    reason=error.code
+            pending=await approvals.for_turn(identity,turn.id)
         return {'session_id':identifier,'title':row.title,'status':row.status,'graph_version':row.graph_version,
             'persistence':'postgresql' if self.store.backend=='postgresql' else self.store.backend,
             'can_continue':not reason and not unfinished,'can_resume':unfinished and not reason and not active,

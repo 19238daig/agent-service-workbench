@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { label, type TaskPlan, type ActionRequest, type Execution } from './product/types';
 import { TaskResults } from './product/TaskCard';
 import { BookOpen, Check, ClipboardCheck, GitBranch, LoaderCircle, Minus, ShieldCheck, X, CircleAlert, ChevronDown } from 'lucide-react';
 import { defaultNodes, facts, routeNames, seconds, type Profile, type Step, type Trace } from './workflow';
+import { animate, cleanInlineStyles, type JSAnimation } from 'animejs';
+import { motionAllowed, pauseMotion, queryTargets, revealElements, type MotionHandle } from './ui/motion';
 
 const icons = { intent_router: GitBranch, knowledge_rag: BookOpen, ticket_handler: ClipboardCheck, compliance_check: ShieldCheck };
 
@@ -20,6 +22,9 @@ export default function WorkflowPanel({ profile, trace, taskPlan, action, execut
   const [viewMode, setViewMode] = useState<'business' | 'technical'>(() => {
     try { return localStorage.getItem('smartcs.workflow.view') === 'technical' ? 'technical' : 'business'; } catch { return 'business'; }
   });
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const seenNodes = useRef<WeakSet<Element>>(new WeakSet());
+  const highlightRef = useRef<{ step?: Element; animation?: MotionHandle }>({});
   function changeView(next: 'business' | 'technical') {
     setViewMode(next);
     try { localStorage.setItem('smartcs.workflow.view', next); } catch { /* storage optional */ }
@@ -34,6 +39,42 @@ export default function WorkflowPanel({ profile, trace, taskPlan, action, execut
   const memoryOnly = memoryStep?.summary?.handled === true;
   const compound = (taskPlan?.tasks?.length || 0) > 1;
   const outcome = taskPlan?.status ? `任务${label(taskPlan.status)}` : '本轮执行完成';
+
+  // New node cards enter in sequence; existing cards are not re-animated as trace steps stream in.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !motionAllowed()) return;
+    const cards = queryTargets(canvas, '.agent-node, .supervisor-step, .flow-connector')
+      .filter(node => !seenNodes.current.has(node));
+    if (!cards.length) return;
+    cards.forEach(node => seenNodes.current.add(node));
+    const animation = revealElements(cards, { y: 6, duration: 300, stagger: 45, ease: 'outCubic' });
+    return () => {
+      pauseMotion(animation);
+      cards.forEach(node => seenNodes.current.delete(node));
+    };
+  }, [viewMode, memoryOnly, compound, route, nodes.length, trace?.status]);
+
+  // Highlight only the node that just became active; inline styles are cleaned on completion.
+  useEffect(() => {
+    if (!motionAllowed()) return;
+    const panel = canvasRef.current?.closest('.workflow-panel');
+    const step = activeStep && panel ? panel.querySelector(`.agent-node[data-node="${activeStep.node}"]`) : null;
+    const previous = highlightRef.current;
+    if (previous.animation) {
+      try { cleanInlineStyles(previous.animation); previous.animation.cancel(); } catch { /* detached */ }
+    }
+    highlightRef.current = { step: step || undefined };
+    if (!step) return;
+    const animation = animate(step, {
+      opacity: [0.82, 1],
+      duration: 300,
+      ease: 'outQuad',
+      onComplete: (self: JSAnimation) => { cleanInlineStyles(self); },
+    });
+    highlightRef.current.animation = animation;
+  }, [activeStep?.node, trace?.status, viewMode, memoryOnly, compound]);
+
   function nodeCard(id: keyof typeof icons, branch = false) {
     const node = nodes.find(n => n.id === id) || defaultNodes.find(n => n.id === id)!;
     const step = stepByNode(id);
@@ -63,7 +104,7 @@ export default function WorkflowPanel({ profile, trace, taskPlan, action, execut
     </div>
     <div className="workflow-context"><span className={`trace-indicator trace-${trace?.status || 'idle'}`} />{trace ? trace.status === 'running' ? (activeStep ? `${nodes.find(n => n.id === activeStep.node)?.label || '节点'}执行中` : '已发送，等待执行事件') : trace.status === 'error' ? '执行中断，可重试' : outcome : historical ? '此历史回复没有执行记录' : '发送问题，查看实际执行路径'}{trace?.duration_ms !== undefined && <strong>{seconds(trace.duration_ms)}</strong>}</div>
     {title && <p className="workflow-question" title={title}>{title}</p>}
-    <div className="workflow-canvas">
+    <div className="workflow-canvas" ref={canvasRef}>
       <div className="workflow-entry">用户消息</div><div className="flow-connector"><ChevronDown size={14} /></div>
       {(memoryStep || nodes.some(node => node.id === 'memory_recall')) && supervisor('memory_recall', '主动记忆 Agent')}
       {!memoryOnly && <>

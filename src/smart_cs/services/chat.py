@@ -112,7 +112,25 @@ class ChatService:
             config={'configurable':{'thread_id':prepared.thread_id or session_id},'metadata':{'request_id':ids.request_id,'run_id':prepared.run_id,'trace_id':ids.trace_id}}
             result=None;waiting_approval=False
             try:
-                if prepared.persistent:state,result=await self.conversations.graph_input(prepared,state,config)
+                if prepared.persistent:
+                    state,result=await self.conversations.graph_input(prepared,state,config)
+                    if result is None and prepared.kind=='new':
+                        try:
+                            snapshot=await self.workflow.aget_state(config)
+                            history=list(snapshot.values.get('messages') or []) if snapshot and snapshot.values else []
+                            from smart_cs.agents.context import compress_checkpoint_messages
+                            compressed=compress_checkpoint_messages(history)
+                            if compressed:
+                                from langgraph.graph.message import REMOVE_ALL_MESSAGES
+                                from langchain_core.messages import RemoveMessage,SystemMessage
+                                await self.workflow.aupdate_state(config,{'messages':[
+                                    RemoveMessage(id=REMOVE_ALL_MESSAGES),
+                                    SystemMessage(content=compressed['summary'],id=compressed['summary_id']),
+                                    *compressed['recent']]})
+                        except Exception:
+                            # Context compression must never block a valid turn; the
+                            # per-call bounded_history still caps prompt history.
+                            pass
                 async def graph_events():
                     if result is not None:return
                     async for item in self.workflow.astream_events(state,config=config,version='v2',durability='sync'):yield item

@@ -5,6 +5,7 @@ import AgentAvatar from '../ui/AgentAvatar';
 import { DeskError, post, request, useCommand } from './api';
 import type { Ticket } from './types';
 import { uid } from '../workspace';
+import { dialogOpenMotion, pauseMotion } from '../ui/motion';
 
 type Kind = 'manual' | 'damage' | 'compensation' | 'other';
 export type ServiceIssue = { kind?: Kind; issue?: string; model_number?: string; order_id?: string; ticket?: Ticket; autoLookup?: boolean };
@@ -63,7 +64,8 @@ export default function SelfServiceDialog({ userId, initial, onClose, onTicket }
   useEffect(() => {
     const popup = dialog.current;
     popup?.showModal();
-    return () => popup?.close();
+    const animation = dialogOpenMotion(popup, 'fade');
+    return () => { pauseMotion(animation); popup?.close(); };
   }, []);
 
   useEffect(() => {

@@ -52,7 +52,9 @@ DELIVERY_RAG_LEXICAL_MAX_CHUNKS=512
 
 需要访客自助注册时，在部署环境文件中设置 `AUTH_REGISTRATION_ENABLED=true`。自助注册只能创建 `customer` 角色，`role` 等额外字段会被拒绝，且受登录限流和 Origin 校验保护。`AUTH_MIN_PASSWORD_LENGTH` 默认 12，可在本地演示环境降到 6；公开演示站不建议降低密码长度或使用简单密码，尤其当前 HTTP 演示环境不要复用真实密码。
 
-`APP_MODE=local_demo` 下，自助注册的普通用户会在同一事务内自动获得 6 笔合成演示订单和 2 张关联演示工单，全部标记 `source=registration_demo` 且仅本人可见；可用 `DEMO_DATA_ON_REGISTER=false` 关闭。已有 `self_registered` 账号可运行 `docker compose … exec app python scripts/provision_demo_accounts.py` 幂等补齐；`pilot` 等其他模式不会自动生成演示数据。客户工作台的“订单总览”页面展示订单指标、近 6 个月消费趋势、状态分布、退款资格核验和售后进度入口。管理员重置口令时从标准输入读取，避免密码出现在命令历史：
+`APP_MODE=local_demo` 下，自助注册的普通用户会在同一事务内自动获得 6 笔合成演示订单和 2 张关联演示工单，全部标记 `source=registration_demo` 且仅本人可见；可用 `DEMO_DATA_ON_REGISTER=false` 关闭。已有 `self_registered` 账号可运行 `docker compose … exec app python scripts/provision_demo_accounts.py` 幂等补齐；`pilot` 等其他模式不会自动生成演示数据。
+
+“一键体验演示账号”创建的账号会标记为 `demo_experience` 并单独按 IP 限流；可定期运行 `docker compose … exec app python scripts/purge_demo_accounts.py --max-age-hours 24` 禁用过期体验账号并吊销其会话。如有后台任务（例如 Wiki 编译），升级代码后需要同时重建 `smart-cs-delivery-worker:local` 镜像，避免 worker 与 app 模型不一致。客户工作台的“订单总览”页面展示订单指标、近 6 个月消费趋势、状态分布、退款资格核验和售后进度入口。管理员重置口令时从标准输入读取，避免密码出现在命令历史：
 
 ```bash
 read -rsp 'New password: ' PW; echo

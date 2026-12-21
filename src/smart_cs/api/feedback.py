@@ -82,6 +82,19 @@ async def submit_feedback(body: FeedbackSubmission, request: Request, response: 
         return {'feedback': view(row)}
 
 
+@router.get('/api/feedback/{run_id}')
+async def get_feedback(run_id: str, request: Request, response: Response, identity=Depends(current_identity)):
+    from pydantic import BaseModel, ConfigDict, Field
+    if not isinstance(run_id, str) or not (8 <= len(run_id) <= 32) or not run_id.replace('_', '').replace('-', '').isalnum():
+        raise ApplicationError('INVALID_RUN_ID', '运行标识格式无效。', 422)
+    response.headers['Cache-Control'] = 'no-store'
+    db = database(request)
+    async with db.sessions() as session:
+        row = await session.scalar(select(AnswerFeedback).where(
+            AnswerFeedback.user_id == identity.subject_id, AnswerFeedback.run_id == run_id))
+        return {'feedback': view(row) if row else None}
+
+
 @router.get('/api/admin/feedback')
 async def list_feedback(request: Request, response: Response, limit: int = Query(default=50, ge=1, le=100),
                         offset: int = Query(default=0, ge=0),

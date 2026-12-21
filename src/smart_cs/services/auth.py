@@ -172,6 +172,8 @@ class AuthService:
         if not display or len(display) > 40 or any(ord(char) < 32 for char in display):
             raise ApplicationError('INVALID_DISPLAY_NAME', '显示名称需为 1–40 个字符。', 422)
         await self.throttle('register:' + name, client_ip)
+        if re.fullmatch(r'demo-[a-f0-9]{8}', name):
+            await self.throttle('demo-register:' + client_ip, client_ip)
         try:
             encoded = await asyncio.to_thread(hash_password, password)
         except ValueError:
@@ -181,7 +183,8 @@ class AuthService:
                 existing = await session.scalar(select(AuthCredential.user_id).where(AuthCredential.login_name == name))
                 if existing:
                     raise ApplicationError('ACCOUNT_EXISTS', '该账号已被注册，请直接登录或更换账号名。', 409)
-                user = User(id='account-' + uuid4().hex, display_name=display, role='customer', source='self_registered')
+                source = 'demo_experience' if re.fullmatch(r'demo-[a-f0-9]{8}', name) else 'self_registered'
+                user = User(id='account-' + uuid4().hex, display_name=display, role='customer', source=source)
                 session.add(user)
                 await session.flush()
                 session.add(AuthCredential(user_id=user.id, login_name=name, password_hash=encoded))

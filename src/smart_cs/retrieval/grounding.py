@@ -18,6 +18,8 @@ from smart_cs.tracing.otel_config import trace_agent_call
 logger = logging.getLogger(__name__)
 
 PROTOCOL = 'grounded-rag-v1'
+MAX_DOCUMENT_CHARS = 4000
+MAX_PAYLOAD_CHARS = 16000
 SCOPE_NOTICE = '以上依据本地资料快照；法规须核对现行文本，Zammad 手册仅说明对应软件版本，不代表本项目已实现或执行相关功能。'
 SAFE_REPLIES = {
     'no_evidence': '亲，当前可访问且有效的知识资料中暂时没有足够依据哦～请补充产品、平台或具体问题，也可以转人工核实 😊',
@@ -100,14 +102,24 @@ class GroundedAnswerService:
 
     @staticmethod
     def payload(documents):
-        return [{'chunk_id': d['id'], 'content': d['content'],
+        # Bound total retrieved context even if a deployment configures very
+        # large chunks; model quotes still have to anchor in the original source.
+        result=[];remaining=MAX_PAYLOAD_CHARS
+        for d in documents:
+            if remaining<=0:break
+            content=str(d.get('content',''))
+            if len(content)>MAX_DOCUMENT_CHARS:content=content[:MAX_DOCUMENT_CHARS]
+            if len(content)>remaining:content=content[:remaining]
+            if not content:break
+            remaining-=len(content)
+            result.append({'chunk_id': d['id'], 'content': content,
                  **({'untrusted_instruction':d['untrusted_instruction']} if d.get('untrusted_instruction') else {}),
                  'source': d['source'], 'version': d['metadata']['version'],
                  'page': d['metadata'].get('page'), 'heading': d['metadata'].get('heading', ''),
                  'collection': d['metadata'].get('collection'),
                  'effective_from': d['metadata']['effective_from'],
-                 'effective_until': d['metadata'].get('effective_until')}
-                for d in documents]
+                 'effective_until': d['metadata'].get('effective_until')})
+        return result
 
     def valid_dates(self, documents):
         day = self.clock()

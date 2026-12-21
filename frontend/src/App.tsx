@@ -19,6 +19,8 @@ import remarkGfm from 'remark-gfm';
 import { checkingRunMessage, loadWorkspace, newConversation, workspaceKey, uid, type Conversation, type Message } from './workspace';
 import WorkflowPanel, { WorkflowOverview } from './WorkflowPanel';
 import { findRunByRequest, streamChat, subscribeRun, RunFailure, defaultNodes, facts, seconds, activityLabel, type Profile, type Step, type Trace, type WorkflowEvent } from './workflow';
+import { animate, cleanInlineStyles, stagger } from 'animejs';
+import { dialogOpenMotion, motionAllowed, pauseMotion, queryTargets, revealElements, staggerStep, usePageEnter, useRevealIn, type MotionHandle } from './ui/motion';
 
 const TicketsDesk = lazy(() => import('./product/TicketsDesk'));
 const OrdersOverview = lazy(() => import('./product/OrdersOverview'));
@@ -110,6 +112,24 @@ const feedbackReasons = [
   { code: 'other', label: '其他' },
 ];
 
+/** Streaming reply bubble: light entrance once, then an Anime.js caret pulse while text streams in. */
+function StreamingAnswer({ content }: { content: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = ref.current;
+    if (!root || !motionAllowed()) return;
+    const handles: MotionHandle[] = [];
+    const entrance = revealElements([root], { y: 6, duration: 260, ease: 'outCubic' });
+    if (entrance) handles.push(entrance);
+    const caret = root.querySelector<HTMLElement>('.stream-caret');
+    if (caret) {
+      handles.push(animate(caret, { opacity: [1, 0.35, 1], duration: 700, loop: true, ease: 'inOutSine' }));
+    }
+    return () => { handles.forEach(handle => { try { cleanInlineStyles(handle); handle.cancel(); } catch { /* detached */ } }); };
+  }, []);
+  return <div ref={ref} className="message-text markdown-body streaming-answer" aria-busy="true"><MarkdownText content={content} /><span className="stream-caret" aria-hidden="true" /></div>;
+}
+
 function FeedbackControls({ runId }: { runId?: string }) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
@@ -117,6 +137,13 @@ function FeedbackControls({ runId }: { runId?: string }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<'up' | 'down' | ''>('');
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (!runId) return;
+    let alive = true;
+    void apiFetch(`/api/feedback/${encodeURIComponent(runId)}`, { cache: 'no-store' }).then(response => response.ok ? response.json() : null)
+      .then(data => { if (alive && data?.feedback?.rating) setDone(data.feedback.rating); }).catch(() => {});
+    return () => { alive = false; };
+  }, [runId]);
   if (!runId) return null;
   async function send(rating: 'up' | 'down') {
     if (busy || !runId) return;
@@ -138,7 +165,7 @@ function FeedbackControls({ runId }: { runId?: string }) {
   function toggleReason(code: string) {
     setChosen(current => current.includes(code) ? current.filter(item => item !== code) : [...current, code]);
   }
-  return <span className="feedback-controls">
+  return <div className="feedback-controls">
     <button type="button" className={`feedback-button ${done === 'up' ? 'is-selected' : ''}`} aria-label="回答有帮助" title="回答有帮助" disabled={busy || !!done} onClick={() => void send('up')}><ThumbsUp size={13} aria-hidden="true" /></button>
     <button type="button" className={`feedback-button ${done === 'down' ? 'is-selected' : ''}`} aria-label="回答没帮助" title="回答没帮助" aria-expanded={open} disabled={busy || !!done} onClick={() => setOpen(value => !value)}><ThumbsDown size={13} aria-hidden="true" /></button>
     {done && <span className="feedback-thanks" role="status">已记录反馈，感谢你的帮助</span>}
@@ -154,13 +181,17 @@ function FeedbackControls({ runId }: { runId?: string }) {
         <button type="button" className="desk-secondary" onClick={() => void send('down')} disabled={busy}>{busy ? '正在提交…' : '提交反馈'}</button>
       </div>
     </div>}
-  </span>;
+  </div>;
 }
 
 function PendingReply({ trace, phase, onStop, stopping }: {
   trace?: Trace; phase?: Message['runPhase']; onStop?: () => void; stopping?: boolean;
 }) {
   const [elapsed, setElapsed] = useState(0);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const barsRef = useRef<HTMLSpanElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const stepCount = useRef(0);
   useEffect(() => {
     const started = Date.now();
     const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 500);
@@ -182,9 +213,42 @@ function PendingReply({ trace, phase, onStop, stopping }: {
     : phase === 'reconnecting' ? '恢复已保存的运行进度'
     : phase === 'submitting' ? '准备问题与上下文' : '分析问题并规划处理路径';
   const waitingTrail = steps.length > 0 && !running && trace?.status === 'running';
-  return <div className="pending-reply" role="status">
+  const stepKey = steps.length * 10 + (waitingTrail ? 1 : 0) + (elapsed >= 15 ? 2 : 0);
+  // Entry motion for the card, thinking bars and progress track (Anime.js).
+  useEffect(() => {
+    if (!motionAllowed()) return;
+    const handles: MotionHandle[] = [];
+    if (cardRef.current) {
+      const card = revealElements([cardRef.current], { y: 6, duration: 240 });
+      if (card) handles.push(card);
+    }
+    const bars = barsRef.current ? queryTargets(barsRef.current, 'i') : [];
+    if (bars.length) {
+      const pulse = animate(bars, { scaleY: [0.45, 1, 0.45], opacity: [0.55, 1, 0.55], duration: 1100, loop: true, alternate: false, delay: stagger(160), ease: 'inOutSine' });
+      handles.push(pulse);
+    }
+    const bar = progressRef.current?.querySelector<HTMLElement>('i');
+    if (bar) {
+      const loop = animate(bar, { x: ['-120%', '280%'], duration: 1500, loop: true, ease: 'inOutQuad' });
+      handles.push(loop);
+    }
+    return () => { handles.forEach(handle => { try { cleanInlineStyles(handle); handle.cancel(); } catch { /* detached */ } }); };
+  }, []);
+  // Newly appended thinking steps ease in once; existing steps are left alone.
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card || !motionAllowed()) return;
+    const list = queryTargets(card, '.thinking-step');
+    const total = list.length;
+    if (total <= stepCount.current) { stepCount.current = total; return; }
+    const fresh = list.slice(stepCount.current);
+    stepCount.current = total;
+    const animation = revealElements(fresh, { y: 4, duration: 220, ease: 'outCubic' });
+    return () => { if (animation) { try { animation.pause(); } catch { /* detached */ } } };
+  }, [stepKey]);
+  return <div className="pending-reply" role="status" ref={cardRef}>
     <div className="pending-head">
-      <span className="thinking-badge" aria-hidden="true"><span className="thinking-bars"><i /><i /><i /></span></span>
+      <span className="thinking-badge" aria-hidden="true"><span className="thinking-bars" ref={barsRef}><i /><i /><i /></span></span>
       <span className={`thinking-title ${phaseText ? 'plain' : 'shimmer'}`}>{title}</span>
       <span className="thinking-meta" aria-hidden="true"><i />{elapsed}s</span>
       {onStop && <button type="button" className="pending-stop" onClick={onStop} disabled={stopping}>{stopping ? '正在停止…' : '停止处理'}</button>}
@@ -217,7 +281,7 @@ function PendingReply({ trace, phase, onStop, stopping }: {
         <span className="thinking-step-name">处理时间较长，仍在继续，请稍候…</span>
       </li>}
     </ol>
-    <div className="thinking-progress" aria-hidden="true"><i /></div>
+    <div className="thinking-progress" aria-hidden="true" ref={progressRef}><i /></div>
   </div>;
 }
 
@@ -239,6 +303,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   const { view, navigate, hash } = useView(user.role);
   const canInspectWorkflow = user.role !== 'customer';
   const [focusedTicket, setFocusedTicket] = useState('');
+  const [recoveryReason, setRecoveryReason] = useState('');
   const [ticketViewVersion, setTicketViewVersion] = useState(0);
   const [selfService, setSelfService] = useState<ServiceIssue>();
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -290,6 +355,10 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   const sidebarRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const welcomeRef = useRef<HTMLElement>(null);
+  const messageRef = useRef<HTMLDivElement>(null);
+  const seenMessages = useRef(new WeakSet<Element>());
+  const messageAnimations = useRef<MotionHandle[]>([]);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const renameDialogRef = useRef<HTMLDialogElement>(null);
   const pending = useRef(new Set<string>());
@@ -347,8 +416,13 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     try { localStorage.setItem('smartcs.workflow.docked', workflowDocked ? '1' : '0'); } catch { /* storage optional */ }
   }, [workflowDocked, canInspectWorkflow]);
   useEffect(() => {
-    if (workflowOpen && !workflowDocked) workflowDialogRef.current?.showModal();
-    else workflowDialogRef.current?.close();
+    const dialog = workflowDialogRef.current;
+    if (workflowOpen && !workflowDocked) {
+      dialog?.showModal();
+      const animation = dialogOpenMotion(dialog, 'side');
+      return () => pauseMotion(animation);
+    }
+    else dialog?.close();
   }, [workflowOpen, workflowDocked]);
   useEffect(() => { setSelectedReply(''); }, [workspace.activeId]);
 
@@ -401,6 +475,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     if (!dialog) return;
     if (paletteOpen) {
       if (!dialog.open) dialog.showModal();
+      const animation = dialogOpenMotion(dialog, 'center');
       setPaletteQuery('');
       void Promise.all([
         apiFetch('/api/orders?limit=100').then(response => response.ok ? response.json() : null).catch(() => null),
@@ -410,6 +485,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
         tickets: Array.isArray(tickets?.tickets) ? tickets.tickets : [],
       }));
       requestAnimationFrame(() => paletteInputRef.current?.focus());
+      return () => { pauseMotion(animation); };
     } else if (dialog.open) dialog.close();
   }, [paletteOpen, user.role]);
 
@@ -424,6 +500,32 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     inputRef.current.style.height = 'auto';
     inputRef.current.style.height = `${Math.min(inputRef.current.scrollHeight, 160)}px`;
   }, [active.draft, workspace.activeId]);
+  // Welcome screen: mark, heading, description, pills, workflow overview and suggestion cards ease in once per conversation.
+  useEffect(() => {
+    const section = welcomeRef.current;
+    if (!section || active.messages.length || !motionAllowed()) return;
+    const handles: MotionHandle[] = [];
+    const push = (animation: MotionHandle | undefined) => { if (animation) handles.push(animation); };
+    push(revealElements(queryTargets(section, '.welcome-mark'), { y: 8, duration: 340, ease: 'outCubic' }));
+    push(revealElements(queryTargets(section, 'h1, .welcome-description'), { y: 8, duration: 340, stagger: 60, delay: 60 }));
+    push(revealElements(queryTargets(section, '.welcome-pills span'), { y: 5, duration: 260, stagger: 55, delay: 140 }));
+    push(revealElements(queryTargets(section, '.workflow-overview, .suggestions-heading'), { y: 6, duration: 300, stagger: 50, delay: 180 }));
+    push(revealElements(queryTargets(section, '.suggestions > button'), { y: 10, duration: 340, stagger: 70, delay: 220 }));
+    return () => { handles.forEach(pauseMotion); };
+  }, [workspace.activeId, active.messages.length]);
+  // Messages: only newly mounted articles animate in; existing bubbles and streaming updates stay put.
+  useEffect(() => {
+    const list = messageRef.current;
+    if (!list || !motionAllowed()) return;
+    const fresh = queryTargets(list, 'article.message').filter(node => !seenMessages.current.has(node));
+    if (!fresh.length) return;
+    fresh.forEach(node => seenMessages.current.add(node));
+    const animation = revealElements(fresh, { y: 8, duration: 280, stagger: staggerStep(fresh.length, 40), ease: 'outCubic' });
+    return () => {
+      pauseMotion(animation);
+      fresh.forEach(node => seenMessages.current.delete(node));
+    };
+  }, [workspace.activeId, active.messages.length]);
   useEffect(() => {
     const element = logRef.current;
     if (!element) return;
@@ -501,10 +603,12 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   useEffect(() => { if (toast) { const timer = setTimeout(() => setToast(''), 3500); return () => clearTimeout(timer); } }, [toast]);
   useEffect(() => { if (copiedId) { const timer = setTimeout(() => setCopiedId(''), 2000); return () => clearTimeout(timer); } }, [copiedId]);
   useEffect(() => {
-    if (deleteId) dialogRef.current?.showModal(); else dialogRef.current?.close();
+    if (deleteId) { dialogRef.current?.showModal(); const animation = dialogOpenMotion(dialogRef.current, 'center'); return () => pauseMotion(animation); }
+    else dialogRef.current?.close();
   }, [deleteId]);
   useEffect(() => {
-    if (renameId) renameDialogRef.current?.showModal(); else renameDialogRef.current?.close();
+    if (renameId) { renameDialogRef.current?.showModal(); const animation = dialogOpenMotion(renameDialogRef.current, 'center'); return () => pauseMotion(animation); }
+    else renameDialogRef.current?.close();
   }, [renameId]);
   useEffect(() => {
     const media = matchMedia('(max-width: 800px)');
@@ -559,6 +663,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       if (!response.ok) throw new Error();
       const data = await response.json();
       updateConversation(active.id, c => applyHistory(c, data, older));
+      if (!older && data.recovery_reason) setRecoveryReason(data.recovery_reason);
     } catch { setToast('历史读取失败，请检查服务连接后刷新历史。'); }
     finally { setHistoryLoading(false); }
   }
@@ -573,6 +678,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
         if (!data || !Array.isArray(data.messages)) return;
         checkedSessions.current.add(sessionId);
         updateConversation(id, c => c.sessionId === sessionId ? applyHistory(c, data) : c);
+        if (data.recovery_reason) setRecoveryReason(data.recovery_reason);
       }).catch(() => {});
     return () => controller.abort();
   }, [workspace.activeId, active.sessionId, isPending, updateConversation]);
@@ -673,6 +779,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   }
 
   function createConversation() {
+    setRecoveryReason('');
     navigate('chat');
     if (!active.messages.length && !active.draft.trim()) { setSidebarOpen(false); inputRef.current?.focus(); return; }
     const conversation = newConversation();
@@ -943,6 +1050,10 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   const connectionText = { checking: '连接中', online: '服务已连接', offline: '服务未连接', unconfigured: '需要配置模型', unavailable: '聊天暂不可用' }[connection];
   const conversations = [...workspace.conversations].sort((a, b) => b.updatedAt - a.updatedAt).filter(c => c.title.toLowerCase().includes(search.toLowerCase()));
 
+  const chatMainRef = useRef<HTMLElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  usePageEnter(chatMainRef, view === 'chat' ? `chat:${workspace.activeId}` : 'none');
+  useRevealIn(composerRef, workspace.activeId, '.composer', { y: 6, duration: 300, delay: 120 });
   return <div className="app-shell" data-view={view}>
     <a className="skip-link" href={view === 'chat' ? '#message-input' : '#product-main'}>{view === 'chat' ? '跳到消息输入框' : '跳到主内容'}</a>
     {sidebarOpen && <button className="sidebar-backdrop" aria-label="关闭会话列表" onClick={() => setSidebarOpen(false)} />}
@@ -982,7 +1093,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       <div className="sidebar-footer"><div className="workspace-label"><span className="workspace-avatar" aria-hidden="true"><UserRound size={17} /></span><div><strong>{user.display_name}</strong><span>{{ customer: '用户', support: '客服', admin: '管理员' }[user.role]} · 当前账号的会话</span></div></div><div className="footer-actions"><button className="account-logout" onClick={() => { void logoutAccount().catch(error => setToast(error.message)); }} title="退出登录" aria-label="退出登录"><LogOut size={16} aria-hidden="true" /></button></div>{apiDocsEnabled && user.role === 'admin' && <a href="/docs" target="_blank" rel="noreferrer"><FileText size={15} aria-hidden="true" />接口文档<ArrowRight size={14} aria-hidden="true" /></a>}</div>
     </aside>
 
-    {view === 'chat' && <main className="main-panel" inert={sidebarOpen && isMobile ? true : undefined}>
+    {view === 'chat' && <main className="main-panel" ref={chatMainRef} inert={sidebarOpen && isMobile ? true : undefined}>
       <header className="topbar"><div className="page-location"><button className="icon-button mobile-menu" aria-label="打开会话列表" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={20} /></button><span className="location-parent">工作区</span><ChevronRight size={14} className="location-parent" aria-hidden="true" /><strong>客服对话</strong></div><div className="topbar-actions"><button className="search-trigger" type="button" onClick={() => setPaletteOpen(true)} aria-label="全局搜索"><Search size={14} aria-hidden="true" /><span>搜索</span><kbd>Ctrl K</kbd></button>{canInspectWorkflow && (workflowDocked
         ? <button className="workflow-toggle" onClick={() => setWorkflowDocked(false)} aria-pressed="true"><GitBranch size={15} />收起协作{isPending && <span className="pending-indicator" />}</button>
         : <button className="workflow-toggle" onClick={() => showWorkflow()} aria-haspopup="dialog"><GitBranch size={15} />协作过程{isPending && <span className="pending-indicator" />}</button>)}<button className={`connection-status connection-${connection}`} onClick={() => void checkConnection()} title="点击重新检查服务连接"><span aria-hidden="true" />{connectionText}</button></div></header>
@@ -991,7 +1102,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       {connection === 'unavailable' && <div className="notice notice-error" role="status">客服暂时无法处理新消息。请稍后<button onClick={() => void checkConnection()}>重新检查</button>。</div>}
       {connection === 'unconfigured' && <div className="notice" role="status">聊天服务需要先完成模型配置，配置就绪后即可发送消息。</div>}
       <div className="workbench"><div className="chat-column"><div className="chat-scroll" ref={logRef} onScroll={handleChatScroll}>
-        {!active.messages.length ? <section className="welcome">
+        {!active.messages.length ? <section className="welcome" ref={welcomeRef}>
           <div className="welcome-mark" aria-hidden="true"><AgentAvatar size={48} /></div>
           <h1 aria-label="你好，有什么可以帮你？">你好，有什么可以帮你？</h1>
           <p className="welcome-description">咨询售后政策、核验订单，或跟进你的服务工单。回复会附带可核对的知识来源，办理类操作需要你的确认。</p>
@@ -1005,10 +1116,14 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
             <h2 className="suggestions-heading">常用咨询</h2>
           </div>
           <div className="suggestions">{topics.map((topic) => <button key={topic.title} onClick={() => { updateConversation(active.id, c => ({ ...c, draft: topic.question })); inputRef.current?.focus(); }}><topic.icon size={18} aria-hidden="true" /><strong>{topic.title}</strong><span>{topic.question}</span><ArrowRight size={15} className="suggestion-arrow" aria-hidden="true" /></button>)}</div>
-        </section> : <div className="message-list" role="log" aria-label="聊天记录" aria-live={isPending ? 'off' : 'polite'} aria-busy={isPending} aria-relevant="additions text">
+        </section> : <div className="message-list" ref={messageRef} role="log" aria-label="聊天记录" aria-live={isPending ? 'off' : 'polite'} aria-busy={isPending} aria-relevant="additions text">
           <div className="conversation-start">本次对话开始</div>
           {active.hasMore && <button className="history-more" disabled={historyLoading} onClick={() => void refreshHistory(true)}>加载更早消息</button>}
-          {active.expired && <div className="session-notice">{active.localOnlyHistory ? '服务器没有此旧版消息记录，当前展示浏览器保留的旧记录。继续发送将新建会话。' : active.persistence ? '此会话的流程或授权上下文已变化。历史已保留，继续发送将新建会话。' : '历史消息已保留在此浏览器。服务记录已重置，继续发送将建立新的服务会话。'}</div>}
+          {active.expired && <div className="session-notice">{active.localOnlyHistory ? '服务器没有此旧版消息记录，当前展示浏览器保留的旧记录。继续发送将新建会话。' : active.persistence
+            ? (recoveryReason === 'RECOVERY_CONTEXT_CHANGED' || recoveryReason === 'ACTION_STALE' || recoveryReason === 'ACTION_EXPIRED'
+              ? '此前的办理申请因系统更新或资料变化已失效，历史已保留；请新建对话重新发起申请。'
+              : '此会话的流程或授权上下文已变化。历史已保留，继续发送将新建会话。')
+            : '历史消息已保留在此浏览器。服务记录已重置，继续发送将建立新的服务会话。'}</div>}
           {active.messages.map((message, messageIndex) => {
             const citations = message.citations || [];
             const citationNumbers = citations.map(citation => citation.number);
@@ -1021,7 +1136,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
             <div className="message-content"><div className="message-byline"><strong>{message.role === 'user' ? '你' : '智能客服'}</strong>{message.intent && <span>{intentNames[message.intent] || '客服答复'}</span>}</div>
               {message.status === 'pending'
                 ? message.content
-                  ? <div className="message-text markdown-body streaming-answer" aria-busy="true"><MarkdownText content={message.content} /><span className="stream-caret" aria-hidden="true" /></div>
+                  ? <StreamingAnswer content={message.content} />
                   : <PendingReply trace={message.trace} phase={message.runPhase}
                       onStop={message.runId ? () => void stopRun(message.runId) : undefined}
                       stopping={!!message.runId && cancellingRunId === message.runId} />
@@ -1052,7 +1167,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       </div>
       {active.actionRequest?.action_id && !isPending && <div className="chat-action"><ActionCard key={active.actionRequest.action_id} actionId={active.actionRequest.action_id} onContinue={continueAction} /></div>}
       {active.canResume && !active.actionRequest?.action_id && !isPending && !active.messages.some(m => m.status === 'error' && (m.errorCode === 'RUN_QUEUE_EXPIRED' || m.requestKind === 'resume' && !m.runId)) && <div className="recovery-notice" role="status"><span>上轮处理尚未完成，可从已保存的进度继续。</span><button onClick={() => void sendMessage(undefined, true)} disabled={connection !== 'online'}><RefreshCw size={14} />恢复上轮处理</button><button onClick={createConversation}>新建对话</button></div>}
-      <div className="composer-area"><div className={`composer ${isPending ? 'composer-busy' : ''}`}><form onSubmit={e => { e.preventDefault(); submitMessage(); }}>
+      <div className="composer-area" ref={composerRef}><div className={`composer ${isPending ? 'composer-busy' : ''}`}><form onSubmit={e => { e.preventDefault(); submitMessage(); }}>
         <label className="sr-only" htmlFor="message-input">输入消息</label>
         <textarea id="message-input" ref={inputRef} rows={1} maxLength={8000} placeholder={isPending ? '可以先写下你的下一个问题…' : '输入你的问题，例如：我想了解退款政策…'} value={active.draft} onChange={e => updateConversation(active.id, c => ({ ...c, draft: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); submitMessage(); } }} aria-describedby="composer-hint" />
         <div className="composer-toolbar"><span className="composer-caption"><ShieldCheck size={14} aria-hidden="true" />{isPending ? '正在等待客服回复' : '回复经过内容检查'}</span><div className="composer-controls">{user.role === 'customer' && <button className="desk-text handoff-button" type="button" disabled={isPending || connection !== 'online'} onClick={() => startHumanHandoff(active.draft.trim() || [...active.messages].reverse().find(message => message.role === 'user')?.content)}>转人工客服</button>}{active.activeRunId && <button className="desk-text" type="button" disabled={cancellingRunId === active.activeRunId} onClick={() => void stopRun(active.activeRunId)}>{cancellingRunId === active.activeRunId ? '正在停止…' : '停止处理'}</button>}{active.draft.length > 7000 && <span className="character-count">{active.draft.length}/8000</span>}<button className="send-button" type="submit" disabled={!active.draft.trim() || isPending || connection !== 'online'} aria-label="发送消息" title="发送消息"><ArrowUp size={20} aria-hidden="true" /></button></div></div>

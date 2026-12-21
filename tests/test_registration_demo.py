@@ -60,6 +60,9 @@ class RegistrationDemoTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, env, clear=False):
             service = AuthService(self.db)
             first = await service.register('demo-new-1', '123456', '演示新用户', '127.0.0.1')
+            self.assertEqual(first.source, 'self_registered')
+            experience = await service.register('demo-a1b2c3d4', '123456', '体验用户', '127.0.0.1')
+            self.assertEqual(experience.source, 'demo_experience')
             async with self.db.sessions() as session:
                 self.assertEqual(await session.scalar(select(func.count()).select_from(Order).where(Order.user_id == first.id)), 6)
                 self.assertEqual(await session.scalar(select(func.count()).select_from(Ticket).where(Ticket.user_id == first.id)), 2)

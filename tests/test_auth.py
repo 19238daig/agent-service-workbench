@@ -200,6 +200,11 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(rows[0]['display_name'], 'alice')
         self.assertNotIn('合成回答', listed.text)
         self.assertEqual(self.client.get('/api/admin/feedback?rating=down', headers=admin).json()['total'], 0)
+        self.assertIsNone(self.client.get('/api/feedback/run-feedback-1', headers=bob).json()['feedback'])
+        own = self.client.get('/api/feedback/run-feedback-1', headers=alice)
+        self.assertEqual(own.status_code, 200)
+        self.assertEqual(own.json()['feedback']['rating'], 'up')
+        self.assertEqual(self.client.get('/api/feedback/bad-id', headers=alice).status_code, 422)
 
     def test_refresh_requires_csrf_and_trusted_origin_rotates_and_rejects_replay(self):
         old=self.login();refresh=self.client.cookies.get('smartcs_refresh');csrf=self.client.cookies.get('smartcs_csrf')

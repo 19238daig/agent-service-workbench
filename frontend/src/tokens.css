@@ -1,23 +1,27 @@
 /* =========================================================================
-   Design tokens — light enterprise platform.
-   Cool neutral canvas, white elevated panels, indigo brand accent with
+   Design tokens — light enterprise platform with readable glass surfaces.
+   Cool neutral canvas, frosted white panels, indigo brand accent with
    sky / violet / emerald / amber support colors. Light theme only.
+
+   The material layer adapts desktop-glass' light-glass principles:
+   >=86% white reading surfaces, crisp 1px strokes, inner top highlight,
+   soft static light spots behind panels, and a solid fallback.
    ========================================================================= */
 :root {
   /* Surfaces */
-  --bg: #f4f6fb;
+  --bg: #f1f5fb;
   --surface: #ffffff;
-  --surface-2: #f8f9fc;
-  --surface-3: #eef1f7;
-  --hover: #f3f5fa;
-  --hover-strong: #e9edf6;
-  --line: #e4e8f0;
-  --line-strong: #d0d6e3;
+  --surface-2: #f6f8fc;
+  --surface-3: #eaeff7;
+  --hover: #eef2f9;
+  --hover-strong: #e4eaf4;
+  --line: #e2e8f1;
+  --line-strong: #cdd6e4;
 
   /* Type */
   --text: #101828;
-  --text-2: #52607a;
-  --text-3: #5d6779;
+  --text-2: #4c5a72;
+  --text-3: #566579;
 
   /* Brand + support palette */
   --accent: #4f5bd5;
@@ -26,32 +30,37 @@
   --accent-text: #4450c8;
   --accent-soft: #eef0ff;
   --accent-line: #c8cdf7;
-  --accent-gradient: linear-gradient(135deg, #5561de 0%, #7a5af8 100%);
+  --accent-gradient: linear-gradient(135deg, #4c5ad6 0%, #6246e0 100%);
   --on-accent: #ffffff;
 
   --sky: #0ea5e9;
   --sky-soft: #e6f5fd;
   --sky-line: #b9e4fa;
+  --sky-ink: #075e86;
   --violet: #7a5af8;
   --violet-soft: #f1edff;
   --violet-line: #d8cefb;
+  --violet-ink: #6b4ce6;
   --emerald: #12b76a;
   --emerald-soft: #e8f8f0;
   --emerald-line: #b5e6ce;
+  --emerald-ink: #067647;
   --amber: #f59e0b;
   --amber-soft: #fff5e5;
   --amber-line: #fadfa8;
+  --amber-ink: #b45309;
   --rose: #f04438;
   --rose-soft: #feeceb;
   --rose-line: #f9c6c2;
+  --rose-ink: #b42318;
 
   /* Sidebar */
   --rail: #ffffff;
   --rail-hover: #f4f6fb;
   --rail-active: #eef0ff;
   --rail-text: #101828;
-  --rail-text-2: #667085;
-  --rail-line: #e7eaf2;
+  --rail-text-2: #56657a;
+  --rail-line: #e4e9f2;
   --rail-accent: #4f5bd5;
 
   /* Status */
@@ -75,21 +84,41 @@
   --warn-text: #b54708;
   --warn-line: #fedf89;
   --ok-bg: #ecfdf3;
+  --danger: #d92d20;
+  --danger-hover: #b42318;
 
   --toast-bg: #101828;
   --toast-fg: #ffffff;
   --selection: rgba(79, 91, 213, .18);
 
+  /* Desktop-glass material (light, readable glass) */
+  --app-wash:
+    radial-gradient(900px 560px at 8% -12%, rgba(99, 102, 241, .13), transparent 60%),
+    radial-gradient(760px 520px at 96% -4%, rgba(56, 189, 248, .10), transparent 62%),
+    radial-gradient(820px 620px at 72% 108%, rgba(167, 139, 250, .09), transparent 64%);
+  --glass-panel: rgb(255 255 255 / .86);
+  --glass-panel-strong: rgb(255 255 255 / .93);
+  --glass-panel-soft: rgb(255 255 255 / .72);
+  --glass-pop: rgb(255 255 255 / .94);
+  --glass-stroke: rgb(22 40 76 / .10);
+  --glass-stroke-strong: rgb(22 40 76 / .16);
+  --glass-edge: rgb(255 255 255 / .82);
+  --glass-frost: blur(18px) saturate(115%);
+  --glass-frost-soft: blur(12px) saturate(110%);
+  --glass-scrim: rgb(22 34 74 / .30);
+
   /* Shape & elevation */
-  --radius-ctl: 8px;
-  --radius-card: 12px;
-  --radius-modal: 14px;
-  --shadow-xs: 0 1px 2px rgba(16, 24, 40, .05);
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
-  --shadow-card-hover: 0 8px 24px rgba(16, 24, 40, .08), 0 2px 6px rgba(16, 24, 40, .04);
-  --shadow-pop: 0 12px 32px rgba(16, 24, 40, .12);
-  --shadow-modal: 0 24px 64px rgba(16, 24, 40, .18);
-  --shadow-accent: 0 2px 8px rgba(79, 91, 213, .30);
+  --radius-ctl: 10px;
+  --radius-card: 16px;
+  --radius-modal: 18px;
+  --shadow-xs: 0 1px 2px rgba(31, 45, 90, .05), inset 0 1px 0 rgb(255 255 255 / .7);
+  --shadow-card: 0 10px 30px rgba(31, 45, 90, .07), 0 1px 2px rgba(31, 45, 90, .04), inset 0 1px 0 var(--glass-edge);
+  --shadow-card-hover: 0 16px 40px rgba(31, 45, 90, .11), 0 2px 6px rgba(31, 45, 90, .05), inset 0 1px 0 var(--glass-edge);
+  --glass-shadow: var(--shadow-card);
+  --glass-shadow-hover: var(--shadow-card-hover);
+  --shadow-pop: 0 16px 44px rgba(22, 34, 74, .14), 0 2px 8px rgba(22, 34, 74, .06), inset 0 1px 0 var(--glass-edge);
+  --shadow-modal: 0 24px 64px rgba(22, 34, 74, .18), 0 2px 8px rgba(22, 34, 74, .08), inset 0 1px 0 var(--glass-edge);
+  --shadow-accent: 0 2px 8px rgba(79, 91, 213, .28), inset 0 1px 0 rgba(255, 255, 255, .28);
 
   /* Type */
   --font-sans: "Inter", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
@@ -99,11 +128,83 @@
 
   /* Motion */
   --dur: 180ms;
-  --ease: cubic-bezier(.2, .7, .3, 1);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --press-scale: .976;
 
   /* Layout */
   --rail-w: 248px;
   --content-w: 760px;
 
   color-scheme: light;
+}
+
+/* Solid material fallback: system asks for reduced transparency, or the
+   document opts into data-material="solid". Matches desktop-glass' solid mode:
+   no translucency, no frosting, same ink polarity and hierarchy. */
+:root[data-material="solid"] {
+  --glass-panel: #ffffff;
+  --glass-panel-strong: #ffffff;
+  --glass-panel-soft: #ffffff;
+  --glass-pop: #ffffff;
+  --glass-frost: none;
+  --glass-frost-soft: none;
+  --shadow-card: 0 1px 2px rgba(31, 45, 90, .05), 0 1px 3px rgba(31, 45, 90, .06);
+  --shadow-card-hover: 0 8px 24px rgba(31, 45, 90, .10), 0 2px 6px rgba(31, 45, 90, .05);
+  --glass-shadow: var(--shadow-card);
+  --glass-shadow-hover: var(--shadow-card-hover);
+  --shadow-xs: 0 1px 2px rgba(31, 45, 90, .05);
+  --shadow-pop: 0 12px 32px rgba(22, 34, 74, .12);
+  --shadow-modal: 0 24px 64px rgba(22, 34, 74, .16);
+  --shadow-accent: 0 2px 8px rgba(79, 91, 213, .28);
+  --app-wash: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-panel: #ffffff;
+    --glass-panel-strong: #ffffff;
+    --glass-panel-soft: #ffffff;
+    --glass-pop: #ffffff;
+    --glass-frost: none;
+    --glass-frost-soft: none;
+    --shadow-card: 0 1px 2px rgba(31, 45, 90, .05), 0 1px 3px rgba(31, 45, 90, .06);
+    --shadow-card-hover: 0 8px 24px rgba(31, 45, 90, .10), 0 2px 6px rgba(31, 45, 90, .05);
+    --glass-shadow: var(--shadow-card);
+    --glass-shadow-hover: var(--shadow-card-hover);
+    --shadow-xs: 0 1px 2px rgba(31, 45, 90, .05);
+    --shadow-pop: 0 12px 32px rgba(22, 34, 74, .12);
+    --shadow-modal: 0 24px 64px rgba(22, 34, 74, .16);
+    --shadow-accent: 0 2px 8px rgba(79, 91, 213, .28);
+    --app-wash: none;
+  }
+}
+@media (forced-colors: active) {
+  :root {
+    --glass-panel: Canvas;
+    --glass-panel-strong: Canvas;
+    --glass-panel-soft: Canvas;
+    --glass-pop: Canvas;
+    --glass-frost: none;
+    --glass-frost-soft: none;
+    --app-wash: none;
+  }
+}
+
+/* Browsers without backdrop-filter keep readable solid panels. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass-panel: #ffffff;
+    --glass-panel-strong: #ffffff;
+    --glass-panel-soft: #ffffff;
+    --glass-pop: #ffffff;
+    --glass-frost: none;
+    --glass-frost-soft: none;
+    --shadow-card: 0 1px 2px rgba(31, 45, 90, .05), 0 1px 3px rgba(31, 45, 90, .06);
+    --shadow-card-hover: 0 8px 24px rgba(31, 45, 90, .10), 0 2px 6px rgba(31, 45, 90, .05);
+    --glass-shadow: var(--shadow-card);
+    --glass-shadow-hover: var(--shadow-card-hover);
+    --shadow-xs: 0 1px 2px rgba(31, 45, 90, .05);
+    --shadow-pop: 0 12px 32px rgba(22, 34, 74, .12);
+    --shadow-modal: 0 24px 64px rgba(22, 34, 74, .16);
+    --shadow-accent: 0 2px 8px rgba(79, 91, 213, .28);
+  }
 }

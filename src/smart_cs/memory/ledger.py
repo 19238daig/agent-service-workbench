@@ -72,7 +72,8 @@ def project(session, event):
     elif event.kind == 'turn_result' and data.get('topic'):
         session.add(MemorySummary(
             event_id=event.id, user_id=event.user_id, session_id=data['session_id'], topic=data['topic'],
-            status=data['status'], ticket_id=data.get('ticket_id'), recorded_at=event.recorded_at))
+            status=data['status'], ticket_id=data.get('ticket_id'), summary_text=data.get('summary_text'),
+            recorded_at=event.recorded_at))
 
 
 async def change_profile(session, user_id, field, value, valid_from, request_key, *,
@@ -147,6 +148,7 @@ async def summaries(session, user_id, *, topic=None, other_than=None, session_id
         MemorySummary.recorded_at.desc(), MemorySummary.event_id.desc()).limit(limit))).all()
     return [{'event_id': row.event_id, 'source_ref': source, 'session_id': row.session_id,
              'topic': row.topic, 'status': row.status, 'ticket_id': row.ticket_id,
+             'summary_text': row.summary_text,
              'recorded_at': row.recorded_at.isoformat()} for row, source in rows]
 
 
@@ -183,8 +185,25 @@ async def record_result(session, prepared, status, response, source_ref):
                 payload['ticket_id'] = ticket_id
         elif response.knowledge_result.get('status') == 'answered':
             payload['topic'] = 'policy'
+        if payload.get('topic'):
+            # Deterministic, privacy-minimized summary text. Never copy raw user
+            # questions or model answers into the long-lived memory ledger.
+            topic_label = '政策咨询' if payload['topic'] == 'policy' else '服务工单'
+            ticket_text = f"，关联工单 {payload['ticket_id']}" if payload.get('ticket_id') else ''
+            payload['summary_text'] = f"{topic_label}相关记录，处理状态：{payload['status']}{ticket_text}。"[:600]
     event = await add_event(session, user_id, key, 'turn_result', source_ref, payload)
     project(session, event)
+
+
+async def forget_summary(session, user_id, event_id):
+    await lock_owner(session, user_id)
+    row = await session.scalar(select(MemorySummary).where(
+        MemorySummary.event_id == event_id, MemorySummary.user_id == user_id))
+    if row is None:
+        raise ApplicationError('MEMORY_SUMMARY_NOT_FOUND', '当前账号未找到此记忆摘要。', 404)
+    await session.delete(row)
+    await session.flush()
+    return {'forgotten': event_id}
 
 
 async def rebuild_views(session, user_id):

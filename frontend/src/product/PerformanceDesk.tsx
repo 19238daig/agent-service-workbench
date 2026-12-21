@@ -1,5 +1,8 @@
+import { useEffect, useRef } from 'react';
 import { Activity, ChevronRight, RefreshCw } from 'lucide-react';
+import { animate, cleanInlineStyles } from 'animejs';
 import { useResource } from './api';
+import { motionAllowed, pauseMotion, queryTargets, useRevealIn, usePageEnter, type MotionHandle } from '../ui/motion';
 
 type Latency = { samples: number; p50: number | null; p95: number | null };
 type Report = { runs: number; observed_attempts: number; retries: number; cache_hits: number; cache_misses: number;
@@ -25,7 +28,24 @@ export default function PerformanceDesk({ blocked = false }: { blocked?: boolean
   const source = useResource<Report>('/api/admin/performance'); const data = source.data;
   const feedback = useResource<{ items: FeedbackRow[]; total: number; has_more: boolean }>('/api/admin/feedback?rating=down&limit=20', 15000);
   const maximum = Math.max(1, ...(data?.nodes.map(n => n.latency_ms.p95 || 0) || []));
-  return <main className="desk-main performance-main" id="product-main" inert={blocked || undefined}>
+  const pageRef = useRef<HTMLElement>(null);
+  const barsPlayed = useRef(false);
+  usePageEnter(pageRef);
+  useRevealIn(pageRef, `${!!data}:${feedback.data?.items.length ?? 0}`, '.performance-stats > div, .desk-card, .feedback-review-item', { y: 10, duration: 340, stagger: 45 });
+  // Latency bars fill from the left once data arrives; transform keeps the CSS width intact for accessibility.
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page || !data || barsPlayed.current || !motionAllowed()) return;
+    barsPlayed.current = true;
+    const bars = queryTargets(page, '.performance-track i');
+    if (!bars.length) return;
+    const animation = animate(bars, {
+      scaleX: [0, 1], duration: 380, stagger: 40, ease: 'outCubic',
+      onComplete: (self) => { cleanInlineStyles(self as Parameters<typeof cleanInlineStyles>[0]); },
+    });
+    return () => pauseMotion(animation);
+  }, [!!data]);
+  return <main className="desk-main performance-main" id="product-main" ref={pageRef} inert={blocked || undefined}>
     <header className="topbar"><div className="page-location"><Activity size={15} aria-hidden="true" /><span>管理控制台</span><ChevronRight size={14} aria-hidden="true" /><strong>运行观测</strong></div><span className="environment-badge">管理员</span></header>
     <div className="desk-page performance-page">
       <div className="desk-page-heading"><div><span className="desk-eyebrow"><Activity size={16} aria-hidden="true" />模型运行</span><h1>运行观测</h1><p>最近200轮的实际记录。旧记录缺少的指标显示为未记录。</p></div><button className="desk-secondary" onClick={() => { source.refresh(); feedback.refresh(); }} disabled={source.loading}><RefreshCw size={16} aria-hidden="true" />刷新记录</button></div>

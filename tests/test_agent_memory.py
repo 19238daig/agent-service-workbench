@@ -215,6 +215,29 @@ class AgentMemoryTests(IsolatedAsyncioTestCase):
                 principal_context.reset(token)
             self.assertFalse(result['memory_handled'], question)
 
+    async def test_owner_can_forget_a_summary_without_touching_other_users(self):
+        from smart_cs.memory.ledger import forget_summary, summaries
+        from smart_cs.db.models import ChatSession
+        async with self.db.sessions.begin() as s:
+            s.add_all([ChatSession(id='sum-owner-s', user_id=self.owner, title='o'),
+                       ChatSession(id='sum-other-s', user_id=self.other, title='x')])
+            await s.flush()
+            own = await change_profile(s, self.owner, 'reply_style', 'concise', date(2026, 11, 1), 'forget-own')
+            other = await change_profile(s, self.other, 'reply_style', 'detailed', date(2026, 11, 1), 'forget-other')
+        async with self.db.sessions.begin() as s:
+            from smart_cs.db.models import MemorySummary
+            s.add(MemorySummary(event_id=own.id, user_id=self.owner, session_id='sum-owner-s', topic='policy', status='completed', recorded_at=own.recorded_at))
+            s.add(MemorySummary(event_id=other.id, user_id=self.other, session_id='sum-other-s', topic='ticket', status='completed', recorded_at=other.recorded_at))
+        async with self.db.sessions.begin() as s:
+            with self.assertRaises(ApplicationError):
+                await forget_summary(s, self.owner, other.id)
+        async with self.db.sessions.begin() as s:
+            result = await forget_summary(s, self.owner, own.id)
+            self.assertEqual(result['forgotten'], own.id)
+        async with self.db.sessions() as s:
+            self.assertEqual(await summaries(s, self.owner), [])
+            self.assertEqual(len(await summaries(s, self.other)), 1)
+
     def test_explicit_profile_commands_and_history_budget(self):
         self.assertIsNone(profile_command('这次回答简短一些'))
         self.assertEqual(profile_command('请记住：从 2027-01-01 起，回复风格为简短'),

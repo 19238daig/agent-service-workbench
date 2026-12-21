@@ -3,6 +3,7 @@ import { ShieldCheck, X } from 'lucide-react';
 import { DeskError, request, useResource } from './api';
 import { date } from './types';
 import { uid } from '../workspace';
+import { dialogOpenMotion, pauseMotion } from '../ui/motion';
 
 type MemoryField = { value: string | null; version: number; valid_from: string; valid_to?: string | null; recorded_at?: string };
 type ProfileData = { valid_on: string; fields: Record<string, MemoryField>; current_versions: Record<string, number> };
@@ -21,12 +22,13 @@ export default function MemoryDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+  const today = profile.data?.valid_on || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
 
   useEffect(() => {
     const node = dialog.current;
     node?.showModal();
-    return () => node?.close();
+    const animation = dialogOpenMotion(node, 'center');
+    return () => { pauseMotion(animation); node?.close(); };
   }, []);
   useEffect(() => {
     const fields = profile.data?.fields || {};
@@ -49,6 +51,19 @@ export default function MemoryDialog({ onClose }: { onClose: () => void }) {
       profile.refresh();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '保存失败，请稍后重试。');
+    } finally { setBusy(false); }
+  }
+
+  async function forgetSummary(eventId: string) {
+    if (busy) return;
+    if (!window.confirm('确认忘记这条记忆摘要？后续对话不会再使用它。')) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await request(`/api/memory/summaries/${encodeURIComponent(eventId)}`, { method: 'DELETE' });
+      setNotice('已忘记该记忆摘要。');
+      summaries.refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '忘记摘要失败，请稍后重试。');
     } finally { setBusy(false); }
   }
 
@@ -109,6 +124,7 @@ export default function MemoryDialog({ onClose }: { onClose: () => void }) {
             <span className="desk-status">{row.topic === 'policy' ? '政策' : row.topic === 'ticket' ? '工单' : row.topic}</span>
             <span>{row.ticket_id ? `关联 ${row.ticket_id} · ` : ''}{row.status}</span>
             <time dateTime={row.recorded_at}>{date(row.recorded_at)}</time>
+            <button type="button" className="desk-text" aria-label={`忘记摘要 ${row.event_id}`} disabled={busy} onClick={() => void forgetSummary(row.event_id)}>忘记</button>
           </li>)}</ul>
         </section>
       </div>

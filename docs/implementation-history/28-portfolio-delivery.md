@@ -108,3 +108,20 @@
 - 移除拒答消息下的“回复已通过安全检查”文字（改为不显示该状态徽标），同时移除固定快捷按钮前的“可以继续：”文案，替换为个性化推荐追问按钮。
 - 新增 `tests/test_suggestions.py` 与前端 `ux.spec.ts` 用例覆盖推荐追问随意图变化、固定文案移除和点击交互。
 - 同步修复记忆历史回顾问法识别：扩展 `QUESTION_HISTORY`，覆盖“我一共问过你哪些问题你还记得吗”“你记得我问过什么吗”“还记得我之前问过哪些问题吗”“我们聊过什么”等自然表达，仍只查询本人近 30 天提问并排除当前轮、不跨账号；新增正反例测试。
+
+## 2026-12-21 优先级问题修复与玻璃视觉
+
+- 记忆/摘要清理：新增 `DELETE /api/memory/summaries/{event_id}`（仅本人、幂等 404 语义），记忆与偏好弹窗增加逐条“忘记”并二次确认。
+- 反馈状态恢复：新增 `GET /api/feedback/{run_id}`，刷新页面后恢复本人点赞/点踩状态；修复反馈面板外层 DOM 为合法容器。
+- 体验账号治理：一键体验创建的用户标记 `source=demo_experience`，按 IP 增加创建频率限制，并新增 `scripts/purge_demo_accounts.py` 定时禁用过期体验账号、吊销其会话。
+- 恢复与失效提示：历史详情在检测到待审批动作已过期/失效或上下文变化时优先返回 `ACTION_STALE/ACTION_EXPIRED` 等具体原因，前端显示“请新建对话重新发起申请”的明确提示；工单/知识深链与 ride-along recovery 逻辑保持。
+- 推荐追问条件括号化并补充 ticket_handler 非 answered 状态回归测试；管理端文档与部署说明补充 `PUBLIC_API_DOCS`、体验账号清理脚本用法。
+- 依据用户指定的 `desktop-glass` 开源 skill 读取其浅色材质规范（仅参考文档，未复制源码/素材），完成 tokens/styles/workflow/product/auth 样式的浅色玻璃面板、静态光斑背景、实底与减透明降级、微交互与 WCAG 对比度调整；保持浅色单主题与全部可访问性/测试选择器。
+
+## 2026-12-21 上下文管理缺口补全与 Anime.js 动效
+
+- 新增迁移 `0022_memory_summary_text`：`memory_summaries.summary_text` 保存脱敏、确定性的主题/状态摘要文本（不复制用户问题或模型回答原文），历史主题查询与记忆弹窗可展示。
+- LangGraph 检查点压缩：每次新发言前若检查点历史超过 16 条，确定性压缩较早消息为 `history-summary` 系统消息并仅保留最近 12 条，防止检查点无界增长；压缩失败不影响正常回答。
+- 滑动窗口修正：超预算消息立即停止向前取更旧消息，避免跳过长消息拼回旧短消息；输出预留与 `max_output_tokens=6144` 对齐。
+- Grounded RAG 输入上下文增加单片 4000 字符、总 payload 16000 字符上限；Redis 短期记忆异常时降级进程内缓存。新增 `test_context_management.py`。
+- 前端集成 `animejs@5.1.0`（`ui/motion.ts`、`ui/motion.css`）：登录页、欢迎页、消息卡片、等待态步骤、流式回答光标、协作面板节点、订单/管理/观测/工单/知识页面及弹窗的轻量入场与状态动画；尊重 `prefers-reduced-motion`，保留全部 DOM/aria/测试选择器。

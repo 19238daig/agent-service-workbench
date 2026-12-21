@@ -30,6 +30,18 @@ class SuggestionTests(unittest.TestCase):
         self.assertIn('我有哪些在办工单？', ticket)
         self.assertNotEqual(refund, ticket)
 
+    def test_ticket_handler_with_clarify_status_uses_ticket_follow_ups(self):
+        result = suggest_questions(state('我的订单怎么样', intent='ticket_handler',
+            ticket_evidence={'action': 'order_query', 'order_id': 'ORDER-A-006', 'decision': 'requires_review'}))
+        self.assertTrue(result)
+        self.assertTrue(any('ORDER-A-006' in item or '工单' in item for item in result))
+
+    def test_ticket_handler_non_answered_clarify_uses_ticket_follow_ups(self):
+        result = suggest_questions(state('我的订单退款条件怎么样', intent='ticket_handler',
+            knowledge_evidence={'status': 'clarify'}, ticket_evidence={'action': 'order_query'}))
+        self.assertTrue(result)
+        self.assertTrue(any('订单' in item or '工单' in item for item in result))
+
     def test_greeting_suggests_capabilities_and_never_returns_empty(self):
         result = suggest_questions(state('你好！', intent='clarification', intent_details={'primary': 'unknown'}))
         self.assertTrue(result)

@@ -36,7 +36,7 @@ def suggest_questions(state):
             candidates = ['请帮我核对我的订单是否符合退款申请条件', '退货流程是怎样的？', '帮我查看我的订单']
         else:
             candidates = ['帮我查看我的订单和退款申请条件', '我有哪些在办工单？', '退货规则查询']
-    elif status and status != 'answered' or (intent == 'knowledge_rag' and evidence):
+    elif (status and status != 'answered') or (intent == 'knowledge_rag' and evidence):
         if _has(query, '退货', '退款', '无理由', '商品', '签收', '订单'):
             candidates = ['我的订单符合退款申请条件吗？', '帮我查看我的订单', '转人工客服']
         else:

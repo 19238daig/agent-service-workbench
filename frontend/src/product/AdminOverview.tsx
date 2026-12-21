@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import {
   Activity, ArrowUpRight, BookOpen, Bot, ChevronRight, ClipboardCheck, Clock3,
   FileText, GitBranch, LayoutDashboard, RefreshCw, ShieldCheck, TriangleAlert,
@@ -8,6 +8,8 @@ import { useResource } from './api';
 import { date, label, type ActionRequest, type Document, type IndexVersion, type Job, type Ticket } from './types';
 import type { View } from './useView';
 import type { Profile } from '../workflow';
+import { animate, cleanInlineStyles } from 'animejs';
+import { motionAllowed, pauseMotion, queryTargets, usePageEnter, useRevealIn, type MotionHandle } from '../ui/motion';
 
 type Latency = { samples: number; p50: number | null; p95: number | null };
 type Report = {
@@ -150,6 +152,30 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
   const last = points.at(-1)!;
   const area = `${line} L ${last.x} ${chartHeight - pad.bottom} L ${first.x} ${chartHeight - pad.bottom} Z`;
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  usePageEnter(panelRef as RefObject<HTMLElement | null>);
+  useRevealIn(panelRef, `${!!sessions.data}:${!!tickets.data}:${!!perf.data}:${!!documents.data}`, '.metric-card, .console-panel, .risk-item', { y: 10, duration: 340, stagger: 55 });
+  // Trend line and donut segments draw in once on first data; cleaned inline styles keep refreshes correct.
+  useEffect(() => {
+    const page = panelRef.current;
+    if (!page || !motionAllowed()) return;
+    const handles: MotionHandle[] = [];
+    const line = page.querySelector<SVGPathElement>('.chart-line');
+    if (line) {
+      handles.push(animate(line, {
+        strokeDashoffset: [1, 0], duration: 420, ease: 'outCubic',
+        onComplete: (self) => { cleanInlineStyles(self as Parameters<typeof cleanInlineStyles>[0]); },
+      }));
+    }
+    const segments = queryTargets(page, '.donut-seg');
+    if (segments.length) {
+      handles.push(animate(segments, {
+        opacity: [0.35, 1], duration: 360, stagger: 40, ease: 'outCubic',
+        onComplete: (self) => { cleanInlineStyles(self as Parameters<typeof cleanInlineStyles>[0]); },
+      }));
+    }
+    return () => { handles.forEach(pauseMotion); };
+  }, [!!sessions.data, !!tickets.data, !!perf.data]);
   return <main className="main-panel desk-main overview-main" id="product-main" inert={blocked || undefined}>
     <header className="topbar admin-topbar">
       <div className="page-location">
@@ -164,7 +190,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
       </div>
     </header>
 
-    <div className="desk-page overview-page">
+    <div className="desk-page overview-page" ref={panelRef}>
       <div className="desk-page-heading"><h1>运营总览</h1></div>
       {firstError && <p className="desk-error" role="alert">部分数据读取失败：{firstError}<button type="button" className="panel-link" onClick={refreshAll}>重试</button></p>}
       <nav className="console-tabs" aria-label="管理控制台导航">

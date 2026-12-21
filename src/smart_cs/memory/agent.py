@@ -171,7 +171,10 @@ class AgenticMemory:
                 lines = []
                 for entry in entries:
                     status = {'completed': '已答复', 'waiting_approval': '曾等待确认'}.get(entry['status'], '有记录')
-                    lines.append(f"- {entry['recorded_at'][:10]} · {topic_name} · {status}")
+                    line = f"- {entry['recorded_at'][:10]} · {topic_name} · {status}"
+                    if entry.get('summary_text'):
+                        line += ' · ' + entry['summary_text'][:160]
+                    lines.append(line)
                 return self.answer(context, '最近相关对话：\n'+'\n'.join(lines), 'history_found',
                                    sources=[entry['event_id'] for entry in entries])
             opted_in = (profile.get('follow_up') or {}).get('value') == 'suggest'

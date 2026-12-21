@@ -60,3 +60,12 @@ npm.cmd --prefix frontend run build
 | `GET /api/memory/skills` | 查看已发布的技能版本、触发条件和预算。 |
 
 实现入口见 [会话引用](../src/smart_cs/agents/references.py)、[写入与时间查询](../src/smart_cs/memory/ledger.py)、[主动助理](../src/smart_cs/memory/agent.py)、[图编排](../src/smart_cs/agents/supervisor.py)、[数据库迁移](../migrations/versions/0017_agent_memory.py) 与 [回放测试](../tests/test_agent_memory.py)。
+
+
+## 上下文压缩与短期缓存（2026-12-21）
+
+- PostgreSQL 检查点中的 `AgentState.messages` 每次新发言前若超过 16 条，会以确定性规则将较早消息压缩为一条 `history-summary` 系统摘要（仅保留最近 12 条），避免完整历史无限增长；压缩失败不影响正常回答。
+- `bounded_history` 遇到超预算消息时停止向前取更旧消息，避免跳过较新长消息后又拼回更旧短消息；输出预留与部署输出上限对齐为 6144 字节。
+- Grounded RAG 注入上下文增加单片段 4000 字符与总 payload 16000 字符上限，仍保持逐字引文锚定与支持关系审查。
+- `memory_summaries` 新增可选 `summary_text`（迁移 `0022_memory_summary_text`），只保存脱敏的确定性主题/状态摘要，不复制用户问题或模型回答原文；历史主题查询可展示摘要文本。
+- Redis 短期记忆在 Redis 异常时降级到进程内滑动窗口缓存，不会导致对话失败；`get_context_window` 保持兼容。

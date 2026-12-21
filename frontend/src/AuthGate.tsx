@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Headphones, ArrowRight, ShieldCheck, ClipboardCheck, GitBranch, Eye, EyeOff, Sparkles } from 'lucide-react';
 import App from './App';
 import AgentAvatar from './ui/AgentAvatar';
+import { motionAllowed, pauseMotion, pressFeedback, queryTargets, revealElements, type MotionHandle } from './ui/motion';
 import { authOptions, loginAccount, registerAccount, restoreAuthentication, type AuthOptions, type User } from './auth';
 import { workspaceKey } from './workspace';
 import './auth.css';
@@ -36,6 +37,7 @@ export default function AuthGate() {
   const [pendingQuestion, setPendingQuestion] = useState('');
   const [options, setOptions] = useState<AuthOptions>(DEFAULT_OPTIONS);
   const [optionsState, setOptionsState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const pageRef = useRef<HTMLElement>(null);
   const loadOptions = useCallback(() => {
     setOptionsState('loading');
     void authOptions().then(value => { setOptions(value); setOptionsState('ready'); })
@@ -58,6 +60,33 @@ export default function AuthGate() {
     window.addEventListener('smartcs:logout', clear);
     return () => window.removeEventListener('smartcs:logout', clear);
   }, [user]);
+  useEffect(() => {
+    if (checking || user) return;
+    const root = pageRef.current;
+    if (!root || !motionAllowed()) return;
+    const handles: MotionHandle[] = [];
+    const play = (targets: ReturnType<typeof queryTargets>, options: Parameters<typeof revealElements>[1]) => {
+      const animation = revealElements(targets, options);
+      if (animation) handles.push(animation);
+    };
+    play(queryTargets(root, '.auth-brand, .auth-copy'), { y: 10, duration: 360, stagger: 60 });
+    play(queryTargets(root, '.auth-points li'), { y: 6, duration: 300, stagger: 50, delay: 120 });
+    play(queryTargets(root, '.auth-preview'), { x: 10, y: 0, duration: 420, delay: 100 });
+    play(queryTargets(root, '.auth-preview-body > *'), { y: 6, duration: 300, stagger: 70, delay: 200 });
+    play(queryTargets(root, '.preview-cites span, .flow-step'), { y: 4, duration: 260, stagger: 45, delay: 300 });
+    play(queryTargets(root, '.auth-form-panel'), { y: 12, duration: 400, delay: 140 });
+    return () => { handles.forEach(pauseMotion); };
+  }, [checking, user]);
+  useEffect(() => {
+    if (checking || user || mode !== 'login' || optionsState !== 'ready' || !options.registration_enabled) return;
+    const root = pageRef.current;
+    if (!root || !motionAllowed()) return;
+    const handles: MotionHandle[] = [];
+    const push = (animation: MotionHandle | undefined) => { if (animation) handles.push(animation); };
+    push(revealElements(queryTargets(root, '.auth-demo-button'), { y: 6, duration: 300, delay: 220 }));
+    push(revealElements(queryTargets(root, '.auth-demo-tasks button'), { y: 4, duration: 260, stagger: 50, delay: 280 }));
+    return () => { handles.forEach(pauseMotion); };
+  }, [checking, user, mode, optionsState, options.registration_enabled]);
   function switchMode() {
     setMode(current => current === 'login' ? 'register' : 'login');
     setError(''); setPassword(''); setConfirmPassword(''); setShowPassword(false); setShowConfirm(false);
@@ -113,7 +142,7 @@ export default function AuthGate() {
   const accountHint = registering && name.trim() && !ACCOUNT_PATTERN.test(name.trim()) ? '账号需为 3–64 位小写字母、数字或 . _ -，且以字母或数字开头。' : '';
   const passwordTooShort = registering && password.length > 0 && password.length < options.min_password_length;
   const passwordMismatch = registering && confirmPassword.length > 0 && password !== confirmPassword;
-  return <main className="auth-page">
+  return <main className="auth-page" ref={pageRef}>
     <header className="auth-topbar">
       <div className="auth-brand">
         <span><Headphones size={18} /></span>
@@ -199,7 +228,7 @@ export default function AuthGate() {
             </p>
           </>}
           {error && <p className="auth-error" role="alert">{error}</p>}
-          <button className="auth-submit" type="submit" disabled={busy || !name.trim() || !password || (registering && (!displayName.trim() || !confirmPassword))}>{busy ? (registering ? '正在注册…' : '正在验证…') : (registering ? '注册并登录' : '登录工作台')}<ArrowRight size={16} /></button>
+          <button className="auth-submit" type="submit" onPointerDown={pressFeedback} disabled={busy || !name.trim() || !password || (registering && (!displayName.trim() || !confirmPassword))}>{busy ? (registering ? '正在注册…' : '正在验证…') : (registering ? '注册并登录' : '登录工作台')}<ArrowRight size={16} /></button>
           <div className="auth-form-foot">
             {registering ? <button className="auth-switch" type="button" onClick={switchMode} disabled={busy}>已有账号？返回登录</button>
               : optionsState === 'loading' ? <p className="auth-help">正在读取注册配置…</p>

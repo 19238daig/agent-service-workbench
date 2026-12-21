@@ -85,6 +85,14 @@ async def read_event(event_id: str, request: Request, response: Response, actor=
         return event_view(event)
 
 
+@router.delete('/summaries/{event_id}')
+async def forget_summary_route(event_id: str, request: Request, response: Response, actor=Depends(current_identity)):
+    response.headers['Cache-Control'] = 'no-store'
+    from smart_cs.memory.ledger import forget_summary
+    async with database(request).sessions.begin() as session:
+        return await forget_summary(session, actor.subject_id, event_id)
+
+
 @router.post('/rebuild')
 async def rebuild(request: Request, actor=Depends(current_identity)):
     async with database(request).sessions.begin() as session:

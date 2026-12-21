@@ -44,25 +44,26 @@ time { font-variant-numeric: tabular-nums; }
 }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-.skip-link { position: fixed; left: 12px; top: -48px; z-index: 100; padding: 7px 11px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-ctl); color: var(--text); font-size: 12px; box-shadow: var(--shadow-card); }
+.skip-link { position: fixed; left: 12px; top: -48px; z-index: 100; padding: 7px 11px; background: var(--glass-panel-strong); border: 1px solid var(--line-strong); border-radius: var(--radius-ctl); color: var(--text); font-size: 12px; box-shadow: var(--shadow-card); }
 .skip-link:focus { top: 10px; }
 
 /* ------------------------------------------------------------------ Shell */
-.app-shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; background: var(--bg); }
+.app-shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; background: var(--bg); background-image: var(--app-wash); background-attachment: fixed; }
 .sidebar {
   width: var(--rail-w); flex-shrink: 0;
   display: flex; flex-direction: column;
   padding: 14px 10px 12px;
-  background: var(--rail);
-  border-right: 1px solid var(--rail-line);
-  box-shadow: 1px 0 2px rgba(16, 24, 40, .02);
+  background: var(--glass-panel-strong);
+  border-right: 1px solid var(--glass-stroke);
+  box-shadow: 1px 0 0 var(--glass-edge), 8px 0 24px rgba(31, 45, 90, .05);
+  position: relative; z-index: 2;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 0; margin-bottom: 14px; color: var(--rail-text); }
 .brand-mark {
   width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
   display: grid; place-items: center;
   background: var(--accent-gradient); color: #ffffff;
-  box-shadow: var(--shadow-accent);
+  box-shadow: var(--shadow-accent), inset 0 1px 0 rgba(255, 255, 255, .3);
 }
 .brand strong { display: block; font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; color: var(--rail-text); line-height: 1.25; }
 .brand div > span { display: block; font-size: 11px; color: var(--text-3); margin-top: 1px; line-height: 1.25; }
@@ -84,6 +85,7 @@ time { font-variant-numeric: tabular-nums; }
 .desk-nav button[aria-current="page"]::before {
   content: ""; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 3px;
   border-radius: 0 3px 3px 0; background: var(--accent-gradient);
+  box-shadow: 0 0 10px rgba(79, 91, 213, .35);
 }
 .nav-group-label {
   display: block; margin: 14px 10px 5px;
@@ -161,13 +163,14 @@ time { font-variant-numeric: tabular-nums; }
 /* ----------------------------------------------------------------- Topbar */
 .main-panel {
   min-width: 0; flex: 1; display: flex; flex-direction: column; background: var(--bg);
-  background-image: radial-gradient(900px 340px at 88% -140px, rgba(79, 91, 213, .07), transparent 62%), radial-gradient(700px 300px at 0% -80px, rgba(14, 165, 233, .05), transparent 60%);
+  background-image: var(--app-wash);
 }
 .topbar {
   height: 52px; padding: 0 24px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  background: rgba(255, 255, 255, .72); border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(8px);
+  background: var(--glass-panel-soft); border-bottom: 1px solid var(--glass-stroke);
+  box-shadow: 0 1px 0 var(--glass-edge), 0 6px 18px rgba(31, 45, 90, .04);
+  position: relative; z-index: 4;
 }
 .page-location { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .page-location strong { font-weight: 600; color: var(--text); font-size: 13px; }
@@ -198,27 +201,29 @@ time { font-variant-numeric: tabular-nums; }
 /* ---------------------------------------------------------------- Toast */
 .toast {
   position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
-  padding: 9px 14px; border: 0; border-radius: 10px;
-  background: var(--toast-bg); color: var(--toast-fg); box-shadow: var(--shadow-pop);
+  padding: 9px 14px; border: 0; border-radius: 12px;
+  background: var(--toast-bg); color: var(--toast-fg); box-shadow: 0 14px 34px rgba(16, 24, 40, .28), inset 0 1px 0 rgba(255, 255, 255, .14);
   font-size: 12.5px; z-index: 60; max-width: calc(100% - 32px);
   animation: fade-up .2s var(--ease) both;
 }
 
 /* --------------------------------------------------------------- Dialogs */
 .delete-dialog, .self-service-dialog {
-  border: 1px solid var(--line); border-radius: var(--radius-modal);
-  background: var(--surface); color: var(--text); box-shadow: var(--shadow-modal);
+  border: 1px solid var(--glass-stroke); border-radius: var(--radius-modal);
+  background: var(--glass-pop); color: var(--text); box-shadow: var(--shadow-modal);
+  -webkit-backdrop-filter: var(--glass-frost);
+  backdrop-filter: var(--glass-frost);
 }
 .delete-dialog { width: 380px; max-width: calc(100% - 36px); padding: 22px; }
-.delete-dialog::backdrop, .self-service-dialog::backdrop, .workflow-dialog::backdrop { background: rgba(16, 24, 40, .38); }
+.delete-dialog::backdrop, .self-service-dialog::backdrop, .workflow-dialog::backdrop { background: var(--glass-scrim); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 .dialog-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; color: var(--st-escalated); background: var(--st-escalated-bg); border: 1px solid var(--rose-line); margin-bottom: 4px; }
 .delete-dialog h2 { font-size: 16px; font-weight: 600; letter-spacing: -.01em; margin: 12px 0 6px; }
 .delete-dialog p { font-size: 12.5px; color: var(--text-2); line-height: 1.65; margin: 0; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
 .dialog-actions button { padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-ctl); background: var(--surface); font-size: 12.5px; color: var(--text); box-shadow: var(--shadow-xs); }
 .dialog-actions button:hover { background: var(--hover); }
-.dialog-actions .danger-button { color: #fff; background: var(--rose); border-color: var(--rose); }
-.dialog-actions .danger-button:hover { background: #dc3a30; }
+.dialog-actions .danger-button { color: #fff; background: var(--danger); border-color: var(--danger); box-shadow: 0 2px 8px rgba(217, 45, 32, .24); }
+.dialog-actions .danger-button:hover { background: var(--danger-hover); }
 .dialog-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .delete-error { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--error-text); background: var(--error-bg); border: 1px solid var(--error-line); border-radius: 6px; padding: 8px 10px; }
 .rename-dialog .dialog-icon { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
@@ -226,7 +231,7 @@ time { font-variant-numeric: tabular-nums; }
 .rename-label { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 10px 0 6px; }
 .rename-input { width: 100%; height: 38px; border: 1px solid var(--line-strong); border-radius: var(--radius-ctl); padding: 8px 10px; background: var(--surface); color: var(--text); font-size: 13px; box-sizing: border-box; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
 .rename-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.rename-dialog .rename-save { background: var(--accent); color: #fff; border-color: var(--accent); }
+.rename-dialog .rename-save { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: var(--shadow-accent); }
 .rename-dialog .rename-save:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 
 /* ------------------------------------------------------- Shared micro UI */
@@ -245,9 +250,9 @@ time { font-variant-numeric: tabular-nums; }
     width: 278px; transform: translateX(-100%); visibility: hidden;
     transition: transform 200ms var(--ease);
     padding-top: 16px; box-shadow: var(--shadow-pop);
-  }
+}
   .sidebar-open { transform: translateX(0); visibility: visible; }
-  .sidebar-backdrop { display: block; position: fixed; inset: 0; background: rgba(16, 24, 40, .4); z-index: 30; border: 0; }
+  .sidebar-backdrop { display: block; position: fixed; inset: 0; background: var(--glass-scrim); z-index: 30; border: 0; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
   .mobile-menu, .mobile-close { display: grid; }
   .mobile-close { margin-left: auto; }
   .topbar { height: 52px; padding: 0 14px; }
@@ -271,4 +276,57 @@ time { font-variant-numeric: tabular-nums; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  button:active, .suggestions > button:active, .desk-primary:active, .desk-secondary:active, .suggestion-chip:active { transform: none !important; }
+}
+
+/* ------------------------------------------------- Desktop-glass micro layer
+   Adapted from desktop-glass light material: crisp 1px strokes, inner top
+   highlight, subtle press feedback on interactive controls, and readable
+   solid fallbacks. No text opacity changes; motion respects system prefs. */
+.new-conversation:active, .send-button:active, .jump-to-latest:active,
+.risk-item:active, .order-ticket-row:active, .knowledge-guide-step:active,
+.auth-demo-button:active, .auth-demo-tasks button:active, .auth-switch:active,
+.command-trigger:active, .search-trigger:active, .connection-status:active,
+.workflow-toggle:active, .workflow-overview:active, .icon-button:active {
+  transform: scale(var(--press-scale));
+}
+.desk-secondary { transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease), background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.desk-secondary:hover:not(:disabled) { box-shadow: var(--shadow-xs); }
+.desk-secondary:active:not(:disabled) { transform: scale(.985); }
+.dialog-actions button { transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.dialog-actions button:active:not(:disabled) { transform: scale(.985); }
+.desk-icon { transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease), background-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.desk-icon:active:not(:disabled) { transform: scale(.94); }
+.desk-tabs button, .console-tabs button, .ticket-filters button, .orders-filter-row button { transition: color var(--dur) var(--ease), background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.desk-tabs button[aria-selected="true"], .console-tabs button[aria-current="page"], .ticket-filters button[aria-pressed="true"], .orders-filter-row button[aria-pressed="true"] { box-shadow: var(--shadow-xs), inset 0 1px 0 var(--glass-edge); }
+
+/* Solid material: drop decorative wash so panels stay crisp and flat. */
+:root[data-material="solid"] .app-shell,
+:root[data-material="solid"] .main-panel,
+:root[data-material="solid"] .desk-main,
+:root[data-material="solid"] .self-service-shell,
+:root[data-material="solid"] .auth-page { background-image: none; }
+:root[data-material="solid"] .topbar,
+:root[data-material="solid"] .self-service-topbar,
+:root[data-material="solid"] .desk-tabs,
+:root[data-material="solid"] .console-tabs,
+:root[data-material="solid"] .ticket-filters,
+:root[data-material="solid"] .orders-filter-row,
+:root[data-material="solid"] .sidebar,
+:root[data-material="solid"] .workflow-docked,
+:root[data-material="solid"] .chat-action,
+:root[data-material="solid"] .welcome-pills span { background: #ffffff; }
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell, .main-panel, .desk-main, .self-service-shell { background-image: none; }
+  .topbar, .self-service-topbar, .desk-tabs, .console-tabs, .ticket-filters,
+  .orders-filter-row, .sidebar, .workflow-docked, .chat-action,
+  .welcome-pills span { background: #ffffff; }
+}
+@media (forced-colors: active) {
+  .desk-card, .metric-card, .console-panel, .suggestions > button, .pending-reply,
+  .composer, .auth-form, .auth-preview, .memory-dialog, .command-dialog,
+  .delete-dialog, .workflow-dialog, .self-service-card, .self-service-guide,
+  .order-card, .task-card, .source-citations, .workflow-overview, .agent-node,
+  .performance-stats > div { border: 1px solid CanvasText; background: Canvas; }
+  .thinking-title.shimmer { -webkit-text-fill-color: CanvasText; color: CanvasText; background: none; }
 }

@@ -1,0 +1,29 @@
+/* Anime.js motion layer.
+   While JS motion is active, disable the CSS keyframe entrances it replaces so
+   the two never fight over transform/opacity. With prefers-reduced-motion the
+   data-motion flag is absent, JS helpers do nothing, and the existing
+   reduced-motion rules keep everything static and visible. */
+html[data-motion="anime"] .auth-copy,
+html[data-motion="anime"] .auth-preview,
+html[data-motion="anime"] .auth-form-panel,
+html[data-motion="anime"] .welcome,
+html[data-motion="anime"] .suggestions > button,
+html[data-motion="anime"] .message,
+html[data-motion="anime"] .pending-reply,
+html[data-motion="anime"] .thinking-step,
+html[data-motion="anime"] .thinking-bars i,
+html[data-motion="anime"] .thinking-progress i,
+html[data-motion="anime"] .stream-caret,
+html[data-motion="anime"] .desk-page,
+html[data-motion="anime"] .metric-card,
+html[data-motion="anime"] .console-panel,
+html[data-motion="anime"] .self-service-dialog[open] {
+  animation: none;
+}
+
+/* Transform anchors for Anime.js height / width reveals. */
+.order-chart-bar { transform-box: fill-box; transform-origin: center bottom; }
+.order-status-track i,
+.performance-track i,
+.agent-meter i { transform-origin: left center; }
+.chart-dot circle { transform-box: fill-box; transform-origin: center; }

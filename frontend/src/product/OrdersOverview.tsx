@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight, BookOpen, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus,
   ClipboardList, Clock3, Hourglass, MessageSquare, Package, PackageCheck, RefreshCw, Search,
@@ -7,6 +7,8 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useResource } from './api';
 import { date, label, type Order, type OrderOverview, type RefundEligibility, type Ticket } from './types';
+import { animate, cleanInlineStyles } from 'animejs';
+import { motionAllowed, pauseMotion, queryTargets, staggerStep, usePageEnter, useRevealIn, type MotionHandle } from '../ui/motion';
 
 const orderStatusOrder = ['pending_shipment', 'shipped', 'delivered', 'cancelled'] as const;
 const statusMeta: Record<string, { icon: LucideIcon }> = {
@@ -83,6 +85,23 @@ function MonthlySpendChart({ overview }: { overview: OrderOverview }) {
   });
   const current = hovered === null ? null : bars[hovered];
   const totalInWindow = values.reduce((sum, value) => sum + value, 0);
+  const chartRef = useRef<HTMLDivElement>(null);
+  // Bars grow from the baseline once on first load; inline transforms are cleaned so data refreshes converge.
+  useEffect(() => {
+    const frame = chartRef.current;
+    if (!frame || !motionAllowed()) return;
+    const barNodes = queryTargets(frame, '.order-chart-bar');
+    if (!barNodes.length) return;
+    const animation = animate(barNodes, {
+      scaleY: [0.25, 1],
+      opacity: [0, 1],
+      duration: 360,
+      delay: staggerStep(barNodes.length, 40),
+      ease: 'outCubic',
+      onComplete: (self) => { cleanInlineStyles(self as Parameters<typeof cleanInlineStyles>[0]); },
+    });
+    return () => pauseMotion(animation);
+  }, []);
 
   return <>
     <div className="order-chart-summary">
@@ -90,7 +109,7 @@ function MonthlySpendChart({ overview }: { overview: OrderOverview }) {
       <span>近 6 个月累计实付</span>
       <span className="order-chart-chip">本月 {money(months.at(-1)?.paid_amount || '0.00')}</span>
     </div>
-    <div className="order-chart-frame">
+    <div className="order-chart-frame" ref={chartRef}>
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="近六个月消费趋势柱状图">
         {[0, 1, 2, 3, 4].map(level => {
           const value = max * level / 4;
@@ -204,6 +223,10 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const listRef = useRef<HTMLElement>(null);
+  const pageRef = useRef<HTMLElement>(null);
+  usePageEnter(pageRef);
+  useRevealIn(pageRef, `${!!overview.data}:${orders.data?.orders.length ?? 0}:${tickets.data?.tickets.length ?? 0}`,
+    '.metric-card, .console-panel, .order-card', { y: 10, duration: 340, stagger: 55 });
 
   const refresh = () => { overview.refresh(); orders.refresh(); tickets.refresh(); };
   const allOrders = useMemo(() => [...(orders.data?.orders || [])].sort((a, b) =>
@@ -228,7 +251,7 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
     requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
   }
 
-  return <main className="main-panel desk-main orders-main" id="product-main" inert={blocked || undefined}>
+  return <main className="main-panel desk-main orders-main" id="product-main" ref={pageRef} inert={blocked || undefined}>
     <header className="topbar">
       <div className="page-location"><ShoppingBag size={15} aria-hidden="true" /><span>工作区</span><ChevronRight size={14} className="location-parent" aria-hidden="true" /><strong>订单总览</strong></div>
       <button className="desk-secondary" type="button" onClick={refresh} disabled={overview.loading || orders.loading || tickets.loading}>

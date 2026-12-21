@@ -6,6 +6,7 @@ import {
 import { DeskError, post, useCommand, useResource } from './api';
 import { date, label, type ActionRequest, type Ticket, type TicketEvent } from './types';
 import ActionCard from './ActionCard';
+import { usePageEnter, useRevealIn } from '../ui/motion';
 
 const PAGE_SIZE = 20;
 const ticketStatusIcons = {
@@ -207,6 +208,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
   const [selected, setSelected] = useState(initialTicket || '');
   const [detailOpen, setDetailOpen] = useState(!!initialTicket);
   const [actionId, setActionId] = useState('');
+  const pageRef = useRef<HTMLElement>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
   const restoreListFocus = useRef(false);
@@ -227,6 +229,8 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
   }
 
   const pending = approvals.data?.items.filter(item => ['awaiting_user', 'awaiting_staff', 'approved', 'ready'].includes(item.status)) || [];
+  usePageEnter(pageRef);
+  useRevealIn(pageRef, `${tab}:${offset}:${filter}:${tickets.data?.tickets.length ?? 0}:${pending.length}`, '.ticket-list > button, .desk-list > button, .desk-card, .desk-pending > button, .desk-tabs', { y: 8, duration: 300, stagger: 40 });
 
   useEffect(() => {
     if (!mobileDetail && restoreListFocus.current) {
@@ -265,7 +269,7 @@ export default function TicketsDesk({ support = false, mobile, onDraft, onContin
     syncUrl();
   }
 
-  return <main className="main-panel desk-main tickets-main" id="product-main" inert={blocked || undefined}>
+  return <main className="main-panel desk-main tickets-main" id="product-main" ref={pageRef} inert={blocked || undefined}>
     <header className="topbar">
       <div className="page-location"><span>工作区</span><strong>{support ? '客服工作台' : '我的工单'}</strong></div>
       {!mobileDetail && <button className="desk-secondary" onClick={refresh}><RefreshCw size={15} aria-hidden="true" />刷新列表</button>}

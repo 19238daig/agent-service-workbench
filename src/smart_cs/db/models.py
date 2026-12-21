@@ -56,8 +56,10 @@ class MemorySummary(Base):
     topic: Mapped[str] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(32))
     ticket_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    summary_text: Mapped[str | None] = mapped_column(String(600), nullable=True)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
+        CheckConstraint('summary_text IS NULL OR length(summary_text) <= 600', name='ck_memory_summary_length'),
         Index('ix_memory_summaries_owner_topic', 'user_id', 'topic', 'recorded_at'),
     )
 

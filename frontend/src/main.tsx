@@ -7,9 +7,12 @@ import './workflow.css';
 import './product/product.css';
 import './auth.css';
 import './theme.css';
+import './ui/motion.css';
+import { initMotion } from './ui/motion';
 import { initTheme } from './ui/theme';
 
 initTheme();
+initMotion();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode><AuthGate /></StrictMode>,
