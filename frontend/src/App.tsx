@@ -550,7 +550,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       return;
     }
     if (stickToBottom.current) {
-      element.scrollTop = element.scrollHeight;
+      element.scrollTop = active.messages.length ? element.scrollHeight : 0;
       setShowNewContent(false);
     } else if (active.messages.length) {
       setShowNewContent(true);
@@ -1128,17 +1128,21 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       <Group className="workbench" id="smartcs-workbench" orientation="horizontal" defaultLayout={workbenchLayout.defaultLayout} onLayoutChanged={workbenchLayout.onLayoutChanged} style={{ height: 'auto', minHeight: 0, flex: '1 1 auto' }}>
         <Panel id="chat" className="chat-panel" style={{ overflow: 'hidden' }}><div className="chat-column"><div className="chat-scroll" ref={logRef} onScroll={handleChatScroll}>
         {!active.messages.length ? <section className="welcome" ref={welcomeRef}>
-          <div className="welcome-mark" aria-hidden="true"><AgentAvatar size={48} /></div>
-          <h1 aria-label="你好，有什么可以帮你？">你好，有什么可以帮你？</h1>
-          <p className="welcome-description">咨询售后政策、核验订单，或跟进你的服务工单。回复会附带可核对的知识来源，办理类操作需要你的确认。</p>
-          <div className="welcome-pills" aria-hidden="true">
-            <span><ShieldCheck size={13} />引用可溯源</span>
-            <span><ClipboardCheck size={13} />办理需确认</span>
-            <span><GitBranch size={13} />多 Agent 协作</span>
+          <div className="welcome-hero">
+            <span className="welcome-eyebrow"><Sparkles size={14} aria-hidden="true" />智能售后助手</span>
+            <div className="welcome-mark" aria-hidden="true"><AgentAvatar size={54} /></div>
+            <h1 aria-label="你好，有什么可以帮你？">你好，有什么可以帮你？</h1>
+            <p className="welcome-description">咨询售后政策、核验订单，或跟进你的服务工单。回复会附带可核对的知识来源，办理类操作需要你的确认。</p>
+            <div className="welcome-pills" aria-hidden="true">
+              <span><ShieldCheck size={13} />引用可溯源</span>
+              <span><ClipboardCheck size={13} />办理需确认</span>
+              <span><GitBranch size={13} />多 Agent 协作</span>
+            </div>
           </div>
           {canInspectWorkflow && !workflowDocked && <div className="workflow-overview-wrap"><WorkflowOverview onOpen={() => showWorkflow()} /></div>}
           <div className="suggestions-head">
             <h2 className="suggestions-heading">常用咨询</h2>
+            <span className="suggestions-hint">点击卡片，快速填入问题</span>
           </div>
           <div className="suggestions">{topics.map((topic) => <button key={topic.title} onClick={() => { updateConversation(active.id, c => ({ ...c, draft: topic.question })); inputRef.current?.focus(); }}><topic.icon size={18} aria-hidden="true" /><strong>{topic.title}</strong><span>{topic.question}</span><ArrowRight size={15} className="suggestion-arrow" aria-hidden="true" /></button>)}</div>
         </section> : <div className="message-list" ref={messageRef} role="log" aria-label="聊天记录" aria-live={isPending ? 'off' : 'polite'} aria-busy={isPending} aria-relevant="additions text">
