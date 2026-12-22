@@ -67,7 +67,9 @@ test('customer orders overview visualizes spend, filters orders and starts chat'
   await expect(page.getByRole('button', { name: /筛选已签收订单/ })).toContainText('2 笔');
   await expect(page.getByText('降噪蓝牙耳机 Pro', { exact: true })).toBeVisible();
   await expect(page.getByText('当前可申请上限 ¥399.00', { exact: false })).toBeVisible();
-  await expect(page.getByText('此商品不适用演示的无理由退货规则', { exact: false })).toBeVisible();
+  await expect(page.getByText('此商品不适用无理由退货规则', { exact: false })).toBeVisible();
+  await expect(page.getByText('演示环境', { exact: false })).toHaveCount(0);
+  await expect(page.getByText('演示数据', { exact: false })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('orders-overview.png'), fullPage: true });
   await page.getByRole('group', { name: '筛选订单状态' }).getByRole('button', { name: '运输中', exact: true }).click();
   await expect(page.getByText('智能保温杯 500ml', { exact: true })).toBeVisible();

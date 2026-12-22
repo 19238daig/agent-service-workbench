@@ -28,13 +28,13 @@ const eligibilityTitles: Record<string, string> = {
 };
 const reasonLabels: Record<string, string> = {
   BEFORE_SHIPMENT: '订单尚未发货，可登记退款申请。',
-  WITHIN_RETURN_WINDOW: '已签收且在演示退货时限内。',
+  WITHIN_RETURN_WINDOW: '已签收且在退货申请时限内。',
   ORDER_CANCELLED: '订单已取消，不接受重复的退款申请。',
   NO_REFUND_BALANCE: '当前没有可申请的退款余额。',
   IN_TRANSIT_REVIEW: '订单运输中，需要人工核实退回和交付情况。',
-  EXCLUDED_POLICY_REVIEW: '此商品不适用演示的无理由退货规则，需人工核实其他申请依据。',
-  WINDOW_EXPIRED: '已超出演示的七日退货申请时限。',
-  CONDITION_NOT_INTACT: '商品状态不满足演示的完好条件。',
+  EXCLUDED_POLICY_REVIEW: '此商品不适用无理由退货规则，需人工核实其他申请依据。',
+  WINDOW_EXPIRED: '已超出七日退货申请时限。',
+  CONDITION_NOT_INTACT: '商品状态不满足完好条件。',
   FACTS_MISSING: '缺少必要的订单事实，需人工核实。',
   FACTS_INCONSISTENT: '订单事实时间或金额不一致，需人工核实。',
   REQUEST_EXCEEDS_MAXIMUM: '申请金额超过当前可申请上限。',
@@ -183,7 +183,6 @@ function OrderCard({ order, onAskOrder, onSelfService }: {
     <header className="order-card-head">
       <div className="order-card-id">
         <code>{order.order_id}</code>
-        <span className="order-demo-tag">{order.source === 'registration_demo' || order.source === 'synthetic_fixture' ? '演示数据' : '订单'}</span>
       </div>
       <OrderStatusPill status={order.status} />
     </header>
@@ -269,7 +268,6 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
           <h1>订单总览</h1>
           <p>查看本人订单、近 6 个月消费趋势与售后申请条件。所有数据仅当前账号可见。</p>
         </div>
-        <span className="orders-demo-badge">演示环境 · 合成样例数据</span>
       </div>
       {overview.error && <p className="desk-error" role="alert">{overview.error}<button type="button" className="panel-link" onClick={overview.refresh}>重试</button></p>}
       {orders.error && <p className="desk-error" role="alert">{orders.error}</p>}
@@ -359,7 +357,7 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
           <header className="console-panel-head orders-list-head">
             <div>
               <h2>我的订单</h2>
-              <p className="desk-hint">每笔订单都会自动核验当前退款申请条件；演示订单为合成数据。</p>
+              <p className="desk-hint">每笔订单都会自动核验当前退款申请条件。</p>
             </div>
             <span className="panel-chip">{filtered.length === allOrders.length ? `共 ${allOrders.length} 笔` : `筛选出 ${filtered.length} / ${allOrders.length} 笔`}</span>
           </header>
@@ -376,7 +374,7 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
             </div>
           </div>
           {orders.loading && !orders.data && <div className="skeleton-cards" role="status"><span className="sr-only">正在读取订单列表…</span>{[0, 1, 2].map(index => <div key={index} className="skeleton-card"><i className="skeleton-line w-30" /><i className="skeleton-line w-70" /><i className="skeleton-line w-50" /></div>)}</div>}
-          {orders.data && allOrders.length === 0 && <div className="panel-empty"><ShoppingBag size={22} aria-hidden="true" /><strong>暂无订单记录</strong><span>新账号在演示模式下会自动获得合成订单，你也可以先咨询智能客服。</span></div>}
+          {orders.data && allOrders.length === 0 && <div className="panel-empty"><ShoppingBag size={22} aria-hidden="true" /><strong>暂无订单记录</strong><span>暂时没有可展示的订单，你可以先咨询智能客服或稍后刷新。</span></div>}
           {allOrders.length > 0 && filtered.length === 0 && <div className="panel-empty"><Search size={22} aria-hidden="true" /><strong>没有符合条件的订单</strong><span>尝试清空搜索词或切换订单状态筛选。</span><button type="button" className="desk-secondary" onClick={() => { setQuery(''); setStatusFilter(''); }}>清空筛选</button></div>}
           {filtered.length > 0 && <div className="orders-list">
             {filtered.map(order => <OrderCard key={order.order_id} order={order} onAskOrder={onAskOrder} onSelfService={onSelfService} />)}
@@ -384,7 +382,7 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
         </section>
       </>}
 
-      <p className="orders-footnote">仅展示当前登录账号的订单与工单。演示数据由合成样例生成，不代表真实交易、真实支付或退款结果；退款资格以服务端规则核验为准。</p>
+      <p className="orders-footnote">仅展示当前登录账号的订单与工单；退款资格以服务端规则核验结果为准。</p>
     </div>
   </main>;
 }

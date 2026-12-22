@@ -542,11 +542,6 @@
 .wiki-diff { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------ Orders overview */
-.orders-demo-badge {
-  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
-  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--amber-line);
-  background: var(--amber-soft); color: var(--st-created); font-size: 11px; font-weight: 500; white-space: nowrap;
-}
 .orders-metrics .metric-value { font-size: 22px; overflow-wrap: anywhere; }
 .orders-charts { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 14px; margin-bottom: 14px; align-items: start; }
 .orders-side { display: grid; gap: 14px; min-width: 0; }
@@ -642,7 +637,6 @@
 .order-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .order-card-id { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
 .order-card-id code { font-family: var(--font-mono); font-size: 11px; color: var(--accent-text); background: var(--surface-2); border: 1px solid var(--line); padding: 2px 6px; border-radius: 5px; overflow-wrap: anywhere; }
-.order-demo-tag { font-size: 10.5px; color: var(--text-3); background: var(--surface-2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
 .order-status-pill { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; line-height: 1.55; white-space: nowrap; background: var(--st-closed-bg); color: var(--st-closed); }
 .order-status-pill[data-status="pending_shipment"] { background: var(--st-created-bg); color: var(--st-created); }
 .order-status-pill[data-status="shipped"] { background: var(--st-processing-bg); color: var(--st-processing); }
@@ -699,7 +693,6 @@
 }
 @media (max-width: 600px) {
   .orders-metrics .metric-value { font-size: 18px; }
-  .orders-demo-badge { white-space: normal; }
   .order-status-row { grid-template-columns: 24px minmax(44px, auto) minmax(30px, 1fr) auto; gap: 7px; }
   .order-status-amount { grid-column: 2 / -1; text-align: right; margin-top: -3px; }
   .order-card { padding: 12px; }
