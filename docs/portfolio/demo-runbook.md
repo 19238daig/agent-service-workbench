@@ -1,6 +1,8 @@
 # 真实演示与复现
 
-## 2026-12-07 补充演示（2:59）
+## 2026-12-07 补充演示（2:59，旧版深绿界面）
+
+> 注：本页 `demo-0*.png` 与视频是 2026-12-07 历史版本录制素材；当前版本浅色界面截图见仓库根目录 README。
 
 [演示视频](demo-aftercare.mp4) · 截图：[登录](demo-01-login.png) · [工作台](demo-02-workspace.png) · [政策](demo-03-policy.png) · [订单](demo-04-order.png) · [退款草稿](demo-05-refund.png) · [协作面板](demo-06-workflow.png)
 

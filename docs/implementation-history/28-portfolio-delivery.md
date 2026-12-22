@@ -142,3 +142,4 @@
 - **验证**：`npm run build` 通过；完整 Playwright 套件 65 项通过。
 - **订单总览文案清理**：移除页面右上角“演示环境 · 合成样例数据”徽标、订单卡片“演示数据”标签、页脚/提示/空状态中的演示与合成措辞，并调整退款资格原因文案；`orders.spec.ts` 同步断言页面不再出现“演示环境/演示数据”。
 - **获奖级视觉自检（3 轮）**：统一页面标题与卡片标题层级、补齐 Performance/Knowledge/Orders eyebrow 胶囊；Memory 与售后自助页增加渐变徽章 hero 与等高卡片；工单/审批/知识空白详情区改为设计化虚线空态；登录页演示按钮升级主渐变、禁用态保持可读，Mac/桌面 1024 恢复产品预览；修复 390px 下总览顶栏竖排换行、运营图表高度与图例重叠、4 个管理 Tab 完整可见；补充 Memory“忘记”玫红 hover、下拉框 focus 环、品牌徽标与顶栏发丝线；全部新增样式带实底/减透明/强制色/低动效降级，65 项 Playwright 通过。
+- **README 截图同步**：新增当前浅色界面截图 `docs/portfolio/current-ui-{login,chat,orders,overview}.png`（本地构建 + Playwright mock 合成演示数据，非真实录制），替换 README 中 2026-12-07 旧版深绿截图引用，并在 `demo-runbook.md` 标注旧 `demo-0*.png` 为历史录制素材。

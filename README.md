@@ -4,7 +4,15 @@
 
 [演示视频](docs/portfolio/demo-aftercare.mp4) · [Agent 编排](docs/agent-orchestration.md) · [RAG 实现](docs/portfolio/llamaindex-rag.md) · [评测报告](docs/portfolio/agent-benchmark.md) · [项目文档](docs/README.md)
 
-![工作台](docs/portfolio/demo-02-workspace.png)
+![工作台 · 对话与 Agent 协作](docs/portfolio/current-ui-chat.png)
+
+> 当前版本界面截图（合成演示数据）：登录、订单总览与运营总览如下；2026-12-07 旧版真实录制截图保留在 [演示与复现](docs/portfolio/demo-runbook.md)。
+
+| 登录工作台 | 订单总览 |
+| --- | --- |
+| ![登录工作台](docs/portfolio/current-ui-login.png) | ![订单总览](docs/portfolio/current-ui-orders.png) |
+
+![运营总览](docs/portfolio/current-ui-overview.png)
 
 ## 这个项目解决什么问题
 
@@ -122,7 +130,7 @@ flowchart TD
 - **Phoenix trace**：意图 → 工单 → 合规 → 汇总 → 审批门；
 - **Docker**：主镜像 + Worker 镜像构建验证，镜像内 Prompt 可加载。
 
-![Agent 协作](docs/portfolio/demo-05-refund.png)
+界面与协作过程见上方「对话与 Agent 协作」；历史真实录制（2026-12-07 旧版界面）见 [演示与复现](docs/portfolio/demo-runbook.md)。
 
 ## 技术栈
 
