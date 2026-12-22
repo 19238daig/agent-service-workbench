@@ -2,7 +2,7 @@
 
 面向电商售后的多 Agent 工作台：把**政策问答、订单/工单查询、退款草稿、人工审批、办理回执**放进同一条可追溯、可恢复的链路。
 
-[演示视频](docs/portfolio/demo-aftercare.mp4) · [Agent 编排](docs/agent-orchestration.md) · [RAG 实现](docs/portfolio/llamaindex-rag.md) · [评测报告](docs/portfolio/agent-benchmark.md) · [项目文档](docs/README.md)
+[在线演示](http://101.132.94.33:18000/) · [演示视频](docs/portfolio/demo-aftercare.mp4) · [Agent 编排](docs/agent-orchestration.md) · [RAG 实现](docs/portfolio/llamaindex-rag.md) · [评测报告](docs/portfolio/agent-benchmark.md) · [项目文档](docs/README.md)
 
 ![工作台 · 对话与 Agent 协作](docs/portfolio/current-ui-chat.png)
 
