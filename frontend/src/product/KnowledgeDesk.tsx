@@ -349,7 +349,7 @@ export default function KnowledgeDesk({ user, blocked }: { user: User; blocked?:
   const pageRef = useRef<HTMLElement>(null);
   usePageEnter(pageRef, tab);
   useRevealIn(pageRef, `${tab}:${offset}:${filter}:${source.data?.documents.length ?? 0}:${selected}:${notice}`, '.desk-card, .knowledge-guide, .desk-tabs, .desk-list > button, .desk-list > .index-choice', { y: 8, duration: 300, stagger: 40 });
-  return <main className="main-panel desk-main" id="product-main" ref={pageRef} inert={blocked || undefined}><header className="topbar"><div className="page-location"><BookOpen size={15} aria-hidden="true" /><span>管理控制台</span><ChevronRight size={14} aria-hidden="true" /><strong>知识与后台任务</strong></div><BookOpen size={19} aria-hidden="true" /></header><div className="desk-page">
+  return <main className="main-panel desk-main" id="product-main" ref={pageRef} inert={blocked || undefined}><header className="topbar"><div className="page-location"><BookOpen size={15} aria-hidden="true" /><span>管理控制台</span><ChevronRight size={14} aria-hidden="true" /><strong>知识与后台任务</strong></div><span className="topbar-emblem" aria-hidden="true"><BookOpen size={17} /></span></header><div className="desk-page">
     <div className="desk-page-heading"><div><p className="desk-eyebrow">知识管理</p><h1>从原文件到可追溯知识</h1><p>上传原件、核对草稿、发布资料，再校验并启用索引。</p></div></div>
     <section className="knowledge-guide" aria-label="知识入库向导">
       <div className="knowledge-guide-head"><strong>入库向导</strong><span>按顺序完成 4 步，新资料即可进入智能问答</span></div>

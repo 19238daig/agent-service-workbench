@@ -167,9 +167,12 @@ export default function SelfServicePage({ userId, initial, onClose, onTicket, bl
     <div className="self-service-scroll">
       <div className="self-service-page">
         <div className="self-service-heading">
-          <div>
-            <h1 id={title}>售后自助处理</h1>
-            <p>查找商品说明书，或把需要人工核实的问题整理后转交客服。</p>
+          <div className="self-service-heading-copy">
+            <span className="self-service-heading-icon" aria-hidden="true"><BookOpen size={24} /></span>
+            <div>
+              <h1 id={title}>售后自助处理</h1>
+              <p>查找商品说明书，或把需要人工核实的问题整理后转交客服。</p>
+            </div>
           </div>
           {initial.ticket && <span className="self-service-ticket">关联工单 {initial.ticket.ticket_id}</span>}
         </div>

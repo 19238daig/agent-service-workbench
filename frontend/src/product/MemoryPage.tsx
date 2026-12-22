@@ -88,9 +88,12 @@ export default function MemoryPage({ onClose, blocked = false }: { onClose: () =
     </header>
     <div className="desk-page memory-page">
       <div className="desk-page-heading">
-        <div>
-          <h1 id="memory-title">记忆与偏好</h1>
-          <p>仅当前账号可见，可随时纠正或清除偏好。尚未设置的偏好不会出现在对话中。</p>
+        <div className="memory-heading-copy">
+          <span className="memory-heading-icon" aria-hidden="true"><ShieldCheck size={24} /></span>
+          <div>
+            <h1 id="memory-title">记忆与偏好</h1>
+            <p>仅当前账号可见，可随时纠正或清除偏好。尚未设置的偏好不会出现在对话中。</p>
+          </div>
         </div>
       </div>
       {profile.error && <p className="desk-error" role="alert">{profile.error}<button type="button" className="panel-link" onClick={profile.refresh}>重试</button></p>}

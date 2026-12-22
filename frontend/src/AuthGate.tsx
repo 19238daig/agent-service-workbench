@@ -154,7 +154,7 @@ export default function AuthGate() {
       <section className="auth-showcase" aria-label="智能客服工作台">
         <div className="auth-copy">
           <span className="auth-kicker"><i aria-hidden="true" />售后服务工作台</span>
-          <h1>政策问答、工单办理，<br />全程可追溯</h1>
+          <h1>政策问答、工单办理，<br /><span className="auth-title-accent">全程可追溯</span></h1>
           <p>政策答复可查看引用依据，办理进度可追踪；办理类操作需经确认与审批。</p>
           <ul className="auth-points">
             <li><ShieldCheck size={15} aria-hidden="true" />引用可溯源</li>
