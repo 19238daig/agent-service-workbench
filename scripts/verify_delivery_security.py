@@ -18,7 +18,7 @@ def main():
     tracked=subprocess.run(['git','ls-files','--error-unmatch','.env'],cwd=PROJECT_ROOT,capture_output=True).returncode==0
     report={'passed':not hits and not tracked,'source_files_scanned':scanned,'actual_secret_values_exposed':False,
         'files_containing_local_secrets':hits,'root_env_tracked':tracked,'remote_publish_performed':False}
-    folder=PROJECT_ROOT/'.local/delivery';folder.mkdir(exist_ok=True)
+    folder=PROJECT_ROOT/'.local/delivery';folder.mkdir(parents=True,exist_ok=True)
     (folder/'source-security.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(report));return 0 if report['passed'] else 1
 
