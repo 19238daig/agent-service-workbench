@@ -41,13 +41,25 @@ const ticketStatusColor: Record<string, string> = {
   resolved: 'var(--st-resolved)', escalated: 'var(--st-escalated)', closed: 'var(--st-closed)',
 };
 
-function Metric({ label: heading, value, note, icon: Icon, tone }: {
-  label: string; value?: number | string; note: string; icon: LucideIcon; tone: string;
+function sparkPoints(values: number[], width = 92, height = 28, pad = 3) {
+  const max = Math.max(0, ...values);
+  if (values.length < 2 || max <= 0) return '';
+  return values.map((value, index) => {
+    const x = pad + (width - pad * 2) * (index / (values.length - 1));
+    const y = height - pad - (height - pad * 2) * (value / max);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+}
+
+function Metric({ label: heading, value, note, icon: Icon, tone, spark }: {
+  label: string; value?: number | string; note: string; icon: LucideIcon; tone: string; spark?: number[];
 }) {
   const display = typeof value === 'number' ? value.toLocaleString('zh-CN') : value ?? '—';
+  const points = spark ? sparkPoints(spark) : '';
   return <article className={`metric-card tone-${tone}`}>
     <header><span className="metric-icon"><Icon size={16} aria-hidden="true" /></span><span className="metric-label">{heading}</span></header>
     <strong className="metric-value">{display}</strong>
+    {points && <svg className="metric-spark" viewBox="0 0 92 28" aria-hidden="true" focusable="false"><polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
     <p className="metric-note">{note}</p>
   </article>;
 }
@@ -181,7 +193,7 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
 
       <div className="metric-grid">
         <Metric label="活跃会话" value={sessions.data?.sessions.length} note={sessions.loading ? '正在同步会话…' : `近 7 日 ${activity.total} 次会话更新`}
-          icon={Bot} tone="pine" />
+          icon={Bot} tone="pine" spark={activity.counts} />
         <Metric label="待我处理工单" value={tickets.data ? openTickets : undefined} note={tickets.data ? `工单总量 ${tickets.data.total} · 已升级 ${escalated}` : '工单数据暂不可读'}
           icon={ClipboardCheck} tone="sky" />
         <Metric label="待审批申请" value={approvals.data ? pendingApprovals : undefined} note={pendingApprovals ? '需要人工确认或独立审批' : '当前没有待审批事项'}
@@ -203,15 +215,16 @@ export default function AdminOverview({ onNavigate, blocked = false }: { onNavig
                 <AreaChart data={activityRows} margin={{ top: 14, right: 16, bottom: 4, left: -8 }}>
                   <defs>
                     <linearGradient id="activityArea" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} />
-                      <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
+                      <stop offset="0%" stopColor="#4f5bd5" stopOpacity={0.30} />
+                      <stop offset="55%" stopColor="#7a5af8" stopOpacity={0.12} />
+                      <stop offset="100%" stopColor="#7a5af8" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="var(--line)" />
                   <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-3)', fontSize: 10.5 }} dy={6} />
                   <YAxis width={34} allowDecimals={false} domain={[0, Math.max(1, activity.peak)]} axisLine={false} tickLine={false} tick={{ fill: 'var(--text-3)', fontSize: 10.5 }} />
                   <Tooltip content={ActivityTooltip} cursor={{ stroke: 'var(--accent-line)', strokeWidth: 1 }} isAnimationActive={false} wrapperStyle={{ outline: 'none' }} />
-                  <Area type="monotone" dataKey="count" stroke="var(--accent)" strokeWidth={2} fill="url(#activityArea)"
+                  <Area type="monotone" dataKey="count" stroke="var(--accent)" strokeWidth={2.4} fill="url(#activityArea)"
                     dot={{ r: 3.2, fill: 'var(--surface)', stroke: 'var(--accent)', strokeWidth: 1.8 }} activeDot={{ r: 4.6 }} isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>

@@ -52,6 +52,8 @@ npm run test:e2e
 - `src/ui/theme.ts`：浅色单主题与主题色同步。
 - `src/product/OrdersOverview.tsx`：订单总览（消费趋势 Recharts 柱状图、退款资格）。
 - `src/product/AdminOverview.tsx`：运营总览（Recharts 趋势/环形图、风险与动态）。
+- `src/product/SelfServicePage.tsx`：售后自助处理（工作台内页面 `#/self-service`，保留侧栏）。
+- `src/product/MemoryPage.tsx`：记忆与偏好（工作台内页面 `#/memory`）。
 - `vite.config.ts`：开发代理和构建配置。
 - `e2e/chat.spec.ts`：浏览器中的业务交互检查。
 - `e2e/resizable.spec.ts`：协作分栏拖拽、方向键调整、布局持久化与视口无溢出。
@@ -59,7 +61,7 @@ npm run test:e2e
 
 ## 视觉系统
 
-界面采用浅色企业工作台体系：冷调浅灰蓝画布 + 白色玻璃面板（≥90% 白）+ 靛蓝品牌色与天空蓝/紫/翠绿/琥珀辅助色。模块样式集中在 `tokens.css`、`styles.css`、`workflow.css`、`product/product.css`、`auth.css` 与 `ui/upgrade.css`，支持减透明、强制色与低动效降级。
+界面采用浅色企业工作台体系：冷调浅灰蓝画布 + 白色玻璃面板（≥90% 白）+ 靛蓝品牌主色，并辅以桃/黄绿/粉紫/青蓝粉彩渐变卡片、胶囊分段导航与真实数据 sparkline。模块样式集中在 `tokens.css`、`styles.css`、`workflow.css`、`product/product.css`、`auth.css` 与 `ui/upgrade.css`，支持减透明、强制色与低动效降级。
 
 - 管理员登录后，侧栏「管理控制台」可进入 `#/overview` 运营总览。
 - 界面为浅色单主题；`prefers-reduced-motion` 下入场与过渡动效关闭。

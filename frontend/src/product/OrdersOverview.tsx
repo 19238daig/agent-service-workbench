@@ -53,6 +53,16 @@ function niceMax(value: number) {
   return max % 4 === 0 ? max : Math.ceil(max / 4) * 4;
 }
 
+function sparklinePoints(values: number[], width = 92, height = 28, pad = 3) {
+  const max = Math.max(0, ...values);
+  if (values.length < 2 || max <= 0) return '';
+  return values.map((value, index) => {
+    const x = pad + (width - pad * 2) * (index / (values.length - 1));
+    const y = height - pad - (height - pad * 2) * (value / max);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+}
+
 function OrderStatusPill({ status }: { status: string }) {
   const Icon = statusMeta[status]?.icon || CircleHelp;
   return <span className="order-status-pill" data-status={status}><Icon size={13} aria-hidden="true" />{label(status)}</span>;
@@ -105,15 +115,22 @@ function MonthlySpendChart({ overview }: { overview: OrderOverview }) {
       <div className="chart-canvas" role="img" aria-label="近六个月消费趋势柱状图">
         <ResponsiveContainer width="100%" height={236}>
           <BarChart data={rows} margin={{ top: 22, right: 12, bottom: 6, left: 4 }} onMouseLeave={() => setHovered(null)}>
+            <defs>
+              <linearGradient id="orderBarGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#6366f1" />
+                <stop offset="100%" stopColor="#a78bfa" />
+              </linearGradient>
+            </defs>
             <CartesianGrid vertical={false} stroke="var(--line)" />
             <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: 'var(--text-3)', fontSize: 11 }} dy={6} />
             <YAxis domain={[0, max]} ticks={[0, max / 4, max / 2, max * 3 / 4, max]} width={52} axisLine={false} tickLine={false}
               tickFormatter={(value: number) => compactMoney(value)} tick={{ fill: 'var(--text-3)', fontSize: 10.5 }} />
             <Tooltip content={ChartTooltip} cursor={{ fill: 'var(--accent-soft)', opacity: 0.65 }} isAnimationActive={false} wrapperStyle={{ outline: 'none' }} />
-            <Bar dataKey="value" radius={[5, 5, 2, 2]} maxBarSize={30} isAnimationActive={false}
-              activeBar={{ fill: 'var(--accent-hover)' }} onMouseEnter={(_, index) => setHovered(index)}>
-              {rows.map((row, index) => <Cell key={row.month} fill={index === peakIndex && peakValue > 0 ? 'var(--accent-hover)' : 'var(--accent)'}
-                opacity={hovered === null || hovered === index ? 1 : 0.45} />)}
+            <Bar dataKey="value" radius={[7, 7, 3, 3]} maxBarSize={28} isAnimationActive={false}
+              activeBar={{ fill: '#4338ca' }} onMouseEnter={(_, index) => setHovered(index)}>
+              {rows.map((row, index) => <Cell key={row.month}
+                fill={index === peakIndex && peakValue > 0 ? '#4338ca' : 'url(#orderBarGrad)'}
+                opacity={hovered === null || hovered === index ? 1 : 0.55} />)}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -230,6 +247,7 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
   const openTickets = ticketRows.filter(ticket => !['resolved', 'closed'].includes(ticket.status)).length;
   const doneTickets = ticketRows.filter(ticket => ['resolved', 'closed'].includes(ticket.status)).length;
   const maxStatusCount = Math.max(1, ...(summary?.status_summary || []).map(row => row.count));
+  const spendSpark = sparklinePoints((summary?.monthly_summary || []).map(month => Number(month.paid_amount)));
   const loading = overview.loading && !summary;
 
   function chooseStatus(status: string) {
@@ -268,9 +286,10 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
             <strong className="metric-value">{summary.total_orders}</strong>
             <p className="metric-note">待发货 {statusCounts.pending_shipment || 0} 笔 · 运输中 {statusCounts.shipped || 0} 笔</p>
           </article>
-          <article className="metric-card tone-sky">
+          <article className="metric-card tone-sky metric-card-hero">
             <header><span className="metric-icon"><WalletCards size={16} aria-hidden="true" /></span><span className="metric-label">累计实付</span></header>
             <strong className="metric-value">{money(summary.total_paid_amount)}</strong>
+            {spendSpark && <svg className="metric-spark" viewBox="0 0 92 28" aria-hidden="true" focusable="false"><polyline points={spendSpark} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
             <p className="metric-note">已退款 {money(summary.total_refunded_amount)} · 申请占用 {money(summary.total_refund_reserved_amount)}</p>
           </article>
           <article className="metric-card tone-gold">
@@ -303,7 +322,7 @@ export default function OrdersOverview({ blocked = false, onAskOrder, onSelfServ
                 {summary.status_summary.map(row => {
                   const Icon = statusMeta[row.status]?.icon || CircleHelp;
                   const active = statusFilter === row.status;
-                  return <button key={row.status} type="button" className="order-status-row" aria-pressed={active}
+                  return <button key={row.status} type="button" className="order-status-row" data-status={row.status} aria-pressed={active}
                     aria-label={`筛选${label(row.status)}订单，共 ${row.count} 笔，实付 ${money(row.paid_amount)}`}
                     onClick={() => chooseStatus(row.status)}>
                     <span className="order-status-icon" data-status={row.status}><Icon size={14} aria-hidden="true" /></span>

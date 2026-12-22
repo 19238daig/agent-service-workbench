@@ -54,6 +54,31 @@
   --rose-line: #f9c6c2;
   --rose-ink: #b42318;
 
+  /* Pastel accent families for colorful module cards (soft tints only for text surfaces) */
+  --peach-soft: #fff3e6;
+  --peach-soft-2: #ffe4cc;
+  --peach-line: #ffd8b5;
+  --peach-ink: #9a3412;
+  --lime-soft: #f1fadf;
+  --lime-soft-2: #d9f99d;
+  --lime-line: #c9e89a;
+  --lime-ink: #3f6212;
+  --blush-soft: #fdecf5;
+  --blush-soft-2: #fae8ff;
+  --blush-line: #f3c4dd;
+  --blush-ink: #9d174d;
+  --cyan-soft: #e4f6fb;
+  --cyan-soft-2: #cdeef7;
+  --cyan-line: #b5e3f0;
+  --cyan-ink: #075985;
+
+  --grad-pine: linear-gradient(140deg, #ecfccb 0%, #d9f99d 52%, #ffffff 100%);
+  --grad-peach: linear-gradient(140deg, #ffedd5 0%, #ffe4cc 52%, #ffffff 100%);
+  --grad-blush: linear-gradient(140deg, #fce7f3 0%, #f4e4ff 52%, #ffffff 100%);
+  --grad-sky: linear-gradient(140deg, #e0f2fe 0%, #e0e7ff 52%, #ffffff 100%);
+  --grad-brand-deep: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  --grad-teal-deep: linear-gradient(135deg, #0f766e 0%, #0369a1 100%);
+
   /* Sidebar */
   --rail: #ffffff;
   --rail-hover: #f4f6fb;
@@ -93,9 +118,10 @@
 
   /* Desktop-glass material (light, readable glass) */
   --app-wash:
-    radial-gradient(900px 560px at 8% -12%, rgba(99, 102, 241, .13), transparent 60%),
-    radial-gradient(760px 520px at 96% -4%, rgba(56, 189, 248, .10), transparent 62%),
-    radial-gradient(820px 620px at 72% 108%, rgba(167, 139, 250, .09), transparent 64%);
+    radial-gradient(760px 480px at 6% -10%, rgba(129, 140, 248, .15), transparent 60%),
+    radial-gradient(680px 460px at 98% -6%, rgba(255, 183, 120, .15), transparent 62%),
+    radial-gradient(700px 500px at 86% 104%, rgba(244, 114, 182, .10), transparent 64%),
+    radial-gradient(640px 480px at 14% 108%, rgba(45, 212, 191, .10), transparent 64%);
   --glass-panel: rgb(255 255 255 / .90);
   --glass-panel-strong: rgb(255 255 255 / .96);
   --glass-panel-soft: rgb(255 255 255 / .82);
@@ -109,11 +135,15 @@
 
   /* Shape & elevation */
   --radius-ctl: 10px;
-  --radius-card: 16px;
-  --radius-modal: 18px;
+  --radius-ctl-lg: 12px;
+  --radius-card: 18px;
+  --radius-xl: 22px;
+  --radius-modal: 20px;
   --shadow-xs: 0 1px 2px rgba(31, 45, 90, .05), inset 0 1px 0 rgb(255 255 255 / .7);
-  --shadow-card: 0 10px 30px rgba(31, 45, 90, .07), 0 1px 2px rgba(31, 45, 90, .04), inset 0 1px 0 var(--glass-edge);
-  --shadow-card-hover: 0 16px 40px rgba(31, 45, 90, .11), 0 2px 6px rgba(31, 45, 90, .05), inset 0 1px 0 var(--glass-edge);
+  --shadow-card: 0 12px 32px rgba(31, 45, 90, .07), 0 2px 6px rgba(31, 45, 90, .04), inset 0 1px 0 var(--glass-edge);
+  --shadow-card-hover: 0 18px 44px rgba(31, 45, 90, .11), 0 3px 8px rgba(31, 45, 90, .05), inset 0 1px 0 var(--glass-edge);
+  --shadow-glow-accent: 0 8px 22px rgba(79, 91, 213, .24);
+  --shadow-glow-peach: 0 10px 26px rgba(234, 88, 12, .14);
   --glass-shadow: var(--shadow-card);
   --glass-shadow-hover: var(--shadow-card-hover);
   --shadow-pop: 0 16px 44px rgba(22, 34, 74, .14), 0 2px 8px rgba(22, 34, 74, .06), inset 0 1px 0 var(--glass-edge);
@@ -157,6 +187,8 @@
   --shadow-modal: 0 24px 64px rgba(22, 34, 74, .16);
   --shadow-accent: 0 2px 8px rgba(79, 91, 213, .28);
   --app-wash: none;
+  --grad-pine: none; --grad-peach: none; --grad-blush: none; --grad-sky: none;
+  --grad-brand-deep: #4338ca; --grad-teal-deep: #0f766e;
 }
 @media (prefers-reduced-transparency: reduce) {
   :root {
@@ -175,6 +207,8 @@
     --shadow-modal: 0 24px 64px rgba(22, 34, 74, .16);
     --shadow-accent: 0 2px 8px rgba(79, 91, 213, .28);
     --app-wash: none;
+    --grad-pine: none; --grad-peach: none; --grad-blush: none; --grad-sky: none;
+    --grad-brand-deep: #4338ca; --grad-teal-deep: #0f766e;
   }
 }
 @media (forced-colors: active) {
@@ -186,6 +220,8 @@
     --glass-frost: none;
     --glass-frost-soft: none;
     --app-wash: none;
+    --grad-pine: none; --grad-peach: none; --grad-blush: none; --grad-sky: none;
+    --grad-brand-deep: Canvas; --grad-teal-deep: Canvas;
   }
 }
 
@@ -206,5 +242,7 @@
     --shadow-pop: 0 12px 32px rgba(22, 34, 74, .12);
     --shadow-modal: 0 24px 64px rgba(22, 34, 74, .16);
     --shadow-accent: 0 2px 8px rgba(79, 91, 213, .28);
+    --grad-pine: none; --grad-peach: none; --grad-blush: none; --grad-sky: none;
+    --grad-brand-deep: #4338ca; --grad-teal-deep: #0f766e;
   }
 }

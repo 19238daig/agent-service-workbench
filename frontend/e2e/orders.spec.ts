@@ -88,6 +88,9 @@ test('orders overview opens self-service with the selected order and fits mobile
   await expect(page.getByRole('heading', { name: '订单总览', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('article', { name: '订单 DEMO-AAA-01' }).getByRole('button', { name: '售后处理' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('dialog').getByLabel('本人订单号（选填）')).toHaveValue('DEMO-AAA-01');
+  const selfService = page.getByRole('main', { name: '售后自助处理' });
+  await expect(selfService).toBeVisible();
+  await expect(page.getByRole('button', { name: '打开会话列表' })).toBeVisible();
+  await expect(selfService.getByLabel('本人订单号（选填）')).toHaveValue('DEMO-AAA-01');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

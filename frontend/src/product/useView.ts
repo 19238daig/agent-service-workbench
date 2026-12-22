@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-export type View = 'chat' | 'orders' | 'tickets' | 'support' | 'knowledge' | 'performance' | 'overview';
+export type View = 'chat' | 'orders' | 'tickets' | 'support' | 'knowledge' | 'performance' | 'overview' | 'self-service' | 'memory';
 export function useView(role: string) {
-  const allowed = useCallback((value: string): View => value === 'tickets' || value === 'chat' || value === 'orders' ? value : value === 'support' && role !== 'customer' ? 'support' : (value === 'knowledge' || value === 'performance' || value === 'overview') && role === 'admin' ? value : 'chat', [role]);
+  const allowed = useCallback((value: string): View => {
+    if (value === 'tickets' || value === 'chat' || value === 'orders' || value === 'memory') return value;
+    if (value === 'self-service' && role === 'customer') return 'self-service';
+    if (value === 'support' && role !== 'customer') return 'support';
+    if ((value === 'knowledge' || value === 'performance' || value === 'overview') && role === 'admin') return value;
+    return 'chat';
+  }, [role]);
   const parse = useCallback(() => {
     const segment = (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || 'chat';
     return allowed(segment);

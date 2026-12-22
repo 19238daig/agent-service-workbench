@@ -86,10 +86,13 @@ test('clarification replies and composer offer quick next steps and human handof
   await expect(followups.getByRole('button', { name: '我的订单符合退款申请条件吗？' })).toBeVisible();
   await expect(followups.getByRole('button', { name: '转人工客服' })).toBeVisible();
   await followups.getByRole('button', { name: '转人工客服' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('问题描述')).toHaveValue('我的退款什么时候到账？');
-  await dialog.getByRole('button', { name: '关闭自助处理' }).click();
+  const selfService = page.getByRole('main', { name: '售后自助处理' });
+  await expect(selfService).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '工作区导航' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '工作区导航' }).getByRole('button', { name: '售后自助处理' })).toHaveAttribute('aria-current', 'page');
+  await expect(selfService.getByLabel('问题描述')).toHaveValue('我的退款什么时候到账？');
+  await selfService.getByRole('button', { name: '返回', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: '输入消息' })).toBeVisible();
   await followups.getByRole('button', { name: '我的订单符合退款申请条件吗？' }).click();
   await expect(page.getByRole('textbox', { name: '输入消息' })).toHaveValue('我的订单符合退款申请条件吗？');
 });
@@ -154,7 +157,7 @@ test('global search palette finds conversations and pages with Ctrl+K', async ({
   await expect(dialog).not.toBeVisible();
 });
 
-test('memory preferences dialog loads profile, saves style and lists summaries', async ({ page }) => {
+test('memory preferences page loads profile, saves style and lists summaries', async ({ page }) => {
   await customerSession(page);
   await page.route('**/api/memory/profile', route => route.request().method() === 'PUT'
     ? route.fulfill({ json: { event_id: 'ev-mem-1', field: 'reply_style', value: 'concise' } })
@@ -165,18 +168,20 @@ test('memory preferences dialog loads profile, saves style and lists summaries',
   await page.goto('/');
   await expect(page.getByText('服务已连接', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '记忆与偏好' }).click();
-  const dialog = page.getByRole('dialog', { name: '记忆与偏好' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('政策', { exact: true })).toBeVisible();
+  const memory = page.getByRole('main', { name: '记忆与偏好' });
+  await expect(memory).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '工作区导航' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '工作区导航' }).getByRole('button', { name: '记忆与偏好' })).toHaveAttribute('aria-current', 'page');
+  await expect(memory.getByText('政策', { exact: true })).toBeVisible();
   let sent: Record<string, unknown> | undefined;
   await page.route('**/api/memory/profile', route => {
     if (route.request().method() === 'PUT') { sent = route.request().postDataJSON(); return route.fulfill({ json: { event_id: 'ev-mem-2', field: 'reply_style', value: 'concise' } }); }
     return route.fulfill({ json: { valid_on: '2026-12-18', fields: {}, current_versions: {} } });
   });
-  await dialog.getByLabel('回复风格设置').selectOption('concise');
-  await dialog.getByRole('button', { name: '保存回复风格' }).click();
+  await memory.getByLabel('回复风格设置').selectOption('concise');
+  await memory.getByRole('button', { name: '保存回复风格' }).click();
   await expect.poll(() => sent).toMatchObject({ field: 'reply_style', value: 'concise', expected_version: 0, valid_from: '2026-12-18' });
-  await expect(dialog.getByText('偏好已保存', { exact: false })).toBeVisible();
+  await expect(memory.getByText('偏好已保存', { exact: false })).toBeVisible();
 });
 
 test('knowledge deep link opens a document and guide; tab click updates hash', async ({ page }) => {

@@ -1,9 +1,9 @@
 import CitationBlock from './product/CitationBlock';
 import ActionCard from './product/ActionCard';
 import TaskCard from './product/TaskCard';
-import SelfServiceDialog, { serviceIssueFromChat, type ServiceIssue } from './product/SelfServiceDialog';
-import MemoryDialog from './product/MemoryDialog';
-import { useView } from './product/useView';
+import SelfServicePage, { serviceIssueFromChat, type ServiceIssue } from './product/SelfServicePage';
+import MemoryPage from './product/MemoryPage';
+import { useView, type View } from './product/useView';
 import AgentAvatar from './ui/AgentAvatar';
 import type { ActionRequest } from './product/types';
 import type { Order } from './product/types';
@@ -319,7 +319,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   const [recoveryReason, setRecoveryReason] = useState('');
   const [ticketViewVersion, setTicketViewVersion] = useState(0);
   const [selfService, setSelfService] = useState<ServiceIssue>();
-  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [selfServiceOrigin, setSelfServiceOrigin] = useState<View>('chat');
   const [requestedResume, setRequestedResume] = useState<{ action: ActionRequest; key: string }>();
   const [workspace, setWorkspace] = useState(() => loadWorkspace(user.id));
   const [search, setSearch] = useState('');
@@ -467,7 +467,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     return () => { alive = false; clearInterval(timer); };
   }, [user.role, connection]);
   useEffect(() => {
-    const titles: Record<string, string> = { chat: '客服对话', orders: '订单总览', tickets: '我的工单', support: '客服工作台', knowledge: '知识管理', performance: '运行观测', overview: '运营总览' };
+    const titles: Record<string, string> = { chat: '客服对话', orders: '订单总览', tickets: '我的工单', support: '客服工作台', knowledge: '知识管理', performance: '运行观测', overview: '运营总览', 'self-service': '售后自助处理', memory: '记忆与偏好' };
     document.title = `${pendingActionCount > 0 ? `(${pendingActionCount}) ` : ''}${titles[view] || '售后协作台'} · 售后协作台`;
   }, [view, pendingActionCount]);
   useEffect(() => {
@@ -594,10 +594,19 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     if (text !== undefined) updateConversation(active.id, current => ({ ...current, draft: text }));
     requestAnimationFrame(() => inputRef.current?.focus());
   }
+  function openSelfService(issue: ServiceIssue = {}, origin: View = view) {
+    setSelfService(issue);
+    setSelfServiceOrigin(origin === 'self-service' || origin === 'memory' || origin === 'support' ? 'chat' : origin);
+    setSidebarOpen(false);
+    navigate('self-service');
+  }
+  function closeSelfService() {
+    setSelfService(undefined);
+    navigate(selfServiceOrigin);
+  }
   function startHumanHandoff(issue?: string) {
     const summary = (issue || '').trim().slice(0, 500);
-    setSidebarOpen(false);
-    setSelfService({ kind: 'other', issue: summary || undefined });
+    openSelfService({ kind: 'other', issue: summary || undefined }, 'chat');
   }
   async function stopRun(runId?: string) {
     if (!runId || cancellingRunId === runId) return;
@@ -765,7 +774,8 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
       { id: 'nav-chat', label: '客服对话', note: '进入聊天工作区', run: () => navigate('chat') },
       { id: 'nav-orders', label: '订单总览', note: '查看本人订单与退款资格', run: () => navigate('orders') },
       { id: 'nav-tickets', label: user.role === 'customer' ? '我的工单' : '客服工作台', note: '工单、待办与审批', run: () => { setFocusedTicket(''); navigate(user.role === 'customer' ? 'tickets' : 'support'); } },
-      ...(user.role === 'customer' ? [{ id: 'nav-handoff', label: '售后自助处理', note: '查找说明书或转人工', run: () => setSelfService({ kind: 'other' }) }] : []),
+      ...(user.role === 'customer' ? [{ id: 'nav-handoff', label: '售后自助处理', note: '查找说明书或转人工', run: () => openSelfService({}, view === 'self-service' ? 'chat' : view) }] : []),
+      { id: 'nav-memory', label: '记忆与偏好', note: '回复风格、工单跟进与近期摘要', run: () => navigate('memory') },
       ...(user.role === 'admin' ? [
         { id: 'nav-overview', label: '运营总览', note: '管理控制台', run: () => navigate('overview') },
         { id: 'nav-knowledge', label: '知识管理', note: '文档、索引与主题页', run: () => navigate('knowledge') },
@@ -989,7 +999,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
   function submitMessage() {
     if (isPending || connection !== 'online') return;
     const issue = user.role === 'customer' && !active.actionRequest && !active.canResume ? serviceIssueFromChat(active.draft) : undefined;
-    if (issue) setSelfService(issue);
+    if (issue) openSelfService(issue, 'chat');
     else void sendMessage();
   }
 
@@ -1077,9 +1087,9 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
         <button aria-current={view === 'chat' ? 'page' : undefined} onClick={() => { navigate('chat');setSidebarOpen(false); }}><MessageSquare size={16} aria-hidden="true" />客服对话</button>
         <button aria-current={view === 'orders' ? 'page' : undefined} onClick={() => { navigate('orders');setSidebarOpen(false); }}><ShoppingBag size={16} aria-hidden="true" />订单总览</button>
         <button aria-current={view === 'tickets' ? 'page' : undefined} aria-label="我的工单" title={pendingActionCount ? `${pendingActionCount} 项待办` : undefined} onClick={() => { setFocusedTicket(''); navigate('tickets');setSidebarOpen(false); }}><ClipboardCheck size={16} aria-hidden="true" />我的工单{pendingActionCount > 0 && <span className="nav-badge" aria-hidden="true">{pendingActionCount}</span>}</button>
-        {user.role === 'customer' && <button onClick={() => { setSidebarOpen(false); setSelfService({}); }}><BookOpen size={16} aria-hidden="true" />售后自助处理</button>}
+        {user.role === 'customer' && <button aria-current={view === 'self-service' ? 'page' : undefined} onClick={() => openSelfService({}, view === 'self-service' || view === 'memory' ? 'chat' : view)}><BookOpen size={16} aria-hidden="true" />售后自助处理</button>}
         {user.role !== 'customer' && <button aria-current={view === 'support' ? 'page' : undefined} onClick={() => { setFocusedTicket(''); navigate('support');setSidebarOpen(false); }}><Headphones size={16} aria-hidden="true" />客服工作台</button>}
-        <button type="button" onClick={() => { setSidebarOpen(false); setMemoryOpen(true); }}><ShieldCheck size={16} aria-hidden="true" />记忆与偏好</button>
+        <button type="button" aria-current={view === 'memory' ? 'page' : undefined} onClick={() => { setSidebarOpen(false); navigate('memory'); }}><ShieldCheck size={16} aria-hidden="true" />记忆与偏好</button>
         {user.role === 'admin' && <span className="nav-group-label">管理控制台</span>}
         {user.role === 'admin' && <button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => { navigate('overview');setSidebarOpen(false); }}><LayoutDashboard size={16} aria-hidden="true" />运营总览</button>}
         {user.role === 'admin' && <button aria-current={view === 'knowledge' ? 'page' : undefined} onClick={() => { navigate('knowledge');setSidebarOpen(false); }}><BookOpen size={16} aria-hidden="true" />知识管理</button>}
@@ -1200,17 +1210,17 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     {view === 'orders' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><OrdersOverview blocked={sidebarOpen && isMobile}
       onAskOrder={askAboutOrder}
       onOpenTickets={() => navigate('tickets')}
-      onSelfService={user.role === 'customer' ? order => { setSidebarOpen(false); setSelfService({ order_id: order.order_id }); } : undefined} /></Suspense>}
+      onSelfService={user.role === 'customer' ? order => openSelfService({ order_id: order.order_id }, 'orders') : undefined} /></Suspense>}
     {view === 'tickets' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><TicketsDesk mobile={isMobile} key={'tickets:' + focusedTicket + ':' + ticketViewVersion} initialTicket={focusedTicket} blocked={sidebarOpen && isMobile}
       onDraft={startDraft} onContinue={continueAction}
       onSelfService={user.role === 'customer' ? ticket => {
         const issue = (ticket.summary + '。' + ticket.details).slice(0, 500);
         const options = ticket.type === 'general' ? serviceIssueFromChat('找' + issue) : undefined;
-        setSelfService({ ...options, kind: options?.kind || (ticket.type === 'complaint' && /破损|损坏/.test(issue) ? 'damage' : 'other'), issue, ticket, autoLookup: false });
+        openSelfService({ ...options, kind: options?.kind || (ticket.type === 'complaint' && /破损|损坏/.test(issue) ? 'damage' : 'other'), issue, ticket, autoLookup: false }, 'tickets');
       } : undefined} /></Suspense>}
-    {selfService && <SelfServiceDialog userId={user.id} initial={selfService} onClose={() => setSelfService(undefined)}
+    {view === 'self-service' && user.role === 'customer' && <SelfServicePage userId={user.id} initial={selfService || {}} blocked={sidebarOpen && isMobile} onClose={closeSelfService}
       onTicket={ticket => {
-        if (selfService.issue === active.draft.trim() && !selfService.ticket) updateConversation(active.id, c => ({ ...c, draft: '' }));
+        if (selfService?.issue && selfService.issue === active.draft.trim() && !selfService.ticket) updateConversation(active.id, c => ({ ...c, draft: '' }));
         setFocusedTicket(ticket); setTicketViewVersion(v => v + 1); navigate('tickets'); setSelfService(undefined);
       }} />}
     {view === 'support' && user.role !== 'customer' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><TicketsDesk mobile={isMobile} key={'support:' + focusedTicket + ':' + ticketViewVersion} support initialTicket={focusedTicket} blocked={sidebarOpen && isMobile} onDraft={startDraft} onContinue={continueAction} /></Suspense>}
@@ -1218,7 +1228,7 @@ export default function App({ user, initialQuestion = '' }: { user: User; initia
     {view === 'performance' && user.role === 'admin' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><PerformanceDesk blocked={sidebarOpen && isMobile} /></Suspense>}
     {view === 'overview' && user.role === 'admin' && <Suspense fallback={<PageLoading blocked={sidebarOpen && isMobile} />}><AdminOverview onNavigate={navigate} blocked={sidebarOpen && isMobile} /></Suspense>}
     {canInspectWorkflow && view === 'chat' && !workflowDocked && <dialog ref={workflowDialogRef} className="workflow-dialog" onCancel={e => { e.preventDefault(); setWorkflowOpen(false); }} aria-label="协作过程"><WorkflowPanel profile={profile} trace={tracedReply?.trace} taskPlan={tracedReply?.taskPlan} action={tracedReply?.actionRequest} execution={tracedReply?.execution} historical={!!tracedReply && !tracedReply.trace} title={tracedQuestion} onClose={() => setWorkflowOpen(false)} /></dialog>}
-    {memoryOpen && <MemoryDialog onClose={() => setMemoryOpen(false)} />}
+    {view === 'memory' && <MemoryPage blocked={sidebarOpen && isMobile} onClose={() => navigate('chat')} />}
     {toast && <div className="toast" role="status">{toast}</div>}
     <dialog ref={paletteRef} className="command-dialog" onCancel={event => { event.preventDefault(); setPaletteOpen(false); }} aria-label="全局搜索">
       <div className="command-panel">

@@ -168,3 +168,257 @@
   .chart-tooltip, .chart-peak-label, .skeleton-card { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
   .workbench-resizer { border-left: 1px solid CanvasText; border-right: 1px solid CanvasText; }
 }
+/* =========================================================================
+   Colorful module system (reference-inspired, 2026-12-22)
+   Pastel gradient surfaces + pill tabs + soft tinted cards. Deep gradients
+   are reserved for white-text hero cards; every tint keeps >=4.5:1 ink.
+   ========================================================================= */
+
+/* ------------------------------------------------------------- Shell chrome */
+.sidebar { background: linear-gradient(180deg, rgb(255 255 255 / .97), rgb(247 249 255 / .96)); }
+.topbar { background: rgb(255 255 255 / .86); }
+.desk-nav button { min-height: 36px; border-radius: 12px; }
+.desk-nav button[aria-current="page"] {
+  background: linear-gradient(135deg, var(--accent-soft), #f1edff);
+  box-shadow: inset 0 0 0 1px var(--accent-line), inset 0 1px 0 #ffffff;
+}
+.new-conversation { border-radius: 12px; }
+@media (min-width: 801px) { .new-conversation { height: 40px; } }
+.new-conversation:hover { box-shadow: 0 6px 16px rgba(79, 91, 213, .32); }
+.nav-group-label { letter-spacing: .06em; }
+
+/* ------------------------------------------------------- Pill segment tabs */
+.console-tabs, .desk-tabs, .ticket-filters, .orders-filter-row {
+  border-radius: 999px; padding: 4px; gap: 2px;
+  background: rgb(255 255 255 / .78);
+  border-color: var(--glass-stroke);
+  box-shadow: 0 4px 14px rgba(31, 45, 90, .05), inset 0 1px 0 var(--glass-edge);
+}
+.console-tabs button, .desk-tabs button, .ticket-filters button, .orders-filter-row button {
+  border-radius: 999px;
+}
+.console-tabs button[aria-current="page"],
+.desk-tabs button[aria-selected="true"],
+.ticket-filters button[aria-pressed="true"],
+.orders-filter-row button[aria-pressed="true"] {
+  background: var(--accent-gradient); color: #ffffff; font-weight: 600;
+  box-shadow: 0 4px 12px rgba(79, 91, 213, .28), inset 0 1px 0 rgb(255 255 255 / .28);
+}
+.console-tabs button[aria-current="page"]:hover,
+.desk-tabs button[aria-selected="true"]:hover,
+.ticket-filters button[aria-pressed="true"]:hover,
+.orders-filter-row button[aria-pressed="true"]:hover { color: #ffffff; background: var(--accent-gradient); }
+.console-tabs button[aria-current="page"] svg,
+.console-tabs button[aria-current="page"] svg * { color: #ffffff; }
+
+/* ------------------------------------------------------------- Welcome hero */
+.welcome { position: relative; }
+.welcome::before {
+  content: ""; position: absolute; left: 50%; top: -26px; width: min(660px, 100%); height: 300px;
+  transform: translateX(-50%); pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(closest-side at 50% 46%, rgba(124, 92, 255, .15), transparent 72%),
+    radial-gradient(closest-side at 24% 56%, rgba(255, 183, 120, .20), transparent 70%),
+    radial-gradient(closest-side at 78% 56%, rgba(56, 189, 248, .17), transparent 70%);
+  filter: blur(2px);
+}
+.welcome > * { position: relative; z-index: 1; }
+.welcome-pills span:nth-child(1) { background: #f1edff; border-color: #d8cefb; }
+.welcome-pills span:nth-child(2) { background: #e6f5fd; border-color: #b9e4fa; }
+.welcome-pills span:nth-child(3) { background: #e8f8f0; border-color: #b5e6ce; }
+.suggestions > button { border-radius: 18px; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.suggestions > button:nth-child(1) { background: linear-gradient(160deg, #f5f3ff 0%, #ffffff 62%); border-color: #ddd6fe; }
+.suggestions > button:nth-child(2) { background: linear-gradient(160deg, #e8f5ff 0%, #ffffff 62%); border-color: #bfdbfe; }
+.suggestions > button:nth-child(3) { background: linear-gradient(160deg, #ecfdf3 0%, #ffffff 62%); border-color: #bbf7d0; }
+.suggestions > button:hover { transform: translateY(-3px); }
+.suggestions > button::before { opacity: .38; }
+.suggestions > button:hover::before { opacity: 1; }
+
+/* ------------------------------------------------------------ Chat surface */
+.message-user .message-text {
+  background: linear-gradient(135deg, #e9ebff 0%, #f1ecff 55%, #fdeef7 100%);
+  border-radius: 18px 18px 6px 18px;
+}
+.message-assistant .message-text {
+  background: rgb(255 255 255 / .92); border: 1px solid var(--glass-stroke);
+  border-radius: 6px 18px 18px 18px; padding: 12px 15px; box-shadow: var(--shadow-xs);
+}
+.streaming-answer { position: relative; }
+.composer { border-radius: 22px; background: linear-gradient(180deg, #ffffff, #fbfcff); }
+.composer:focus-within { box-shadow: 0 0 0 4px rgba(79, 91, 213, .14), 0 14px 34px rgba(31, 45, 90, .10); }
+.suggestion-chip:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+
+/* ------------------------------------------------------- Tinted metric cards */
+.metric-card {
+  position: relative; overflow: hidden; border-radius: 18px;
+}
+.metric-grid .metric-card { padding: 16px 18px; min-height: 126px; }
+.metric-card::after {
+  content: ""; position: absolute; right: -34px; top: -40px; width: 154px; height: 154px; border-radius: 50%;
+  pointer-events: none; background: radial-gradient(closest-side, var(--tone-glow, rgba(79, 91, 213, .14)), transparent);
+}
+.metric-card > * { position: relative; z-index: 1; }
+.metric-grid .metric-card.tone-pine { background-image: var(--grad-pine); border-color: #d6e9bd; --tone-glow: rgba(101, 163, 13, .18); }
+.metric-grid .metric-card.tone-sky { background-image: var(--grad-sky); border-color: #c7dcfb; --tone-glow: rgba(14, 165, 233, .18); }
+.metric-grid .metric-card.tone-gold { background-image: var(--grad-peach); border-color: #f7d9b6; --tone-glow: rgba(245, 158, 11, .20); }
+.metric-grid .metric-card.tone-clay { background-image: var(--grad-blush); border-color: #ecd3f3; --tone-glow: rgba(168, 85, 247, .18); }
+.metric-spark {
+  position: absolute; right: 16px; top: 48px; width: 92px; height: 28px;
+  pointer-events: none; opacity: .9;
+}
+.metric-grid .metric-card.tone-pine .metric-spark { color: #3f6212; }
+.metric-grid .metric-card.tone-sky .metric-spark { color: #0369a1; }
+.metric-grid .metric-card.tone-gold .metric-spark { color: #b45309; }
+.metric-grid .metric-card.tone-clay .metric-spark { color: #6d28d9; }
+.overview-page .metric-grid .metric-value { font-size: 30px; letter-spacing: -.04em; }
+
+/* Deep indigo hero card: cumulative paid amount (white text on #4f46e5 → #7c3aed) */
+.orders-metrics .metric-card.metric-card-hero {
+  background: var(--grad-brand-deep); border-color: transparent;
+  box-shadow: 0 14px 32px rgba(79, 70, 229, .26), inset 0 1px 0 rgb(255 255 255 / .25);
+  --tone-glow: rgba(255, 255, 255, .22);
+}
+.orders-metrics .metric-card.metric-card-hero:hover { border-color: transparent; }
+.orders-metrics .metric-card.metric-card-hero .metric-label,
+.orders-metrics .metric-card.metric-card-hero .metric-value { color: #ffffff; }
+.orders-metrics .metric-card.metric-card-hero .metric-note { color: rgb(255 255 255 / .93); }
+.orders-metrics .metric-card.metric-card-hero .metric-icon {
+  background: rgb(255 255 255 / .18); color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .30);
+}
+.orders-metrics .metric-card.metric-card-hero .metric-spark { color: rgb(255 255 255 / .88); }
+
+/* ---------------------------------------------------------- Charts & panels */
+.console-panel { border-radius: 18px; padding: 18px 20px; }
+.console-panel.panel-chart { background-image: linear-gradient(180deg, rgba(79, 91, 213, .06), transparent 170px); }
+.chart-summary strong { font-size: 28px; }
+.order-chart-summary strong { font-size: 26px; }
+.order-status-row[data-status="pending_shipment"] .order-status-track i { background: var(--st-created); }
+.order-status-row[data-status="shipped"] .order-status-track i { background: var(--st-processing); }
+.order-status-row[data-status="delivered"] .order-status-track i { background: var(--st-resolved); }
+.order-status-row[data-status="cancelled"] .order-status-track i { background: var(--st-closed); }
+.order-card { border-radius: 16px; background: linear-gradient(180deg, rgb(255 255 255 / .95), var(--glass-panel-strong)); }
+.order-product-icon { background: linear-gradient(135deg, var(--accent-soft), #e6f5fd); border-radius: 14px; }
+.orders-demo-badge { background: linear-gradient(135deg, #fff5e5, #ffe9d1); }
+
+/* Admin overview: colorful agent meters and risk accents */
+.agent-row:nth-child(1) .agent-meter i { background: linear-gradient(90deg, #4338ca, #6366f1); }
+.agent-row:nth-child(2) .agent-meter i { background: linear-gradient(90deg, #0369a1, #0ea5e9); }
+.agent-row:nth-child(3) .agent-meter i { background: linear-gradient(90deg, #6d28d9, #7a5af8); }
+.agent-row:nth-child(4) .agent-meter i { background: linear-gradient(90deg, #067647, #12b76a); }
+.risk-item { box-shadow: inset 3px 0 0 var(--risk-tone, var(--accent)); }
+.risk-item.tone-gold { --risk-tone: #b45309; }
+.risk-item.tone-clay { --risk-tone: #b42318; }
+.risk-item.tone-sky { --risk-tone: #0369a1; }
+.risk-item:hover { box-shadow: inset 3px 0 0 var(--risk-tone, var(--accent)), var(--shadow-xs); }
+
+/* ------------------------------------------------- Self-service & memory */
+.self-service-heading {
+  padding: 18px 20px; border-radius: 20px; margin-bottom: 16px;
+  background: linear-gradient(135deg, #e8f4ff 0%, #eef0ff 52%, #fff3e6 100%);
+  border: 1px solid var(--glass-stroke); box-shadow: var(--shadow-xs);
+}
+.self-service-heading h1, .self-service-heading h2 { font-size: 24px; }
+.self-service-card { border-radius: 20px; padding: 24px; }
+.self-service-guide { border-radius: 20px; background: linear-gradient(180deg, #ffffff, #fafbff); }
+.self-service-guide li:nth-child(1) b { color: var(--violet-ink); background: var(--violet-soft); border-color: var(--violet-line); }
+.self-service-guide li:nth-child(2) b { color: var(--sky-ink); background: var(--sky-soft); border-color: var(--sky-line); }
+.self-service-guide li:nth-child(3) b { color: var(--emerald-ink); background: var(--emerald-soft); border-color: var(--emerald-line); }
+.self-service-guide li:nth-child(4) b { color: var(--amber-ink); background: var(--amber-soft); border-color: var(--amber-line); }
+.self-service-submit { min-height: 40px; min-width: 148px; }
+
+.memory-page > .desk-page-heading {
+  padding: 18px 20px; border-radius: 20px; margin-bottom: 16px;
+  background: linear-gradient(135deg, #f3f0ff 0%, #ffffff 54%, #fff3e6 100%);
+  border: 1px solid var(--glass-stroke); box-shadow: var(--shadow-xs);
+}
+.memory-card { border-radius: 20px; }
+.memory-page-main > .memory-card[aria-label="回复风格偏好"] {
+  background-image: linear-gradient(160deg, #f7f5ff 0%, #ffffff 58%); border-color: #e2dcfb;
+}
+.memory-page-main > .memory-card[aria-label="工单跟进偏好"] {
+  background-image: linear-gradient(160deg, #edf7ff 0%, #ffffff 58%); border-color: #d3e9f8;
+}
+.memory-card[aria-label="回复风格偏好"] .memory-card-icon { background: var(--violet-soft); color: var(--violet-ink); border-color: var(--violet-line); }
+.memory-card[aria-label="工单跟进偏好"] .memory-card-icon { background: var(--sky-soft); color: var(--sky-ink); border-color: var(--sky-line); }
+.memory-summary-list li { border-radius: 12px; padding: 9px 11px; }
+.memory-summary-list li:hover { border-color: var(--accent-line); background: #ffffff; }
+
+/* ------------------------------------------------------------ Performance */
+.performance-stats > div:nth-child(1) { background-image: var(--grad-sky); border-color: #c7dcfb; }
+.performance-stats > div:nth-child(2) { background-image: var(--grad-blush); border-color: #ecd3f3; }
+.performance-stats > div:nth-child(3) { background-image: var(--grad-pine); border-color: #d6e9bd; }
+.performance-stats > div:nth-child(4) { background-image: var(--grad-peach); border-color: #f7d9b6; }
+
+/* ------------------------------------------------------------ Auth screen */
+.auth-page {
+  background-image:
+    radial-gradient(820px 560px at 4% -14%, rgba(99, 102, 241, .16), transparent 60%),
+    radial-gradient(760px 520px at 104% 6%, rgba(56, 189, 248, .14), transparent 62%),
+    radial-gradient(820px 620px at 78% 112%, rgba(167, 139, 250, .12), transparent 64%),
+    radial-gradient(640px 420px at 96% 96%, rgba(255, 183, 120, .16), transparent 62%),
+    radial-gradient(560px 380px at 8% 88%, rgba(45, 212, 191, .12), transparent 64%),
+    radial-gradient(520px 360px at 38% 58%, rgba(255, 255, 255, .65), transparent 70%);
+}
+.auth-form { border-radius: 24px; }
+.auth-form::before {
+  height: 4px; border-radius: 24px 24px 0 0;
+  background: linear-gradient(90deg, #4c5ad6 0%, #7a5af8 38%, #f472b6 72%, #fb923c 100%);
+}
+.auth-submit { border-radius: 14px; }
+.auth-preview { border-radius: 24px; }
+.auth-preview-body { background: linear-gradient(180deg, #fbfbff, #ffffff 60%); }
+.preview-q { background: linear-gradient(135deg, #eef0ff, #fdeef7); }
+.auth-demo { background: linear-gradient(180deg, #f3f0ff, #fff7f0); }
+.auth-brand > span { border-radius: 12px; }
+
+/* ----------------------------------------------------------- Responsive */
+@media (max-width: 800px) {
+  .metric-grid .metric-card { padding: 12px; min-height: 108px; }
+  .overview-page .metric-grid .metric-value { font-size: 22px; }
+  .console-panel { padding: 14px; }
+  .self-service-heading, .memory-page > .desk-page-heading { padding: 14px 15px; border-radius: 16px; }
+}
+@media (max-width: 600px) {
+  .metric-spark { display: none; }
+}
+
+/* --------------------------------------------------- Fallback / a11y modes */
+:root[data-material="solid"] .suggestions > button,
+:root[data-material="solid"] .message-user .message-text,
+:root[data-material="solid"] .message-assistant .message-text,
+:root[data-material="solid"] .composer,
+:root[data-material="solid"] .self-service-heading,
+:root[data-material="solid"] .memory-page > .desk-page-heading,
+:root[data-material="solid"] .memory-page-main > .memory-card,
+:root[data-material="solid"] .console-panel.panel-chart,
+:root[data-material="solid"] .sidebar,
+:root[data-material="solid"] .order-card { background-image: none; }
+:root[data-material="solid"] .welcome::before,
+:root[data-material="solid"] .metric-card::after { display: none; }
+@media (prefers-reduced-transparency: reduce) {
+  .suggestions > button, .message-user .message-text, .message-assistant .message-text,
+  .composer, .self-service-heading, .memory-page > .desk-page-heading,
+  .memory-page-main > .memory-card, .console-panel.panel-chart, .order-card,
+  .orders-metrics .metric-card.metric-card-hero { background-image: none; }
+  .welcome::before, .metric-card::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .suggestions > button:hover { transform: none; }
+}
+@media (forced-colors: active) {
+  .auth-page, .sidebar, .self-service-heading, .memory-page > .desk-page-heading,
+  .message-user .message-text, .message-assistant .message-text,
+  .orders-metrics .metric-card.metric-card-hero, .composer,
+  .suggestions > button, .memory-page-main > .memory-card {
+    background-image: none !important; background-color: Canvas; color: CanvasText;
+  }
+  .metric-card::after, .welcome::before, .metric-spark { display: none !important; }
+  .console-tabs button[aria-current="page"],
+  .desk-tabs button[aria-selected="true"],
+  .ticket-filters button[aria-pressed="true"],
+  .orders-filter-row button[aria-pressed="true"] { background: Highlight; color: HighlightText; }
+  .orders-metrics .metric-card.metric-card-hero .metric-label,
+  .orders-metrics .metric-card.metric-card-hero .metric-value,
+  .orders-metrics .metric-card.metric-card-hero .metric-note { color: CanvasText; }
+}
