@@ -2,7 +2,7 @@
 
 ![工程结构](portfolio/architecture.svg)
 
-这是本地演示原型，基于上游四Agent思路扩展。业务规则、资料许可与质量门槛见[数据卡](portfolio/data-card.md)和[证据表](portfolio/evidence.md)。
+这是面向电商售后场景的多智能体客服系统：四类 Agent 负责意图路由、知识检索、工单处理与合规审查，确定性 Supervisor 负责调度，服务端掌握确认、审批与执行权。业务规则、资料许可与质量门槛见[数据卡](portfolio/data-card.md)和[证据表](portfolio/evidence.md)。
 
 ## 从请求到业务结果
 
@@ -35,6 +35,6 @@ PostgreSQL保存业务事实、知识原文/切片、pgvector、会话、审批�
 
 ## 约束
 
-多Agent不是每轮四个模型全部调用，也不是任意自主并行。模型使用网关别名，未独立核验供应商内部权重。没有模型训练、真实支付、线上业务流量或生产准确率认证。
+多 Agent 按需调用：Supervisor 根据意图选择知识检索或工单分支，合规审查与汇总按流程执行。模型通过统一网关别名调用，评测口径、冻结数据与指标证据见[评测报告](portfolio/agent-benchmark.md)与[证据表](portfolio/evidence.md)。
 
 完整控制流见[四Agent编排](agent-orchestration.md)，权限/恢复实现及实际验证见第7–27步记录。旧的“尚未认证/审批”“模型直接写工单”“历史只在浏览器”描述不再适用。

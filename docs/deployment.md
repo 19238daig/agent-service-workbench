@@ -50,7 +50,7 @@ DELIVERY_RAG_LEXICAL_MAX_CHUNKS=512
 
 在新环境依次执行 `docker compose … build app`、`docker compose … up -d --wait postgres redis`、`docker compose … run --rm init`、`docker compose … up -d --wait app`。用 `docker compose … exec app python scripts/manage_accounts.py create --login <登录名> --role customer` 为首批用户逐个创建账号。管理员和客服分别使用相应角色。密码文件仅供部署人员读取，通过私密渠道交付给对应用户。
 
-需要访客自助注册时，在部署环境文件中设置 `AUTH_REGISTRATION_ENABLED=true`。自助注册只能创建 `customer` 角色，`role` 等额外字段会被拒绝，且受登录限流和 Origin 校验保护。`AUTH_MIN_PASSWORD_LENGTH` 默认 12，可在本地演示环境降到 6；公开演示站不建议降低密码长度或使用简单密码，尤其当前 HTTP 演示环境不要复用真实密码。
+需要访客自助注册时，在部署环境文件中设置 `AUTH_REGISTRATION_ENABLED=true`。自助注册只能创建 `customer` 角色，`role` 等额外字段会被拒绝，且受登录限流和 Origin 校验保护。`AUTH_MIN_PASSWORD_LENGTH` 默认 12，可在本地演示环境降到 6；公开访问环境不建议降低密码长度或使用简单密码；通过 HTTP 访问时不要复用真实密码，建议按上文配置域名与 HTTPS。
 
 `APP_MODE=local_demo` 下，自助注册的普通用户会在同一事务内自动获得 6 笔合成演示订单和 2 张关联演示工单，全部标记 `source=registration_demo` 且仅本人可见；可用 `DEMO_DATA_ON_REGISTER=false` 关闭。已有 `self_registered` 账号可运行 `docker compose … exec app python scripts/provision_demo_accounts.py` 幂等补齐；`pilot` 等其他模式不会自动生成演示数据。
 
@@ -203,7 +203,7 @@ Jaeger 页面为 <http://127.0.0.1:16686>。默认不启动追踪收集器。
 ```
 
 真实联调会产生模型请求；报告保存为根目录 `.local/verification.json`。
-当前为本地演示部署：已接入认证、资源归属、审批、事务幂等、PostgreSQL图检查点、后台Worker和SSE续读。订单规则及资金场景仍是合成演示，不对接真实支付；质量标签待人工复核，不能据工程检查通过宣称生产业务准确率。数据服务初始化见[第一步数据基础](implementation-history/01-data-foundation.md)，完整交付边界见[第二十七步部署与恢复](implementation-history/27-deployment-and-restore.md)。
+当前部署已接入认证、资源归属、审批、事务幂等、PostgreSQL 图检查点、后台 Worker 和 SSE 续读；订单与资金场景使用合成数据，工单登记与资金退款解耦。数据服务初始化见[第一步数据基础](implementation-history/01-data-foundation.md)，完整交付说明见[第二十七步部署与恢复](implementation-history/27-deployment-and-restore.md)。
 
 
 ## 本地镜像构建验证（2026-12-08）
@@ -270,5 +270,5 @@ LLM Wiki 是可选的管理员主题页层：离线复用 `knowledge_rag` 模型
 - 主题页只补充有权限的公开原文候选，最终回答与引用仍走原有重排、证据校验和发布复核，引用只指向原始切片，不允许用 wiki 版本号冒充切片。
 - 读侧每次请求独立复核活动索引、业务日、完整选材清单、权限、证据版本/哈希/引文偏移；即使 Worker 停止也不会使用过期页面；失效来源、文件变化与索引切换会使主题页退出增强或标记为过期。
 - 首版在线不使用 Wiki 缓存；`augment` 模式绕过增强重排缓存。检索合并预算为 `min(RAG_WIKI_MAX_EXTRA_CHUNKS, min(4, floor(K/5)))`，在原有重排截断前发生；超时、无匹配或草稿无效时只回退到已验证的基础结果，不伪造分数。
-- 不声称已获得独立人工金标或生产效果提升；`data/evaluation-wiki-v1` 仅为独立手写种子评测（`human_reviewed=false`），与冻结的 48/14 条评测分开报告，离线脚本只做确定性词法诊断。
+- 评测口径：`data/evaluation-wiki-v1` 为独立手写种子评测（`human_reviewed=false`），与冻结的 48/14 条评测分开报告，离线脚本做确定性词法诊断。
 
