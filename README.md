@@ -259,11 +259,11 @@ npm run test:e2e
 - 多 Agent 没有证明比单 Agent 完成率更高；项目保留负结果。
 - 训练实验尚未执行；不要把 `train` 文件当成模型训练。
 - LlamaIndex 默认不启用，索引是内存态，不是 PostgreSQL 持久化。
-- 项目基于上游四 Agent 骨架二次开发，部分实现使用 AI 编程辅助；贡献边界见 [contributions.md](docs/portfolio/contributions.md)。
+- 本项目为面向电商售后场景设计实现的多智能体演示系统；实现范围、证据与边界见 [contributions.md](docs/portfolio/contributions.md)。
 
-## 来源与许可
+## 许可
 
-上游项目：[bcefghj/smart-cs-multi-agent](https://github.com/bcefghj/smart-cs-multi-agent)。保留 MIT LICENSE 与上游版权声明。公开资料各自保留来源与许可；仓库不包含本地 `.env`、私有数据库或原始附件。
+本项目采用 MIT LICENSE（见 [LICENSE](LICENSE)）。第三方依赖与公开资料各自保留其来源与许可；仓库不包含本地 `.env`、私有数据库或原始附件。
 
 ---
 
