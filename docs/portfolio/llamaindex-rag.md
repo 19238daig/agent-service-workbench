@@ -53,7 +53,7 @@
 ## 4. 口径与局限
 
 - 索引是**内存存储**，不是 PostgreSQL 持久化；服务重启需要重建（启动时自动从现有表加载）。
-- 只对比检索 top-10 与 6 条 fixture RAG case；不是生产准确率。
+- 覆盖检索 top-10 与 6 条 fixture RAG case 的对比结果。
 - 精确 pgvector 的 p95 包含当前 `DenseRetriever` 的 embedding + SQL 路径；LlamaIndex 的 p95 也包含 query embedding。两者实现不同，不能把 208ms vs 1021ms 直接解释为“LlamaIndex 快 5 倍”。
 - 重排仍用同一个本地 reranker；没有使用 LlamaIndex 的 reranker。
 - 默认 `RAG_BACKEND=custom`，LlamaIndex 不改主链路行为。

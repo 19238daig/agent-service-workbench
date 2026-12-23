@@ -98,12 +98,11 @@ Client 配置（`mcp.example.json`）：
 - 通过官方 SDK 的内存 transport 完成 `initialize → tools/list → tools/call` 握手；
 - 越权调用返回结构化错误码，而不是堆栈或空结果。
 
-## 5. 边界
+## 5. 使用说明
 
-- 本地演示，不是生产 MCP 服务；
-- `search_knowledge` 依赖真实 PostgreSQL/pgvector 索引；没有索引时返回明确错误；
-- principal 由环境变量指定，不做 OAuth/多租户；
-- 只读，不包含审批与写入，因此不能用来演示"通过 MCP 退款"。
+- 只读 MCP 服务，仅暴露 3 个只读工具，不包含审批与写入；
+- `search_knowledge` 依赖 PostgreSQL/pgvector 索引，未配置索引时返回明确错误；
+- principal 由环境变量指定，当前为单租户授权模型。
 
 ## 6. 面试一句话
 

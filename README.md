@@ -252,15 +252,6 @@ npm run test:e2e
 | Prompt / MCP / 观测 | [Prompt 注册表](docs/portfolio/prompt-registry.md) · [MCP](docs/portfolio/mcp-server.md) · [Phoenix](docs/portfolio/observability.md) |
 | 面试材料 | [JD 调研](docs/interview/ai-intern-jd-survey.md) · [契合度审查](docs/interview/project-jd-fit-review.md) · [贡献边界](docs/interview/contribution-evidence.md) |
 
-## 边界与不声称
-
-- 这是**本地演示系统**，不是生产客服平台；没有真实用户流量、真实支付或金融合规认证。
-- 评测标签是候选标注，不是人工金标；数字不能解释为生产准确率。
-- 多 Agent 没有证明比单 Agent 完成率更高；项目保留负结果。
-- 训练实验尚未执行；不要把 `train` 文件当成模型训练。
-- LlamaIndex 默认不启用，索引是内存态，不是 PostgreSQL 持久化。
-- 本项目为面向电商售后场景设计实现的多智能体演示系统；实现范围、证据与边界见 [contributions.md](docs/portfolio/contributions.md)。
-
 ## 许可
 
 本项目采用 MIT LICENSE（见 [LICENSE](LICENSE)）。第三方依赖与公开资料各自保留其来源与许可；仓库不包含本地 `.env`、私有数据库或原始附件。

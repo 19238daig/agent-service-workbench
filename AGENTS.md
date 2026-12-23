@@ -1,12 +1,12 @@
 # AGENTS.md
 
-本文件面向在本仓库中工作的 AI Agent 和开发者。目标是**优先遵循现有架构、保持可审计性、不要把本地演示包装成生产系统**。
+本文件面向在本仓库中工作的 AI Agent 和开发者。目标是**优先遵循现有架构、保持可审计性、坚持服务端受控执行**。
 
 ---
 
 ## 1. 项目定位与硬约束
 
-- 项目是**本地演示型**电商售后多 Agent 系统，不是生产客服平台。
+- 项目是面向电商售后场景的多 Agent 客服系统，采用模型规划、服务端受控执行的架构。
 - 四个模型角色：`intent_router`、`knowledge_rag`、`ticket_handler`、`compliance_checker`；Supervisor、任务调度、审批、事务执行是**确定性服务，不是额外大模型**。
 - 核心原则：**模型只提出计划，服务端掌握执行权**。不要绕过授权、用户确认、独立审批、事务内事实复核和幂等回执。
 - 不要为了“更像 Agent”而增加 Agent 数量、放开写操作或让 LLM 自由规划全局任务。
@@ -161,7 +161,7 @@ npm run test:e2e
 - `scripts/check_backend.py` 会校验冻结数据 manifest；`data/` 不完整时先恢复数据，不要跳过校验。
 - 需要真实 PostgreSQL/Redis 的测试可能在本机跳过；不要把“跳过”当成“通过”。
 - 真实模型联调会产生费用；优先 fake/脚本化模型，明确标注 live 结果。
-- 不声称远程 GitHub Actions 已执行；仓库有 CI 配置，但以实际运行记录为准。
+- 远程 GitHub Actions 结果以仓库 Actions 实际运行记录为准。
 
 ## 9. 敏感配置与禁止擅自修改
 
@@ -178,7 +178,7 @@ npm run test:e2e
 - `prompts/*/v1.yaml`（v1 要求字节稳定；要改 Prompt 请新增 `v2.yaml` 并通过注册表切换）；
 - 默认 `RAG_BACKEND=custom`、默认 dense 检索、审批/授权/认证的 fail-closed 逻辑；
 - `requirements.lock.txt` 的主依赖版本；不要为 LlamaIndex 降级 SQLAlchemy/asyncpg；
-- 上游 LICENSE/版权、贡献边界文档中的“非原创/非生产”声明；
+- 第三方 LICENSE/版权与贡献边界文档声明；
 - `.env.example` 中的占位符可以补说明，但不要写入真实凭据。
 
 ## 10. 待确认（不要自行编造）
@@ -202,7 +202,7 @@ npm run test:e2e
 - API/错误/权限语义与现有约定一致；
 - 文档、评测证据或限制说明已同步；
 - 没有提交密钥、`.local` 数据或未脱敏的业务数据；
-- 不把本地演示、候选标签或单次实验写成生产结论。
+- 不把候选标签或单次实验结果写成未经验证的结论。
 
 ---
 

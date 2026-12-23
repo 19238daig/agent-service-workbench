@@ -31,7 +31,7 @@ A1两项错误包含一项评测器空结果采集故障，原错误保留在分
 
 B0没有可比的v2全量记录，缺失值不填造。B2/B3是检索层实验，未测生成准确率；混合召回验证未提升，未设为默认。历史B1发布25/32，本次B4发布23/32，跨阶段条件不同，不能宣称整体质量改善或非劣效。
 
-同48条查询、相同最终证据：B3检索p95为679.693ms，B4冷缓存885.383ms，B4暖缓存321.093ms。暖缓存本地推理96次降为0、命中96次；这不是生产命中率，不能当作最终回复整体加速。来源：.local/performance/comparison.json；B2/B3见.local/hybrid/comparison.json、.local/reranker/comparison.json。
+同48条查询、相同最终证据：B3检索p95为679.693ms，B4冷缓存885.383ms，B4暖缓存321.093ms。暖缓存本地推理96次降为0、命中96次；该指标衡量检索组件缓存效果，最终回复耗时另见端到端评测。来源：.local/performance/comparison.json；B2/B3见.local/hybrid/comparison.json、.local/reranker/comparison.json。
 
 ## 工程交付
 

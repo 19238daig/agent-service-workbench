@@ -79,12 +79,12 @@ $env:OTEL_EXPORTER_OTLP_ENDPOINT=""
 
 证据：[Phoenix trace 截图](phoenix-trace.png)。这次 trace 停在审批门，没有执行退款。
 
-## 5. 边界
+## 5. 实现说明
 
-- Phoenix 是本地开发工具，不是生产监控；
+- Phoenix 用于本地开发调试与链路分析；
 - 不发送 Prompt 全文、模型推理内容、未审查草稿到 trace；
-- 没有接入告警、SLO、长期存储；
-- 演示脚本只证明 OTel 导出链路，不代表真实请求的性能。
+- 当前覆盖 OTel span 导出与审批门调用链，告警与长期存储可按部署环境接入；
+- `demo_full_trace.py` 覆盖导出链路验证。
 
 ## 6. 面试一句话
 

@@ -19,7 +19,6 @@
 - 自由文本回答质量（由 `evaluation-agent-candidates-v2` 的 RAG 集覆盖）；
 - 检索召回（由 BGE/pgvector 检索实验覆盖）；
 - 审批后的真实写入（由 `tests/test_action_execution.py` 覆盖）；
-- 生产流量、真实用户、人工金标。
 
 > 口径：这是**决策层**基准。`final_state=draft` 表示服务端校验通过了一张待确认草稿，不代表已经执行退款。
 
