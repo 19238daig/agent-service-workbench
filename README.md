@@ -1,18 +1,30 @@
-# 售后协作台 · Aftercare Agent Workbench
+# SmartCS · 可审计的电商售后多智能体系统
 
-面向电商售后的多 Agent 工作台：把**政策问答、订单/工单查询、退款草稿、人工审批、办理回执**放进同一条可追溯、可恢复的链路。
+> Aftercare Agent Workbench · 四类 Agent + 确定性 Supervisor + 服务端受控执行
 
-[在线演示](http://101.132.94.33:18000/) · [演示视频](docs/portfolio/demo-aftercare.mp4) · [Agent 编排](docs/agent-orchestration.md) · [RAG 实现](docs/portfolio/llamaindex-rag.md) · [评测报告](docs/portfolio/agent-benchmark.md) · [项目文档](docs/README.md)
+面向电商售后场景的多 Agent 客服系统：把**政策问答、订单/工单查询、退款资格核验、工单办理、人工审批与办理回执**放进同一条可追溯、可恢复的链路。
+
+[在线演示](http://101.132.94.33:18000/) · [评测结果](#评测结果) · [Agent 编排](docs/agent-orchestration.md) · [工程架构](docs/architecture.md) · [项目文档](docs/README.md)
+
+> **在线体验**：打开 <http://101.132.94.33:18000/>，点击「一键体验演示账号」即可进入（自动生成 6 笔演示订单和 2 张示例工单，无需注册）。
 
 ![工作台 · 对话与 Agent 协作](docs/portfolio/current-ui-chat.png)
 
-> 当前版本界面截图（合成演示数据）：登录、订单总览与运营总览如下；2026-12-07 旧版真实录制截图保留在 [演示与复现](docs/portfolio/demo-runbook.md)。
+*当前版本界面（合成演示数据）：登录工作台、订单总览与运营总览如下*
 
 | 登录工作台 | 订单总览 |
 | --- | --- |
 | ![登录工作台](docs/portfolio/current-ui-login.png) | ![订单总览](docs/portfolio/current-ui-orders.png) |
 
 ![运营总览](docs/portfolio/current-ui-overview.png)
+
+## 30 秒了解
+
+- **受控多 Agent 编排**：意图路由、知识检索、工单处理、合规审查四类 Agent 由确定性 Supervisor 调度；模型只输出结构化 `ActionPlan`，参数校验、权限控制、用户确认、独立审批、事务内事实复核与幂等回执全部由服务端掌握。
+- **可审计 RAG**：权限、发布状态与失效版本在 SQL 排序前过滤；回答绑定逐字引用 + `chunk_id` 校验与语义支持性审查，证据不足时失败关闭。同条款切片合并将 16 条对照集 Top-5 完整证据命中由 12/16 提升至 16/16，切片数量减少 53.2%。
+- **可量化评测**：48 条决策层任务 3 轮消融，决策成功率 74.3% → 92.4%，拦截召回率 36.4% → 97.0%；14 条端到端任务均值 89.3%，失败案例逐条保留。
+- **四层记忆与恢复**：会话元数据、结构化档案、近期摘要、滑动窗口；PostgreSQL Checkpointer + 执行锁 + SSE 事件 ID 续读，取消/恢复为显式命令。
+- **性能与工程交付**：权限/索引版本/模型配置感知的两级缓存，暖缓存检索 P95 679.7ms → 321.1ms（降低 52.8%）；24 次并发重试未重复建单；65 项 Playwright 浏览器回归、Docker Compose 部署与独立环境备份恢复演练。
 
 ## 这个项目解决什么问题
 
@@ -30,7 +42,7 @@
 
 | 场景 | 用户怎么用 | 系统怎么处理 |
 | --- | --- | --- |
-| 查售后政策 | 「退款审核通过后多久到账？」 | 本地 BGE-M3 + pgvector 检索，回答绑定逐字引用；无依据时澄清或转人工 |
+| 查售后政策 | 「退款审核通过后多久到账？」 | BGE-M3 + pgvector 检索，回答绑定逐字引用；无依据时澄清或转人工 |
 | 查订单/工单 | 「订单 ORDER-A-001 现在什么状态？」 | 先校验账号归属，再查数据库；只读查询不进入审批 |
 | 申请退款 | 「为订单 ORDER-A-001 申请退款 100 元」 | 生成待确认草稿，经过合规审查、用户确认和必要审批后事务执行 |
 | 转人工 | 「包裹破损了，请转人工」 | 工单附带问题摘要、已核实订单信息和待核实事项 |
@@ -103,7 +115,7 @@ flowchart TD
 
 ## 评测结果
 
-数字都来自可复查报告，不是“感觉效果不错”。
+数字来自可复现的冻结评测、报告与测试输出，保留分母与失败案例。
 
 | 评测 | 结果 | 说明 |
 | --- | --- | --- |
@@ -113,6 +125,8 @@ flowchart TD
 | 14 条端到端 Benchmark | **89.3%**（2 次均值） | workflow 81.3%，RAG 100%，未支持放行 0 |
 | LlamaIndex 并行后端 | 48 条 Recall@5/10 **100%**；6 条 RAG E2E **6/6** | 默认不启用 |
 | 检索精确 vs HNSW | 616 向量下 Recall@10 100%，p95 无显著收益 | 继续用精确余弦 |
+| RAG 证据覆盖与切片优化 | **16/16** Top-5 完整证据命中（12/16 → 16/16） | 同条款切片合并，切片数量 **−53.2%** |
+| 检索缓存（暖缓存） | P95 **679.7ms → 321.1ms**（−52.8%） | 权限/索引版本/模型配置感知两级缓存 |
 
 证据：
 
@@ -123,14 +137,14 @@ flowchart TD
 
 ## 工程证据
 
-- 完整后端自动化检查（含真实 PostgreSQL 契约、浏览器回归），新增评测模块 33 项测试通过；
+- 前端 `npm run build` + **65 项 Playwright 浏览器回归**通过；后端模块测试、PostgreSQL 契约验证与冻结评测 manifest 校验通过；
 - **48+14** 条冻结评测任务，保留分母与失败案例；
 - **Prompt 注册表**：6 个 Prompt 有版本、内容哈希和 A/B；
 - **MCP Server**：官方 SDK、stdio、3 个只读工具，Inspector 验证；
 - **Phoenix trace**：意图 → 工单 → 合规 → 汇总 → 审批门；
 - **Docker**：主镜像 + Worker 镜像构建验证，镜像内 Prompt 可加载。
 
-界面与协作过程见上方「对话与 Agent 协作」；历史真实录制（2026-12-07 旧版界面）见 [演示与复现](docs/portfolio/demo-runbook.md)。
+界面与协作过程见上方「对话与 Agent 协作」；更多演示与复现方式见 [演示与复现](docs/portfolio/demo-runbook.md)。
 
 ## 技术栈
 
@@ -140,7 +154,7 @@ flowchart TD
 | 后端 | Python 3.12、FastAPI、Pydantic、SQLAlchemy async |
 | Agent | LangGraph、LangChain Core |
 | 数据 | PostgreSQL、pgvector、Redis、Celery |
-| RAG | 本地 BGE-M3、bge-reranker-v2-m3、BM25/RRF、LlamaIndex（可选） |
+| RAG | BGE-M3、bge-reranker-v2-m3（本地或 OpenAI 兼容远端 API）、pgvector、BM25/RRF、LlamaIndex（可选） |
 | 观测 | OpenTelemetry、Phoenix |
 | 交付 | Docker Compose、Playwright、unittest |
 
